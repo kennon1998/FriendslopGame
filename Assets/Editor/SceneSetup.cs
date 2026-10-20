@@ -42,7 +42,10 @@ public class SceneSetup : EditorWindow
             mainCam.backgroundColor = new Color(0.2f, 0.6f, 0.9f); // sky blue
             mainCam.transform.position = new Vector3(0, 15, -12);
             mainCam.transform.rotation = Quaternion.Euler(45, 0, 0);
-            mainCam.gameObject.AddComponent<SpleefCamera>();
+            mainCam.nearClipPlane = 0.05f; // view model sits close to the lens
+            mainCam.fieldOfView = 75f;
+            mainCam.gameObject.AddComponent<FirstPersonCamera>();
+            mainCam.gameObject.AddComponent<ShovelViewModel>();
         }
 
         // ====== NETWORK MANAGER ======

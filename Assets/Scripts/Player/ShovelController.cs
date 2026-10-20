@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 using Unity.Netcode;
 
 namespace Friendslop.Player
@@ -10,10 +11,33 @@ namespace Friendslop.Player
         [Header("References")]
         public ShovelType shovelType;
 
+        [Header("First Person")]
+        public float mouseSensitivity = 2f;
+        public float eyeHeight = 1.6f;
+        [Tooltip("Added to ShovelType.digRange so you can reach blocks under other players")]
+        public float reachBonus = 1.5f;
+
+        // The shovel this machine controls; the camera and view model follow it
+        public static ShovelController Local { get; private set; }
+
+        // Fired on the owner each time a dig swing starts (drives the view model animation)
+        public event System.Action OnDig;
+
+        public float Yaw => yaw;
+        public float Pitch => pitch;
+        public Vector3 EyePosition => transform.position + Vector3.up * eyeHeight;
+        public Vector3 LookDirection => Quaternion.Euler(pitch, yaw, 0f) * Vector3.forward;
+        public bool IsMoving => moveInput.sqrMagnitude > 0.01f;
+        public bool IsGrounded => isGrounded;
+
         private Rigidbody rb;
+        private ShovelModelGenerator modelGen;
         private bool isGrounded;
         private float lastDigTime;
         private float wobbleTimer;
+        private float tilt;
+        private float yaw;
+        private float pitch;
         private Vector3 moveInput;
 
         private NetworkVariable<Vector3> netPosition = new(writePerm: NetworkVariableWritePermission.Owner);
@@ -31,29 +55,47 @@ namespace Friendslop.Player
                     shovelType = types[(int)(OwnerClientId % (ulong)types.Length)];
             }
 
-            var model = GetComponent<ShovelModelGenerator>();
-            if (model != null && shovelType != null)
+            modelGen = GetComponent<ShovelModelGenerator>();
+            if (modelGen != null && shovelType != null)
             {
-                model.shovelType = shovelType;
-                model.shape = shovelType.shape;
-                model.BuildModel();
+                modelGen.shovelType = shovelType;
+                modelGen.shape = shovelType.shape;
+                modelGen.BuildModel();
             }
 
             rb = GetComponent<Rigidbody>();
             rb.mass = shovelType != null ? shovelType.mass : 1f;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
-            rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+            rb.constraints = RigidbodyConstraints.FreezeRotation;
 
-            if (!IsOwner)
+            if (IsOwner)
+            {
+                Local = this;
+                yaw = transform.eulerAngles.y;
+
+                // The camera sits inside our own body; keep its shadow, hide the mesh
+                if (modelGen != null && modelGen.ModelRoot != null)
+                {
+                    foreach (var r in modelGen.ModelRoot.GetComponentsInChildren<Renderer>())
+                        r.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+                }
+            }
+            else
             {
                 rb.isKinematic = true;
             }
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            if (Local == this) Local = null;
         }
 
         private void Update()
         {
             if (!IsOwner || !IsSpawned) return;
 
+            HandleLook();
             GatherInput();
             HandleWobble();
             HandleDigInput();
@@ -72,22 +114,38 @@ namespace Friendslop.Player
 
         private void LateUpdate()
         {
-            if (!IsOwner && IsSpawned)
+            if (IsOwner || !IsSpawned) return;
+
+            transform.position = Vector3.Lerp(transform.position, netPosition.Value, Time.deltaTime * 15f);
+            transform.rotation = Quaternion.Slerp(transform.rotation, netRotation.Value, Time.deltaTime * 15f);
+
+            // Other players see a forward chop while this shovel digs
+            var root = modelGen != null ? modelGen.ModelRoot : null;
+            if (root != null)
             {
-                transform.position = Vector3.Lerp(transform.position, netPosition.Value, Time.deltaTime * 15f);
-                transform.rotation = Quaternion.Slerp(transform.rotation, netRotation.Value, Time.deltaTime * 15f);
+                Quaternion target = netIsDigging.Value ? Quaternion.Euler(40f, 0f, 0f) : Quaternion.identity;
+                root.localRotation = Quaternion.Slerp(root.localRotation, target, Time.deltaTime * 20f);
             }
+        }
+
+        private static bool LookActive => Cursor.lockState == CursorLockMode.Locked;
+
+        private void HandleLook()
+        {
+            if (!LookActive) return;
+            yaw += Input.GetAxis("Mouse X") * mouseSensitivity;
+            pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * mouseSensitivity, -85f, 85f);
         }
 
         private void GatherInput()
         {
             float h = Input.GetAxisRaw("Horizontal");
             float v = Input.GetAxisRaw("Vertical");
-            moveInput = new Vector3(h, 0f, v).normalized;
+            moveInput = Vector3.ClampMagnitude(Quaternion.Euler(0f, yaw, 0f) * new Vector3(h, 0f, v), 1f);
 
             if (Input.GetButtonDown("Jump") && isGrounded)
             {
-                float jumpForce = shovelType != null ? shovelType.jumpForce : 10f;
+                float jumpForce = shovelType != null ? shovelType.jumpForce : 6f;
                 rb.AddForce(Vector3.up * jumpForce, ForceMode.Impulse);
             }
         }
@@ -103,11 +161,11 @@ namespace Friendslop.Player
         private void CheckGrounded()
         {
             bool wasGrounded = isGrounded;
-            isGrounded = Physics.Raycast(transform.position, Vector3.down, 1.1f, ~LayerMask.GetMask("Player"));
+            isGrounded = Physics.Raycast(transform.position + Vector3.up * 0.1f, Vector3.down, 0.3f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
 
             if (!wasGrounded && isGrounded && shovelType != null)
             {
-                float bounce = shovelType.bounceOnLand;
                 transform.localScale = new Vector3(1.2f, 0.8f, 1.2f);
                 StartCoroutine(BounceBack());
             }
@@ -128,36 +186,30 @@ namespace Friendslop.Player
             transform.localScale = Vector3.one;
         }
 
+        // Body faces where you look; wobble is a side-to-side roll others can see
         private void HandleWobble()
         {
-            if (shovelType == null) return;
-            float wobble = shovelType.wobbleFactor;
-            if (moveInput.magnitude > 0.1f)
+            float wobble = shovelType != null ? shovelType.wobbleFactor : 0f;
+            if (IsMoving)
             {
                 wobbleTimer += Time.deltaTime * 10f;
-                float tilt = Mathf.Sin(wobbleTimer) * wobble * 15f;
-                transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, tilt);
+                tilt = Mathf.Sin(wobbleTimer) * wobble * 15f;
             }
             else
             {
                 wobbleTimer = 0f;
-                float currentZ = transform.eulerAngles.z;
-                if (currentZ > 180f) currentZ -= 360f;
-                float smoothZ = Mathf.Lerp(currentZ, 0f, Time.deltaTime * 8f);
-                transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, smoothZ);
+                tilt = Mathf.Lerp(tilt, 0f, Time.deltaTime * 8f);
             }
 
-            if (moveInput.magnitude > 0.1f)
-            {
-                Quaternion targetRot = Quaternion.LookRotation(moveInput);
-                float yAngle = Mathf.LerpAngle(transform.eulerAngles.y, targetRot.eulerAngles.y, Time.deltaTime * 10f);
-                transform.rotation = Quaternion.Euler(transform.eulerAngles.x, yAngle, transform.eulerAngles.z);
-            }
+            Quaternion rotation = Quaternion.Euler(0f, yaw, tilt);
+            rb.rotation = rotation;
+            transform.rotation = rotation;
         }
 
         private void HandleDigInput()
         {
-            if (Input.GetMouseButton(0) || Input.GetButton("Fire1"))
+            // Only while the cursor is captured, so clicking menus never digs
+            if (LookActive && (Input.GetMouseButton(0) || Input.GetButton("Fire1")))
             {
                 TryDig();
             }
@@ -170,11 +222,9 @@ namespace Friendslop.Player
 
             lastDigTime = Time.time;
             netIsDigging.Value = true;
+            OnDig?.Invoke();
 
-            Vector3 digDirection = (transform.forward + Vector3.down).normalized;
-            Vector3 digOrigin = transform.position;
-
-            DigRequestServerRpc(digOrigin, digDirection);
+            DigRequestServerRpc(EyePosition, LookDirection);
 
             StartCoroutine(ResetDigFlag());
         }
@@ -191,25 +241,25 @@ namespace Friendslop.Player
         {
             if (shovelType == null) return;
 
-            // Reject digs from somewhere the server doesn't think this player is
-            if ((origin - transform.position).sqrMagnitude > 4f) return;
+            // Reject digs from somewhere the server doesn't think this player's eyes are
+            if ((origin - EyePosition).sqrMagnitude > 9f) return;
 
-            float range = shovelType.digRange;
+            float range = shovelType.digRange + reachBonus;
             int radius = shovelType.digRadius;
             direction = direction.sqrMagnitude > 0f ? direction.normalized : Vector3.down;
 
-            if (Physics.Raycast(origin, direction, out RaycastHit hit, range))
+            // Look through players (including our own capsule) to the first block
+            var hits = Physics.RaycastAll(origin, direction, range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            foreach (var hit in hits)
             {
                 var block = hit.collider.GetComponent<Game.BreakableBlock>();
-                if (block != null)
-                {
-                    block.BreakBlock();
+                if (block == null) continue;
 
-                    if (radius > 1)
-                    {
-                        BreakNeighbors(hit.point, radius);
-                    }
-                }
+                block.BreakBlock();
+                if (radius > 1)
+                    BreakNeighbors(block.transform.position, radius);
+                break;
             }
         }
 

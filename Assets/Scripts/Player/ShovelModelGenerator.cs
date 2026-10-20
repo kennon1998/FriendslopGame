@@ -22,6 +22,7 @@ namespace Friendslop.Player
         public Vector3 modelOffset = new Vector3(0f, 1f, 0f);
 
         private Transform modelRoot;
+        public Transform ModelRoot => modelRoot;
 
         private void Start()
         {
