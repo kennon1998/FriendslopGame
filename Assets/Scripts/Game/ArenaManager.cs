@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using Unity.Netcode;
 using System.Collections.Generic;
 
@@ -10,9 +10,10 @@ namespace Friendslop.Game
         public int id;
         public int type;
         public Vector3 position;
+        public float expiresAt; // network server time, so every peer agrees when it vanishes
         public bool Exists => id != 0;
         public PowerUpType Type => (PowerUpType)type;
-        public bool Equals(PickupState other) => id == other.id && type == other.type && position == other.position;
+        public bool Equals(PickupState other) => id == other.id && type == other.type && position == other.position && expiresAt == other.expiresAt;
     }
 
     public class ArenaManager : NetworkBehaviour
@@ -23,7 +24,7 @@ namespace Friendslop.Game
         public int gridWidth = 20;
         public int gridDepth = 20;
         [Tooltip("Stacked floors; dig through one and you drop to the next")]
-        public int floors = 3;
+        public int floorCount = 5;
         [Tooltip("Vertical distance between floors")]
         public float floorGap = 5f;
         public float blockSize = 1f;
@@ -38,13 +39,23 @@ namespace Friendslop.Game
         public float wallHeightAboveTop = 8f;
         [Tooltip("Optional texture for the walls: put it in a Resources folder with this name")]
         public string wallTextureResource = "WallTexture";
-        [Tooltip("World units one copy of the wall texture covers")]
+        [Tooltip("Wrap the texture once around all four walls (for 360 panoramas). Off = tile it.")]
+        public bool wallTexturePanorama = true;
+        [Tooltip("When tiling: world units one copy of the wall texture covers")]
         public float wallTextureTileSize = 4f;
 
+        [Header("Block Decay")]
+        [Tooltip("Seconds from first being stepped on until a top-floor block breaks")]
+        public float topFloorDecaySeconds = 1f;
+        [Tooltip("Seconds on the bottom floor; floors in between scale evenly")]
+        public float bottomFloorDecaySeconds = 5f;
+
         [Header("Power Ups")]
-        [Tooltip("Random delay before the next orb appears (after round start or a grab)")]
+        [Tooltip("Random delay before the next orb appears (after round start, a grab, or a despawn)")]
         public float minSpawnDelay = 6f;
         public float maxSpawnDelay = 18f;
+        [Tooltip("An orb nobody grabs vanishes after this many seconds")]
+        public float powerUpLifetime = 4f;
         [Tooltip("How close (body center to orb) counts as touching it")]
         public float pickupRadius = 0.9f;
 
@@ -67,9 +78,9 @@ namespace Friendslop.Game
         public static ArenaManager Instance { get; private set; }
 
         // Below the bottom floor: falling past this means you're out
-        public float KillPlaneY => -(floors - 1) * floorGap - blockHeight / 2f - 4f;
+        public float KillPlaneY => -(floorCount - 1) * floorGap - blockHeight / 2f - 4f;
         // A little above the kill plane: the camera switches to spectating here
-        public float SpectateBelowY => -(floors - 1) * floorGap - blockHeight / 2f - 1.5f;
+        public float SpectateBelowY => -(floorCount - 1) * floorGap - blockHeight / 2f - 1.5f;
         public float TopSurfaceY => blockHeight / 2f;
 
         private List<BreakableBlock> allBlocks = new();
@@ -81,6 +92,7 @@ namespace Friendslop.Game
         private int nextPickupId;
         private GameObject orbVisual;
         private int orbVisualId;
+        private float blinkPhase;
         private Transform wallRoot;
 
         // Which texture set this round uses; synced so every peer re-skins the same way
@@ -118,18 +130,115 @@ namespace Friendslop.Game
             orbVisual = null;
         }
 
+        private float ServerNow => NetworkManager != null ? NetworkManager.ServerTime.TimeAsFloat : Time.time;
+
         private void Update()
         {
             AnimatePickups();
+            if (!IsSpawned) return;
 
-            if (!IsServer || !IsSpawned) return;
             if (gameManager == null) gameManager = FindAnyObjectByType<GameManager>();
-            if (gameManager == null || gameManager.CurrentState != GameState.Playing) return;
+            bool playing = gameManager != null && gameManager.CurrentState == GameState.Playing;
 
-            // Only one orb at a time; the next waits a fresh random delay after each grab
-            if (currentPowerUp.Value.Exists) return;
+            UpdateBlockDecay(playing);
+
+            if (!IsServer || !playing) return;
+
+            // Only one orb at a time. It vanishes if nobody grabs it in time; either way the
+            // next one waits a fresh random delay.
+            var orb = currentPowerUp.Value;
+            if (orb.Exists)
+            {
+                if (ServerNow >= orb.expiresAt)
+                {
+                    currentPowerUp.Value = default;
+                    ScheduleNextPowerUp();
+                    Debug.Log($"[Friendslop] {PowerUps.Get(orb.Type).name} despawned (nobody grabbed it)");
+                }
+                return;
+            }
             if (nextSpawnAt < 0f) ScheduleNextPowerUp();
             if (Time.time >= nextSpawnAt) SpawnPowerUp();
+        }
+
+        // ===================== Block decay =====================
+        // Step on a block and it's doomed: its timer starts and keeps running after you leave,
+        // then it breaks like a mined block (TNT-run style). Only the block directly underneath
+        // is affected. Every peer runs this for the cracking visuals; only the server breaks blocks.
+
+        private readonly Dictionary<BreakableBlock, float> decay = new();
+        private readonly HashSet<BreakableBlock> stoodOn = new();
+        private readonly List<BreakableBlock> finished = new();
+
+        public float DecaySecondsFor(Vector3 blockPosition)
+        {
+            if (floorCount <= 1) return topFloorDecaySeconds;
+            float t = Mathf.Clamp01(LayerOf(blockPosition) / (float)(floorCount - 1));
+            return Mathf.Lerp(topFloorDecaySeconds, bottomFloorDecaySeconds, t);
+        }
+
+        private bool wasPlaying;
+
+        private void UpdateBlockDecay(bool playing)
+        {
+            // Round over: forget every timer on every peer (blocks are restored for the next round)
+            if (wasPlaying && !playing) ClearDecay();
+            wasPlaying = playing;
+
+            stoodOn.Clear();
+            if (playing)
+            {
+                foreach (var player in Player.ShovelController.All)
+                {
+                    var block = BlockUnder(player.transform.position);
+                    if (block != null && !block.IsBroken) stoodOn.Add(block);
+                }
+            }
+
+            // First touch starts the timer; standing on it again doesn't restart or speed it up
+            foreach (var block in stoodOn)
+                if (!decay.ContainsKey(block)) decay[block] = 0f;
+
+            if (!playing) return; // timers pause during the countdown and between rounds
+
+            finished.Clear();
+            var keys = new List<BreakableBlock>(decay.Keys);
+            foreach (var block in keys)
+            {
+                if (block == null || block.IsBroken) { finished.Add(block); continue; }
+
+                float progress = decay[block] + Time.deltaTime / Mathf.Max(0.05f, DecaySecondsFor(block.transform.position));
+                if (progress >= 1f)
+                {
+                    if (IsServer)
+                    {
+                        block.SetDecay(0f);
+                        block.BreakBlock();
+                        finished.Add(block);
+                        continue;
+                    }
+                    progress = 1f; // clients hold at "about to break" until the server breaks it
+                }
+                decay[block] = progress;
+                block.SetDecay(progress);
+            }
+            foreach (var block in finished) decay.Remove(block);
+        }
+
+        private void ClearDecay()
+        {
+            foreach (var block in decay.Keys)
+                if (block != null) block.SetDecay(0f);
+            decay.Clear();
+        }
+
+        // Straight down from the feet: only the block directly underneath, never its neighbors
+        private static BreakableBlock BlockUnder(Vector3 feet)
+        {
+            if (Physics.Raycast(feet + Vector3.up * 0.1f, Vector3.down, out RaycastHit hit, 0.35f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                return hit.collider.GetComponent<BreakableBlock>();
+            return null;
         }
 
         private void ScheduleNextPowerUp()
@@ -147,7 +256,7 @@ namespace Friendslop.Game
             float startX = -(gridWidth * blockSize) / 2f;
             float startZ = -(gridDepth * blockSize) / 2f;
 
-            for (int floor = 0; floor < floors; floor++)
+            for (int floor = 0; floor < floorCount; floor++)
             {
                 float y = floor * -floorGap;
 
@@ -171,7 +280,7 @@ namespace Friendslop.Game
             totalBlocks = allBlocks.Count;
 
             var mats = GetMaterials();
-            Debug.Log($"[Friendslop] Arena: {gridWidth}x{gridDepth} x {floors} floors = {totalBlocks} blocks, " +
+            Debug.Log($"[Friendslop] Arena: {gridWidth}x{gridDepth} x {floorCount} floors = {totalBlocks} blocks, " +
                       $"{mats.Length} block textures loaded from Resources/{textureFolder}" +
                       (mats.Length > 0 ? $" (round texture: {GetBlockMaterial(Vector3.zero).name})" : ""));
         }
@@ -291,6 +400,7 @@ namespace Friendslop.Game
         public void ResetArena()
         {
             brokenBlocks = 0;
+            ClearDecay();
             foreach (var block in allBlocks)
             {
                 if (block != null)
@@ -345,7 +455,8 @@ namespace Friendslop.Game
             var template = Resources.Load<Material>("Materials/WallTemplate");
             var material = template != null ? new Material(template) : new Material(Shader.Find("Standard")) { color = new Color(0.82f, 0.82f, 0.85f) };
             var texture = string.IsNullOrEmpty(wallTextureResource) ? null : Resources.Load<Texture2D>(wallTextureResource);
-            if (texture != null)
+            bool panorama = texture != null && wallTexturePanorama;
+            if (texture != null && !panorama)
             {
                 material.mainTexture = texture;
                 material.color = Color.white;
@@ -364,6 +475,37 @@ namespace Friendslop.Game
             Wall("Wall_South", new Vector3(0f, midY, -halfD - t / 2f), new Vector3(gridWidth * blockSize + 2f * t, height, t), material, texture);
             Wall("Wall_East", new Vector3(halfW + t / 2f, midY, 0f), new Vector3(t, height, gridDepth * blockSize), material, texture);
             Wall("Wall_West", new Vector3(-halfW - t / 2f, midY, 0f), new Vector3(t, height, gridDepth * blockSize), material, texture);
+
+            if (panorama)
+            {
+                // A 360 image wrapped once around the inside, a quarter per wall, going clockwise
+                // as seen from the middle (north, east, south, west) so the seams line up.
+                // Quads face inward: local +Z points out of the arena, local +X is the viewer's right.
+                const float inset = 0.01f;
+                PanoramaPanel("Panorama_North", new Vector3(0f, midY, halfD - inset), 0f, gridWidth * blockSize, height, texture, 0);
+                PanoramaPanel("Panorama_East", new Vector3(halfW - inset, midY, 0f), 90f, gridDepth * blockSize, height, texture, 1);
+                PanoramaPanel("Panorama_South", new Vector3(0f, midY, -halfD + inset), 180f, gridWidth * blockSize, height, texture, 2);
+                PanoramaPanel("Panorama_West", new Vector3(-halfW + inset, midY, 0f), 270f, gridDepth * blockSize, height, texture, 3);
+            }
+        }
+
+        private void PanoramaPanel(string name, Vector3 center, float yaw, float width, float height, Texture2D texture, int quarter)
+        {
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = name;
+            Destroy(quad.GetComponent<Collider>()); // the wall box behind it handles collisions
+            quad.transform.SetParent(wallRoot, false);
+            quad.transform.position = center;
+            quad.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            quad.transform.localScale = new Vector3(width, height, 1f);
+
+            var mat = new Material(Shader.Find("Standard")) { mainTexture = texture, color = Color.white };
+            mat.SetFloat("_Glossiness", 0f);
+            mat.mainTextureScale = new Vector2(0.25f, 1f);
+            mat.mainTextureOffset = new Vector2(0.25f * quarter, 0f);
+            var r = quad.GetComponent<Renderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         private void Wall(string name, Vector3 center, Vector3 size, Material baseMaterial, Texture2D texture)
@@ -376,7 +518,7 @@ namespace Friendslop.Game
 
             var r = wall.GetComponent<Renderer>();
             var mat = new Material(baseMaterial);
-            if (texture != null)
+            if (texture != null && !wallTexturePanorama)
             {
                 // Tile by world size so the texture isn't stretched across a 20m wall
                 float along = Mathf.Max(size.x, size.z);
@@ -397,7 +539,11 @@ namespace Friendslop.Game
 
                 var type = PowerUps.All[Random.Range(0, PowerUps.All.Length)];
                 Vector3 pos = block.transform.position + Vector3.up * (blockHeight / 2f + 0.8f);
-                currentPowerUp.Value = new PickupState { id = ++nextPickupId, type = (int)type, position = pos };
+                currentPowerUp.Value = new PickupState
+                {
+                    id = ++nextPickupId, type = (int)type, position = pos,
+                    expiresAt = ServerNow + powerUpLifetime,
+                };
                 Debug.Log($"[Friendslop] Power up spawned: {PowerUps.Get(type).name}");
                 return;
             }
@@ -510,6 +656,24 @@ namespace Friendslop.Game
         {
             if (orbVisual == null) return;
             var root = orbVisual.transform;
+
+            // Last second before it vanishes: blink, faster and faster
+            float remaining = currentPowerUp.Value.expiresAt - ServerNow;
+            bool visible = true;
+            if (remaining < 1f)
+            {
+                float urgency = 1f - Mathf.Clamp01(remaining);         // 0 -> 1 over the last second
+                float hz = Mathf.Lerp(4f, 16f, urgency);
+                blinkPhase += Time.deltaTime * hz;
+                visible = (blinkPhase % 1f) < 0.5f;
+            }
+            else
+            {
+                blinkPhase = 0f;
+            }
+            foreach (var r in orbVisual.GetComponentsInChildren<Renderer>()) r.enabled = visible;
+            var light = orbVisual.GetComponent<Light>();
+            if (light != null) light.enabled = visible;
             root.Rotate(0f, 45f * Time.deltaTime, 0f, Space.World); // slow spin
             if (root.childCount > 0)
             {

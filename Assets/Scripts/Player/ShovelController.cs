@@ -35,6 +35,9 @@ namespace Friendslop.Player
         // The shovel this machine controls; the camera and view model follow it
         public static ShovelController Local { get; private set; }
 
+        // Every spawned player on this peer (block decay checks what each one stands on)
+        public static readonly List<ShovelController> All = new();
+
         // Fired on the owner each time a dig swing starts (drives the view model animation)
         public event System.Action OnDig;
 
@@ -103,6 +106,7 @@ namespace Friendslop.Player
             rb.constraints = RigidbodyConstraints.FreezeRotation;
 
             spawnTime = Time.time;
+            if (!All.Contains(this)) All.Add(this);
             if (IsOwner)
             {
                 Local = this;
@@ -119,6 +123,13 @@ namespace Friendslop.Player
         public override void OnNetworkDespawn()
         {
             if (Local == this) Local = null;
+            All.Remove(this);
+        }
+
+        public override void OnDestroy()
+        {
+            All.Remove(this);
+            base.OnDestroy();
         }
 
         // First person hides our own mesh (the camera is inside it) but keeps its shadow

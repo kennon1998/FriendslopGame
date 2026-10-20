@@ -85,8 +85,42 @@ namespace Friendslop.Game
         public void SetHighlighted(bool on)
         {
             highlighted = on;
-            if (blockRenderer != null && breakRoutine == null && !netBroken.Value)
-                SetTint(blockRenderer, RestTint);
+            RefreshTint();
+        }
+
+        [Header("Decay (standing on it)")]
+        public Color decayColor = new Color(0.32f, 0.2f, 0.12f);
+
+        private float decayAmount;
+
+        // 0 = fresh, 1 = about to break. Set every frame by ArenaManager while someone stands on it.
+        public void SetDecay(float amount)
+        {
+            amount = Mathf.Clamp01(amount);
+            if (Mathf.Approximately(amount, decayAmount) && amount == 0f) return;
+            decayAmount = amount;
+            if (breakRoutine != null || netBroken.Value) return;
+
+            // Crumbles: shrinks a touch and shakes harder as it gets close
+            float shake = amount > 0.4f ? (amount - 0.4f) * 0.06f : 0f;
+            transform.position = restPosition + new Vector3(Random.Range(-shake, shake), 0f, Random.Range(-shake, shake));
+            transform.localScale = restScale * (1f - 0.05f * amount);
+            RefreshTint();
+        }
+
+        private void RefreshTint()
+        {
+            if (blockRenderer == null || breakRoutine != null || netBroken.Value) return;
+
+            Color tint = RestTint;
+            if (decayAmount > 0f)
+            {
+                // Darkens toward cracked dirt, flickering in the last stretch as a warning
+                tint = Color.Lerp(tint, decayColor, decayAmount * 0.85f);
+                if (decayAmount > 0.7f && Mathf.Sin(Time.time * 40f) > 0f)
+                    tint = Color.Lerp(tint, new Color(1f, 0.5f, 0.3f), 0.35f);
+            }
+            SetTint(blockRenderer, tint);
         }
 
         private void OnBrokenStateChanged(bool prev, bool current)
@@ -168,6 +202,7 @@ namespace Friendslop.Game
                 StopCoroutine(breakRoutine);
                 breakRoutine = null;
             }
+            decayAmount = 0f;
             transform.position = restPosition;
             transform.localScale = restScale;
             if (blockRenderer != null)
