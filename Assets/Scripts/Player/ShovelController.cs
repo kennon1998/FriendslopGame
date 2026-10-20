@@ -210,12 +210,20 @@ namespace Friendslop.Player
         private void HandleLook()
         {
             if (!LookActive) return;
-            yaw += Input.GetAxis("Mouse X") * mouseSensitivity;
-            pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * mouseSensitivity, -85f, 85f);
+            float sens = mouseSensitivity * Game.GameSettings.MouseSensitivity;
+            yaw += Input.GetAxis("Mouse X") * sens;
+            pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * sens, -85f, 85f);
         }
 
         private void GatherInput()
         {
+            // Paused: your cat stands still (online the world keeps going around you)
+            if (UI.PauseMenu.IsOpen)
+            {
+                moveInput = Vector3.zero;
+                return;
+            }
+
             float h = Input.GetAxisRaw("Horizontal");
             float v = Input.GetAxisRaw("Vertical");
             if (HasEffect(Game.PowerUpType.ReverseControls)) h = -h;
@@ -365,6 +373,7 @@ namespace Friendslop.Player
             lastDigTime = Time.time;
             netIsDigging.Value = true;
             OnDig?.Invoke();
+            Audio.SoundFx.Play2D(Audio.Sound.DigSwing, 0.5f, Random.Range(0.9f, 1.15f));
 
             DigRequestServerRpc(EyePosition, AimDirection());
 
@@ -472,6 +481,14 @@ namespace Friendslop.Player
                 LastGrabbed = type;
                 LastGrabbedTime = Time.time;
                 pendingPickupClaim = -1;
+            }
+
+            // Sounds only for the player on this machine: what you grabbed, or what hit you
+            if (IsOwner)
+            {
+                if (isGrabber) Audio.SoundFx.Play2D(Audio.Sound.Grab);
+                else if (affected) Audio.SoundFx.Play2D(Audio.Sound.HitWarning, 0.8f);
+                if (affected) Audio.SoundFx.Play2D(Audio.SoundFx.ForPowerUp(type));
             }
         }
 

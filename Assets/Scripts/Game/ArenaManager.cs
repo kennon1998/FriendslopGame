@@ -53,9 +53,10 @@ namespace Friendslop.Game
         public float decayBottomFloorSeconds = 6f;
 
         [Header("Power Ups (one orb per floor, each on its own timer)")]
+        // (Renamed when doubled from 6-18s to 3-9s so old in-editor values don't stick)
         [Tooltip("Random delay before a floor's next orb appears (after round start, a grab, or a despawn)")]
-        public float minSpawnDelay = 6f;
-        public float maxSpawnDelay = 18f;
+        public float orbSpawnDelayMin = 3f;
+        public float orbSpawnDelayMax = 9f;
         [Tooltip("An orb nobody grabs vanishes after this many seconds")]
         public float powerUpLifetime = 4f;
         [Tooltip("How close (body center to orb) counts as touching it")]
@@ -121,6 +122,7 @@ namespace Friendslop.Game
             orbs.OnListChanged += _ => RefreshPickupVisuals();
 
             BuildWalls(); // local scenery, identical on every peer
+            BuildFloorLights();
             PlaceDeathZone();
             RefreshPickupVisuals();
 
@@ -269,7 +271,7 @@ namespace Friendslop.Game
         {
             EnsureSpawnTimers();
             if (floor >= 0 && floor < nextSpawnAt.Length)
-                nextSpawnAt[floor] = Time.time + Random.Range(minSpawnDelay, maxSpawnDelay);
+                nextSpawnAt[floor] = Time.time + Random.Range(orbSpawnDelayMin, orbSpawnDelayMax);
         }
 
         // ===================== Blocks =====================
@@ -516,6 +518,60 @@ namespace Friendslop.Game
             }
         }
 
+        [Header("Floor Lighting")]
+        [Tooltip("Lamps on the walls of every floor below the top one (the sun can't reach them)")]
+        public Color floorLightColor = new Color(1f, 0.88f, 0.7f);
+        public float floorLightIntensity = 1.6f;
+        public float floorLightRange = 15f;
+        [Tooltip("Lamp height above the floor surface")]
+        public float floorLightHeight = 2.5f;
+
+        private void BuildFloorLights()
+        {
+            if (wallRoot == null) return;
+            var lightsRoot = new GameObject("FloorLights").transform;
+            lightsRoot.SetParent(wallRoot, false);
+
+            var glowTemplate = Resources.Load<Material>("Materials/GlowTemplate");
+            var lampMat = glowTemplate != null ? new Material(glowTemplate) : new Material(Shader.Find("Standard"));
+            lampMat.color = floorLightColor;
+            lampMat.EnableKeyword("_EMISSION");
+            lampMat.SetColor("_EmissionColor", floorLightColor * 2.5f);
+
+            float halfW = gridWidth * blockSize / 2f - 0.5f;
+            float halfD = gridDepth * blockSize / 2f - 0.5f;
+            var spots = new[]
+            {
+                new Vector3(0f, 0f, halfD), new Vector3(halfW, 0f, 0f),
+                new Vector3(0f, 0f, -halfD), new Vector3(-halfW, 0f, 0f),
+            };
+
+            for (int floor = 1; floor < floorCount; floor++)
+            {
+                float y = -floor * floorGap + blockHeight / 2f + floorLightHeight;
+                foreach (var spot in spots)
+                {
+                    var lamp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    lamp.name = $"Lamp_Floor{floor + 1}";
+                    Destroy(lamp.GetComponent<Collider>());
+                    lamp.transform.SetParent(lightsRoot, false);
+                    lamp.transform.position = new Vector3(spot.x, y, spot.z);
+                    lamp.transform.localScale = Vector3.one * 0.35f;
+                    var r = lamp.GetComponent<Renderer>();
+                    r.sharedMaterial = lampMat;
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+                    var light = lamp.AddComponent<Light>();
+                    light.type = LightType.Point;
+                    light.color = floorLightColor;
+                    light.intensity = floorLightIntensity;
+                    light.range = floorLightRange;
+                    light.shadows = LightShadows.None; // 16 shadowed point lights would be costly
+                    light.renderMode = LightRenderMode.Auto;
+                }
+            }
+        }
+
         private void PanoramaPanel(string name, Vector3 center, float yaw, float width, float height, Texture2D texture, int quarter)
         {
             var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -642,7 +698,10 @@ namespace Friendslop.Game
             {
                 alive.Add(orb.id);
                 if (!orbVisuals.ContainsKey(orb.id))
+                {
                     orbVisuals[orb.id] = new OrbVisual { root = CreatePickupVisual(orb.position, orb.Type), expiresAt = orb.expiresAt };
+                    Audio.SoundFx.PlayAt(Audio.Sound.OrbSpawn, orb.position, 0.7f);
+                }
             }
 
             var gone = new List<int>();
@@ -650,7 +709,12 @@ namespace Friendslop.Game
                 if (!alive.Contains(kvp.Key)) gone.Add(kvp.Key);
             foreach (int id in gone)
             {
-                if (orbVisuals[id].root != null) Destroy(orbVisuals[id].root);
+                var root = orbVisuals[id].root;
+                if (root != null)
+                {
+                    Audio.SoundFx.PlayAt(Audio.Sound.OrbVanish, root.transform.position, 0.6f);
+                    Destroy(root);
+                }
                 orbVisuals.Remove(id);
             }
         }

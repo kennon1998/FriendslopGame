@@ -38,7 +38,7 @@ namespace Friendslop.Game
 
         public static PowerUpInfo Get(PowerUpType type) => type switch
         {
-            PowerUpType.BlurBomb => new PowerUpInfo { name = "Blur Bomb", icon = "~", color = new Color(0.65f, 0.35f, 1f), duration = 5f, hitsOthers = true, description = "Everyone else can't see straight" },
+            PowerUpType.BlurBomb => new PowerUpInfo { name = "Blur Bomb", icon = "~", color = new Color(0.3f, 0.45f, 1f), duration = 5f, hitsOthers = true, description = "Everyone else can't see straight" },
             PowerUpType.SlowTrap => new PowerUpInfo { name = "Slow Trap", icon = "S", color = new Color(0.55f, 0.35f, 0.15f), duration = 4f, hitsOthers = true, description = "Everyone else is stuck in mud" },
             PowerUpType.BigDig => new PowerUpInfo { name = "Big Dig", icon = "D", color = new Color(1f, 0.8f, 0.15f), duration = 6f, hitsOthers = false, description = "3x dig radius" },
             PowerUpType.ScreenShake => new PowerUpInfo { name = "Screen Shake", icon = "!!", color = new Color(1f, 0.25f, 0.2f), duration = 3f, hitsOthers = true, description = "Everyone else's aim goes wild" },

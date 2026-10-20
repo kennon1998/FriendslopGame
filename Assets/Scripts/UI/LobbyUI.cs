@@ -53,6 +53,7 @@ namespace Friendslop.UI
                 placeholder.text = "Join code or IP address";
 
             CreateNameInput();
+            PauseMenu.Ensure(); // Esc menu works from the first screen onward
         }
 
         // ----- Username (required before hosting or joining) -----
@@ -377,14 +378,25 @@ namespace Friendslop.UI
             }
         }
 
+        private int lastCountdownNumber = -1;
+
         private void OnCountdown(float time)
         {
+            int number = time <= 0f ? 0 : Mathf.CeilToInt(time);
+            if (number != lastCountdownNumber)
+            {
+                // Beep on 3, 2, 1, higher tone on GO
+                if (number > 0) Audio.SoundFx.Play2D(Audio.Sound.CountdownBeep, 0.6f);
+                else if (lastCountdownNumber > 0) Audio.SoundFx.Play2D(Audio.Sound.CountdownGo, 0.7f);
+                lastCountdownNumber = number;
+            }
+
             if (countdownText != null)
             {
                 if (time <= 0f)
                     countdownText.text = "DIG!";
                 else
-                    countdownText.text = Mathf.CeilToInt(time).ToString();
+                    countdownText.text = number.ToString();
             }
         }
 
@@ -402,6 +414,9 @@ namespace Friendslop.UI
 
         private void OnScoreUpdate(ulong clientId, int score)
         {
+            if (NetworkManager.Singleton != null && clientId == NetworkManager.Singleton.LocalClientId)
+                Audio.SoundFx.Play2D(Audio.Sound.RoundWin, 0.8f);
+
             if (scoreText != null)
             {
                 scoreText.text = $"Score: {score}";

@@ -29,13 +29,16 @@ namespace Friendslop.Camera
         public float spectatorRotateSpeed = 15f;
 
         private GameManager gameManager;
-        private bool paused;
+        private UnityEngine.Camera cam;
 
         public bool IsSpectating { get; private set; }
 
         private void LateUpdate()
         {
             UpdateCursor();
+
+            if (cam == null) cam = GetComponent<UnityEngine.Camera>();
+            if (cam != null) cam.fieldOfView = GameSettings.FieldOfView;
 
             var local = ShovelController.Local;
             // With stacked floors, dropping to a lower floor isn't "out"; only falling past the bottom is
@@ -136,14 +139,8 @@ namespace Friendslop.Camera
             bool inRound = gameManager != null && gameManager.IsSpawned &&
                            (gameManager.CurrentState == GameState.Starting || gameManager.CurrentState == GameState.Playing);
 
-            if (!inRound)
-                paused = false;
-            else if (Input.GetKeyDown(KeyCode.Escape))
-                paused = true;
-            else if (paused && Input.GetMouseButtonDown(0))
-                paused = false;
-
-            bool capture = inRound && !paused;
+            // The pause menu (Esc) owns pausing; the mouse is only captured in a live round
+            bool capture = inRound && !Friendslop.UI.PauseMenu.IsOpen;
             Cursor.lockState = capture ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !capture;
         }
@@ -161,10 +158,11 @@ namespace Friendslop.Camera
         {
             var me = ShovelController.Local;
 
-            // Milky haze over the blurred world (drawn under the HUD badges)
+            // Deep blue haze over the blurred world (drawn under the HUD badges), slowly pulsing
             if (blurActive)
             {
-                GUI.color = new Color(0.85f, 0.75f, 1f, 0.3f);
+                float pulse = 0.42f + Mathf.Sin(Time.time * 3f) * 0.06f;
+                GUI.color = new Color(0.15f, 0.35f, 1f, pulse);
                 GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
                 GUI.color = Color.white;
             }
@@ -185,12 +183,6 @@ namespace Friendslop.Camera
                 GUI.DrawTexture(new Rect(cx - 3f, cy - 3f, 6f, 6f), tex);
                 GUI.color = Color.white;
                 GUI.DrawTexture(new Rect(cx - 2f, cy - 2f, 4f, 4f), tex);
-            }
-            else if (paused)
-            {
-                var style = new GUIStyle(GUI.skin.label) { fontSize = 28, alignment = TextAnchor.MiddleCenter };
-                GUI.color = Color.white;
-                GUI.Label(new Rect(0, Screen.height * 0.75f, Screen.width, 40), "Paused - click to resume", style);
             }
         }
 

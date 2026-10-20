@@ -147,6 +147,7 @@ namespace Friendslop.Game
         private System.Collections.IEnumerator BreakAnimation()
         {
             SpawnDebris();
+            Audio.SoundFx.PlayAt(Audio.Sound.BlockBreak, restPosition, 0.8f, Random.Range(0.85f, 1.2f));
 
             if (blockRenderer != null)
                 SetTint(blockRenderer, originalColor * flashBrightness);
