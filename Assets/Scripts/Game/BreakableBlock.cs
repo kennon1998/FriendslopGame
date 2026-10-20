@@ -66,13 +66,27 @@ namespace Friendslop.Game
             blockRenderer.sharedMaterial = mat;
 
             originalColor = arena != null ? arena.GetBlockColor(restPosition) : Color.white;
-            SetTint(blockRenderer, originalColor);
+            SetTint(blockRenderer, RestTint);
         }
 
         private void SetTint(Renderer target, Color color)
         {
             props.SetColor(ColorId, color);
             target.SetPropertyBlock(props);
+        }
+
+        [Tooltip("Tint multiplier on the block under the local player's crosshair")]
+        public float highlightBrightness = 1.45f;
+        private bool highlighted;
+
+        private Color RestTint => highlighted ? originalColor * highlightBrightness : originalColor;
+
+        // Local-only: the owner's ShovelController marks the block it would dig
+        public void SetHighlighted(bool on)
+        {
+            highlighted = on;
+            if (blockRenderer != null && breakRoutine == null && !netBroken.Value)
+                SetTint(blockRenderer, RestTint);
         }
 
         private void OnBrokenStateChanged(bool prev, bool current)
@@ -157,7 +171,7 @@ namespace Friendslop.Game
             transform.position = restPosition;
             transform.localScale = restScale;
             if (blockRenderer != null)
-                SetTint(blockRenderer, originalColor);
+                SetTint(blockRenderer, RestTint);
             SetVisible(true);
         }
 

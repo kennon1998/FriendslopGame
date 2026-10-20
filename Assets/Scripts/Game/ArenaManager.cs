@@ -12,6 +12,10 @@ namespace Friendslop.Game
         public int layers = 1;
         public float layerGap = 5f;
         public float blockSize = 1f;
+        [Tooltip("Block height; 1 = full Minecraft-style cube")]
+        public float blockHeight = 1f;
+        [Tooltip("Small gap between blocks so the grid reads clearly")]
+        public float blockGap = 0.02f;
 
         [Header("Block Appearance")]
         public Color[] layerColors = new Color[]
@@ -97,13 +101,16 @@ namespace Friendslop.Game
             {
                 block = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 block.transform.position = position;
-                block.transform.localScale = new Vector3(blockSize * 0.95f, 0.3f, blockSize * 0.95f);
 
                 if (block.GetComponent<NetworkObject>() == null)
                     block.AddComponent<NetworkObject>();
                 if (block.GetComponent<BreakableBlock>() == null)
                     block.AddComponent<BreakableBlock>();
             }
+
+            // Size set here (not just on the prefab); NGO sends scale with the spawn
+            float width = blockSize - blockGap;
+            block.transform.localScale = new Vector3(width, blockHeight, width);
 
             // Color is applied by BreakableBlock.OnNetworkSpawn on every peer via GetBlockColor
             block.layer = LayerMask.NameToLayer("Default");

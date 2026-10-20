@@ -55,7 +55,8 @@ namespace Friendslop.Game
 
         private void Update()
         {
-            if (!IsServer) return;
+            // Skip during shutdown: players "leave" as the host stops, which would otherwise fire RPCs
+            if (!IsServer || !IsSpawned || NetworkManager.ShutdownInProgress) return;
 
             switch (gameState.Value)
             {

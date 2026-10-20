@@ -13,9 +13,16 @@ namespace Friendslop.Player
 
         [Header("First Person")]
         public float mouseSensitivity = 2f;
-        public float eyeHeight = 1.6f;
+        public float eyeHeight = 1.55f;
         [Tooltip("Added to ShovelType.digRange so you can reach blocks under other players")]
-        public float reachBonus = 1.5f;
+        public float reachBonus = 2f;
+
+        [Header("Body")]
+        [Tooltip("Narrower than a block so you drop through a single dug hole")]
+        public float bodyRadius = 0.3f;
+        public float bodyHeight = 1.8f;
+
+        public float DigReach => (shovelType != null ? shovelType.digRange : 2.5f) + reachBonus;
 
         // The shovel this machine controls; the camera and view model follow it
         public static ShovelController Local { get; private set; }
@@ -55,12 +62,20 @@ namespace Friendslop.Player
                     shovelType = types[(int)(OwnerClientId % (ulong)types.Length)];
             }
 
+            var capsule = GetComponent<CapsuleCollider>();
+            capsule.radius = bodyRadius;
+            capsule.height = bodyHeight;
+            capsule.center = new Vector3(0f, bodyHeight / 2f, 0f);
+
             modelGen = GetComponent<ShovelModelGenerator>();
             if (modelGen != null && shovelType != null)
             {
                 modelGen.shovelType = shovelType;
                 modelGen.shape = shovelType.shape;
+                // Model is ~2 units tall around its root; fit it to the body
+                modelGen.modelOffset = new Vector3(0f, bodyHeight / 2f, 0f);
                 modelGen.BuildModel();
+                modelGen.ModelRoot.localScale = Vector3.one * (bodyHeight / 2f);
             }
 
             rb = GetComponent<Rigidbody>();
@@ -98,6 +113,7 @@ namespace Friendslop.Player
             HandleLook();
             GatherInput();
             HandleWobble();
+            UpdateTarget();
             HandleDigInput();
 
             netPosition.Value = transform.position;
@@ -206,6 +222,31 @@ namespace Friendslop.Player
             transform.rotation = rotation;
         }
 
+        private Game.BreakableBlock targetBlock;
+
+        // Same ray the server uses, so the highlighted block is exactly what a dig will hit
+        private static Game.BreakableBlock FindBlock(Vector3 origin, Vector3 direction, float range)
+        {
+            var hits = Physics.RaycastAll(origin, direction, range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            foreach (var hit in hits)
+            {
+                var block = hit.collider.GetComponent<Game.BreakableBlock>();
+                if (block != null) return block;
+            }
+            return null;
+        }
+
+        private void UpdateTarget()
+        {
+            var block = LookActive ? FindBlock(EyePosition, LookDirection, DigReach) : null;
+            if (block == targetBlock) return;
+
+            if (targetBlock != null) targetBlock.SetHighlighted(false);
+            targetBlock = block;
+            if (targetBlock != null) targetBlock.SetHighlighted(true);
+        }
+
         private void HandleDigInput()
         {
             // Only while the cursor is captured, so clicking menus never digs
@@ -244,23 +285,16 @@ namespace Friendslop.Player
             // Reject digs from somewhere the server doesn't think this player's eyes are
             if ((origin - EyePosition).sqrMagnitude > 9f) return;
 
-            float range = shovelType.digRange + reachBonus;
             int radius = shovelType.digRadius;
             direction = direction.sqrMagnitude > 0f ? direction.normalized : Vector3.down;
 
-            // Look through players (including our own capsule) to the first block
-            var hits = Physics.RaycastAll(origin, direction, range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
-            foreach (var hit in hits)
-            {
-                var block = hit.collider.GetComponent<Game.BreakableBlock>();
-                if (block == null) continue;
+            // Looks through players (including our own capsule) to the first block
+            var block = FindBlock(origin, direction, DigReach);
+            if (block == null) return;
 
-                block.BreakBlock();
-                if (radius > 1)
-                    BreakNeighbors(block.transform.position, radius);
-                break;
-            }
+            block.BreakBlock();
+            if (radius > 1)
+                BreakNeighbors(block.transform.position, radius);
         }
 
         private void BreakNeighbors(Vector3 center, int radius)

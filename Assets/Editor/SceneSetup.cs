@@ -86,9 +86,10 @@ public class SceneSetup : EditorWindow
         rb.interpolation = RigidbodyInterpolation.Interpolate;
 
         var capsule = playerPrefab.AddComponent<CapsuleCollider>();
-        capsule.height = 2f;
-        capsule.radius = 0.5f;
-        capsule.center = new Vector3(0, 1, 0);
+        // ShovelController re-applies its bodyRadius/bodyHeight at spawn
+        capsule.height = 1.8f;
+        capsule.radius = 0.3f;
+        capsule.center = new Vector3(0, 0.9f, 0);
 
         playerPrefab.AddComponent<NetworkObject>();
         playerPrefab.AddComponent<ShovelController>();
@@ -104,7 +105,7 @@ public class SceneSetup : EditorWindow
         // ====== BREAKABLE BLOCK PREFAB ======
         var blockPrefab = GameObject.CreatePrimitive(PrimitiveType.Cube);
         blockPrefab.name = "BreakableBlock";
-        blockPrefab.transform.localScale = new Vector3(0.95f, 0.5f, 0.95f);
+        blockPrefab.transform.localScale = new Vector3(0.98f, 1f, 0.98f); // ArenaManager also sets size at spawn
         blockPrefab.AddComponent<NetworkObject>();
         blockPrefab.AddComponent<BreakableBlock>();
 
