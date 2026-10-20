@@ -4,16 +4,17 @@ using System.Collections.Generic;
 
 namespace Friendslop.Game
 {
-    // The single power-up orb on the map (id 0 = none)
+    // A power-up orb (each floor has at most one)
     public struct PickupState : INetworkSerializeByMemcpy, System.IEquatable<PickupState>
     {
         public int id;
         public int type;
+        public int floor;
         public Vector3 position;
         public float expiresAt; // network server time, so every peer agrees when it vanishes
-        public bool Exists => id != 0;
         public PowerUpType Type => (PowerUpType)type;
-        public bool Equals(PickupState other) => id == other.id && type == other.type && position == other.position && expiresAt == other.expiresAt;
+        public bool Equals(PickupState other) =>
+            id == other.id && type == other.type && floor == other.floor && position == other.position && expiresAt == other.expiresAt;
     }
 
     public class ArenaManager : NetworkBehaviour
@@ -45,13 +46,14 @@ namespace Friendslop.Game
         public float wallTextureTileSize = 4f;
 
         [Header("Block Decay")]
+        // (Renamed when slowed from 1-5s to 2-6s so old in-editor values don't stick)
         [Tooltip("Seconds from first being stepped on until a top-floor block breaks")]
-        public float topFloorDecaySeconds = 1f;
+        public float decayTopFloorSeconds = 2f;
         [Tooltip("Seconds on the bottom floor; floors in between scale evenly")]
-        public float bottomFloorDecaySeconds = 5f;
+        public float decayBottomFloorSeconds = 6f;
 
-        [Header("Power Ups")]
-        [Tooltip("Random delay before the next orb appears (after round start, a grab, or a despawn)")]
+        [Header("Power Ups (one orb per floor, each on its own timer)")]
+        [Tooltip("Random delay before a floor's next orb appears (after round start, a grab, or a despawn)")]
         public float minSpawnDelay = 6f;
         public float maxSpawnDelay = 18f;
         [Tooltip("An orb nobody grabs vanishes after this many seconds")]
@@ -88,31 +90,35 @@ namespace Friendslop.Game
         private int brokenBlocks;
         private Material[] blockMaterials;
         private GameManager gameManager;
-        private float nextSpawnAt = -1f;
+        private float[] nextSpawnAt;   // server: per floor, when that floor's next orb appears
         private int nextPickupId;
-        private GameObject orbVisual;
-        private int orbVisualId;
-        private float blinkPhase;
         private Transform wallRoot;
+
+        private class OrbVisual
+        {
+            public GameObject root;
+            public float expiresAt;
+            public float blinkPhase;
+        }
+        private readonly Dictionary<int, OrbVisual> orbVisuals = new();
 
         // Which texture set this round uses; synced so every peer re-skins the same way
         private NetworkVariable<int> level = new(0,
             NetworkVariableReadPermission.Everyone,
             NetworkVariableWritePermission.Server);
 
-        private NetworkVariable<PickupState> currentPowerUp = new(default,
-            NetworkVariableReadPermission.Everyone,
-            NetworkVariableWritePermission.Server);
+        private NetworkList<PickupState> orbs;
 
         private void Awake()
         {
             Instance = this;
+            orbs = new NetworkList<PickupState>();
         }
 
         public override void OnNetworkSpawn()
         {
             level.OnValueChanged += (prev, curr) => RefreshBlockAppearance();
-            currentPowerUp.OnValueChanged += (prev, curr) => RefreshPickupVisuals();
+            orbs.OnListChanged += _ => RefreshPickupVisuals();
 
             BuildWalls(); // local scenery, identical on every peer
             PlaceDeathZone();
@@ -126,8 +132,9 @@ namespace Friendslop.Game
 
         public override void OnNetworkDespawn()
         {
-            if (orbVisual != null) Destroy(orbVisual);
-            orbVisual = null;
+            foreach (var v in orbVisuals.Values)
+                if (v.root != null) Destroy(v.root);
+            orbVisuals.Clear();
         }
 
         private float ServerNow => NetworkManager != null ? NetworkManager.ServerTime.TimeAsFloat : Time.time;
@@ -144,21 +151,38 @@ namespace Friendslop.Game
 
             if (!IsServer || !playing) return;
 
-            // Only one orb at a time. It vanishes if nobody grabs it in time; either way the
-            // next one waits a fresh random delay.
-            var orb = currentPowerUp.Value;
-            if (orb.Exists)
+            // Each floor runs independently: at most one orb per floor. An orb vanishes if nobody
+            // grabs it in time; either way that floor's next one waits a fresh random delay.
+            EnsureSpawnTimers();
+            for (int i = orbs.Count - 1; i >= 0; i--)
             {
-                if (ServerNow >= orb.expiresAt)
-                {
-                    currentPowerUp.Value = default;
-                    ScheduleNextPowerUp();
-                    Debug.Log($"[Friendslop] {PowerUps.Get(orb.Type).name} despawned (nobody grabbed it)");
-                }
-                return;
+                if (ServerNow < orbs[i].expiresAt) continue;
+                var gone = orbs[i];
+                orbs.RemoveAt(i);
+                ScheduleNextPowerUp(gone.floor);
+                Debug.Log($"[Friendslop] Floor {gone.floor + 1}: {PowerUps.Get(gone.Type).name} despawned (nobody grabbed it)");
             }
-            if (nextSpawnAt < 0f) ScheduleNextPowerUp();
-            if (Time.time >= nextSpawnAt) SpawnPowerUp();
+
+            for (int floor = 0; floor < floorCount; floor++)
+            {
+                if (HasOrbOnFloor(floor)) continue;
+                if (nextSpawnAt[floor] < 0f) ScheduleNextPowerUp(floor);
+                if (Time.time >= nextSpawnAt[floor]) SpawnPowerUp(floor);
+            }
+        }
+
+        private void EnsureSpawnTimers()
+        {
+            if (nextSpawnAt != null && nextSpawnAt.Length == floorCount) return;
+            nextSpawnAt = new float[floorCount];
+            for (int i = 0; i < floorCount; i++) nextSpawnAt[i] = -1f;
+        }
+
+        private bool HasOrbOnFloor(int floor)
+        {
+            foreach (var orb in orbs)
+                if (orb.floor == floor) return true;
+            return false;
         }
 
         // ===================== Block decay =====================
@@ -172,9 +196,9 @@ namespace Friendslop.Game
 
         public float DecaySecondsFor(Vector3 blockPosition)
         {
-            if (floorCount <= 1) return topFloorDecaySeconds;
+            if (floorCount <= 1) return decayTopFloorSeconds;
             float t = Mathf.Clamp01(LayerOf(blockPosition) / (float)(floorCount - 1));
-            return Mathf.Lerp(topFloorDecaySeconds, bottomFloorDecaySeconds, t);
+            return Mathf.Lerp(decayTopFloorSeconds, decayBottomFloorSeconds, t);
         }
 
         private bool wasPlaying;
@@ -241,9 +265,11 @@ namespace Friendslop.Game
             return null;
         }
 
-        private void ScheduleNextPowerUp()
+        private void ScheduleNextPowerUp(int floor)
         {
-            nextSpawnAt = Time.time + Random.Range(minSpawnDelay, maxSpawnDelay);
+            EnsureSpawnTimers();
+            if (floor >= 0 && floor < nextSpawnAt.Length)
+                nextSpawnAt[floor] = Time.time + Random.Range(minSpawnDelay, maxSpawnDelay);
         }
 
         // ===================== Blocks =====================
@@ -409,8 +435,9 @@ namespace Friendslop.Game
 
             if (IsServer)
             {
-                currentPowerUp.Value = default;
-                ScheduleNextPowerUp(); // counts from the round start (includes the countdown)
+                orbs.Clear();
+                // Counts from the round start (includes the countdown); each floor rolls its own delay
+                for (int floor = 0; floor < floorCount; floor++) ScheduleNextPowerUp(floor);
             }
         }
 
@@ -529,33 +556,46 @@ namespace Friendslop.Game
 
         // ===================== Power ups =====================
 
-        private void SpawnPowerUp()
+        private void SpawnPowerUp(int floor)
         {
-            // Float above a random intact block, on any floor
-            for (int attempt = 0; attempt < 30; attempt++)
+            // Float above a random intact block on this floor (blocks are stored floor by floor)
+            int perFloor = gridWidth * gridDepth;
+            int start = floor * perFloor;
+            if (perFloor > 0 && start + perFloor <= allBlocks.Count)
             {
-                var block = allBlocks[Random.Range(0, allBlocks.Count)];
-                if (block == null || block.IsBroken) continue;
-
-                var type = PowerUps.All[Random.Range(0, PowerUps.All.Length)];
-                Vector3 pos = block.transform.position + Vector3.up * (blockHeight / 2f + 0.8f);
-                currentPowerUp.Value = new PickupState
+                for (int attempt = 0; attempt < 30; attempt++)
                 {
-                    id = ++nextPickupId, type = (int)type, position = pos,
-                    expiresAt = ServerNow + powerUpLifetime,
-                };
-                Debug.Log($"[Friendslop] Power up spawned: {PowerUps.Get(type).name}");
-                return;
+                    var block = allBlocks[start + Random.Range(0, perFloor)];
+                    if (block == null || block.IsBroken) continue;
+
+                    var type = PowerUps.All[Random.Range(0, PowerUps.All.Length)];
+                    Vector3 pos = block.transform.position + Vector3.up * (blockHeight / 2f + 0.8f);
+                    orbs.Add(new PickupState
+                    {
+                        id = ++nextPickupId, type = (int)type, floor = floor, position = pos,
+                        expiresAt = ServerNow + powerUpLifetime,
+                    });
+                    Debug.Log($"[Friendslop] Floor {floor + 1}: power up spawned: {PowerUps.Get(type).name}");
+                    return;
+                }
             }
-            ScheduleNextPowerUp(); // nowhere to put it right now; try again later
+            ScheduleNextPowerUp(floor); // floor too dug out right now; try again later
         }
 
-        // Called by the owning client when it touches the orb; server validates and applies it
+        private int IndexOfOrb(int pickupId)
+        {
+            for (int i = 0; i < orbs.Count; i++)
+                if (orbs[i].id == pickupId) return i;
+            return -1;
+        }
+
+        // Called by the owning client when it touches an orb; server validates and applies it
         [ServerRpc(RequireOwnership = false)]
         public void ClaimPickupServerRpc(int pickupId, ServerRpcParams rpcParams = default)
         {
-            var orb = currentPowerUp.Value;
-            if (!orb.Exists || orb.id != pickupId) return; // someone else got it first
+            int index = IndexOfOrb(pickupId);
+            if (index < 0) return; // someone else got it first, or it expired
+            var orb = orbs[index];
 
             ulong sender = rpcParams.Receive.SenderClientId;
             if (!NetworkManager.ConnectedClients.TryGetValue(sender, out var client) || client.PlayerObject == null)
@@ -567,8 +607,8 @@ namespace Friendslop.Game
             if (grabber == null || Vector3.Distance(body, orb.position) > pickupRadius + 2f)
                 return;
 
-            currentPowerUp.Value = default;
-            ScheduleNextPowerUp();
+            orbs.RemoveAt(index);
+            ScheduleNextPowerUp(orb.floor);
 
             var type = orb.Type;
             var info = PowerUps.Get(type);
@@ -586,27 +626,32 @@ namespace Friendslop.Game
                 shovel.OnPowerUpGrabbed(grabberId, powerUp);
         }
 
-        // Owner-side: the id of the orb if this body position is touching it, or -1
+        // Owner-side: the id of an orb this body position is touching, or -1
         public int FindTouchedPickup(Vector3 bodyCenter)
         {
-            var orb = currentPowerUp.Value;
-            if (orb.Exists && Vector3.Distance(bodyCenter, orb.position) <= pickupRadius)
-                return orb.id;
+            foreach (var orb in orbs)
+                if (Vector3.Distance(bodyCenter, orb.position) <= pickupRadius)
+                    return orb.id;
             return -1;
         }
 
         private void RefreshPickupVisuals()
         {
-            var orb = currentPowerUp.Value;
-            if (orbVisual != null && (!orb.Exists || orb.id != orbVisualId))
+            var alive = new HashSet<int>();
+            foreach (var orb in orbs)
             {
-                Destroy(orbVisual);
-                orbVisual = null;
+                alive.Add(orb.id);
+                if (!orbVisuals.ContainsKey(orb.id))
+                    orbVisuals[orb.id] = new OrbVisual { root = CreatePickupVisual(orb.position, orb.Type), expiresAt = orb.expiresAt };
             }
-            if (orb.Exists && orbVisual == null)
+
+            var gone = new List<int>();
+            foreach (var kvp in orbVisuals)
+                if (!alive.Contains(kvp.Key)) gone.Add(kvp.Key);
+            foreach (int id in gone)
             {
-                orbVisual = CreatePickupVisual(orb.position, orb.Type);
-                orbVisualId = orb.id;
+                if (orbVisuals[id].root != null) Destroy(orbVisuals[id].root);
+                orbVisuals.Remove(id);
             }
         }
 
@@ -654,32 +699,33 @@ namespace Friendslop.Game
 
         private void AnimatePickups()
         {
-            if (orbVisual == null) return;
-            var root = orbVisual.transform;
+            float now = ServerNow;
+            foreach (var kvp in orbVisuals)
+            {
+                var v = kvp.Value;
+                if (v.root == null) continue;
+                var root = v.root.transform;
 
-            // Last second before it vanishes: blink, faster and faster
-            float remaining = currentPowerUp.Value.expiresAt - ServerNow;
-            bool visible = true;
-            if (remaining < 1f)
-            {
-                float urgency = 1f - Mathf.Clamp01(remaining);         // 0 -> 1 over the last second
-                float hz = Mathf.Lerp(4f, 16f, urgency);
-                blinkPhase += Time.deltaTime * hz;
-                visible = (blinkPhase % 1f) < 0.5f;
-            }
-            else
-            {
-                blinkPhase = 0f;
-            }
-            foreach (var r in orbVisual.GetComponentsInChildren<Renderer>()) r.enabled = visible;
-            var light = orbVisual.GetComponent<Light>();
-            if (light != null) light.enabled = visible;
-            root.Rotate(0f, 45f * Time.deltaTime, 0f, Space.World); // slow spin
-            if (root.childCount > 0)
-            {
-                var bob = root.GetChild(0);
-                bob.localPosition = Vector3.up * Mathf.Sin(Time.time * 2.5f) * 0.15f;
-                if (bob.childCount > 1) bob.GetChild(1).Rotate(60f * Time.deltaTime, 90f * Time.deltaTime, 0f, Space.Self);
+                // Last second before it vanishes: blink, faster and faster
+                float remaining = v.expiresAt - now;
+                bool visible = true;
+                if (remaining < 1f)
+                {
+                    float urgency = 1f - Mathf.Clamp01(remaining);     // 0 -> 1 over the last second
+                    v.blinkPhase += Time.deltaTime * Mathf.Lerp(4f, 16f, urgency);
+                    visible = (v.blinkPhase % 1f) < 0.5f;
+                }
+                foreach (var r in v.root.GetComponentsInChildren<Renderer>()) r.enabled = visible;
+                var light = v.root.GetComponent<Light>();
+                if (light != null) light.enabled = visible;
+
+                root.Rotate(0f, 45f * Time.deltaTime, 0f, Space.World); // slow spin
+                if (root.childCount > 0)
+                {
+                    var bob = root.GetChild(0);
+                    bob.localPosition = Vector3.up * Mathf.Sin(Time.time * 2.5f + kvp.Key) * 0.15f;
+                    if (bob.childCount > 1) bob.GetChild(1).Rotate(60f * Time.deltaTime, 90f * Time.deltaTime, 0f, Space.Self);
+                }
             }
         }
     }

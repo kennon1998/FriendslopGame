@@ -156,48 +156,68 @@ namespace Friendslop.UI
 
         // ----- Scoreboard (hold Tab) -----
 
-        private GUIStyle boardTitle, boardRow, boardRowDim;
+        private GUIStyle boardTitle, boardRow, boardRowDim, boardHeader;
+        private float boardScale;
 
         private void OnGUI()
         {
             if (!Input.GetKey(KeyCode.Tab)) return;
             if (gameManager == null || !gameManager.IsSpawned) return;
 
-            if (boardRow == null)
+            // Everything is laid out at 1080p and scaled to the actual screen
+            float s = Mathf.Max(0.75f, Screen.height / 1080f);
+            if (boardRow == null || !Mathf.Approximately(boardScale, s))
             {
-                boardTitle = new GUIStyle(GUI.skin.label) { fontSize = 30, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-                boardRow = new GUIStyle(GUI.skin.label) { fontSize = 24 };
+                boardScale = s;
+                boardTitle = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(40 * s), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Overflow };
+                boardRow = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(32 * s), alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Overflow };
                 boardRowDim = new GUIStyle(boardRow);
                 boardRowDim.normal.textColor = new Color(1f, 1f, 1f, 0.45f);
+                boardHeader = new GUIStyle(boardRowDim) { fontSize = Mathf.RoundToInt(26 * s) };
             }
 
             var rows = new System.Collections.Generic.List<Game.PlayerEntry>();
             foreach (var p in gameManager.Players) rows.Add(p);
             rows.Sort((a, b) => b.score.CompareTo(a.score));
 
-            float w = 520f, rowH = 34f;
-            float h = 90f + rowH * Mathf.Max(1, rows.Count);
-            var area = new Rect((Screen.width - w) / 2f, Screen.height * 0.18f, w, h);
+            float w = Mathf.Min(Screen.width - 40f, 900f * s);
+            float pad = 40f * s, titleH = 64f * s, headerH = 44f * s, rowH = 52f * s;
+            float h = titleH + headerH + rowH * Mathf.Max(1, rows.Count) + pad;
+            var area = new Rect((Screen.width - w) / 2f, Screen.height * 0.14f, w, h);
 
-            GUI.color = new Color(0f, 0f, 0f, 0.75f);
+            // Columns as fractions of the width so they never overlap
+            float nameX = area.x + pad, nameW = w * 0.52f;
+            float pointsX = area.x + w * 0.60f, pointsW = w * 0.16f;
+            float statusX = area.x + w * 0.79f, statusW = w * 0.18f;
+
+            GUI.color = new Color(0f, 0f, 0f, 0.8f);
             GUI.DrawTexture(area, Texture2D.whiteTexture);
             GUI.color = Color.white;
 
-            GUI.Label(new Rect(area.x, area.y + 8f, w, 36f), $"SCOREBOARD - Round {gameManager.RoundNumber}  (first to {gameManager.roundsToWin})", boardTitle);
-            GUI.Label(new Rect(area.x + 30f, area.y + 50f, 250f, rowH), "Name", boardRowDim);
-            GUI.Label(new Rect(area.x + 300f, area.y + 50f, 90f, rowH), "Points", boardRowDim);
-            GUI.Label(new Rect(area.x + 400f, area.y + 50f, 100f, rowH), "Status", boardRowDim);
+            GUI.Label(new Rect(area.x, area.y + 10f * s, w, titleH), $"SCOREBOARD   Round {gameManager.RoundNumber}   (first to {gameManager.roundsToWin})", boardTitle);
+            float headerY = area.y + titleH;
+            GUI.Label(new Rect(nameX, headerY, nameW, headerH), "NAME", boardHeader);
+            GUI.Label(new Rect(pointsX, headerY, pointsW, headerH), "POINTS", boardHeader);
+            GUI.Label(new Rect(statusX, headerY, statusW, headerH), "STATUS", boardHeader);
 
             ulong me = NetworkManager.Singleton != null ? NetworkManager.Singleton.LocalClientId : ulong.MaxValue;
             for (int i = 0; i < rows.Count; i++)
             {
                 var p = rows[i];
-                float y = area.y + 50f + rowH * (i + 1);
+                float y = headerY + headerH + rowH * i;
                 var style = p.alive ? boardRow : boardRowDim;
-                string name = p.name.ToString() + (p.clientId == me ? " (you)" : "");
-                GUI.Label(new Rect(area.x + 30f, y, 260f, rowH), name, style);
-                GUI.Label(new Rect(area.x + 300f, y, 90f, rowH), p.score.ToString(), style);
-                GUI.Label(new Rect(area.x + 400f, y, 110f, rowH), p.alive ? "in" : "out", style);
+
+                if (p.clientId == me)
+                {
+                    GUI.color = new Color(1f, 1f, 1f, 0.08f);
+                    GUI.DrawTexture(new Rect(area.x + pad * 0.5f, y, w - pad, rowH), Texture2D.whiteTexture);
+                    GUI.color = Color.white;
+                }
+
+                string name = p.name.ToString() + (p.clientId == me ? "  (you)" : "");
+                GUI.Label(new Rect(nameX, y, nameW, rowH), name, style);
+                GUI.Label(new Rect(pointsX, y, pointsW, rowH), p.score.ToString(), style);
+                GUI.Label(new Rect(statusX, y, statusW, rowH), p.alive ? "IN" : "OUT", style);
             }
         }
 
