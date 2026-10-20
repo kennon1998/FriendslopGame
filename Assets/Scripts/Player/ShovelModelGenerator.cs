@@ -122,20 +122,34 @@ namespace Friendslop.Player
             var renderers = model.GetComponentsInChildren<Renderer>();
             if (renderers.Length == 0) return;
 
-            // Bounds in modelRoot space (works regardless of the player's current rotation)
+            // Bounds in modelRoot space from actual vertices. Skinned renderers report
+            // unreliable bounds before their first frame, so bake their current pose.
             bool first = true;
             var bounds = new Bounds();
+            var baked = new Mesh();
             foreach (var r in renderers)
             {
-                var b = r.bounds;
-                for (int i = 0; i < 8; i++)
+                Mesh mesh = null;
+                if (r is SkinnedMeshRenderer smr)
                 {
-                    var corner = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
-                    var local = modelRoot.InverseTransformPoint(corner);
+                    smr.BakeMesh(baked, false); // unscaled; TransformPoint below applies the scale
+                    mesh = baked;
+                }
+                else if (r.TryGetComponent<MeshFilter>(out var mf))
+                {
+                    mesh = mf.sharedMesh;
+                }
+                if (mesh == null) continue;
+
+                foreach (var v in mesh.vertices)
+                {
+                    var local = modelRoot.InverseTransformPoint(r.transform.TransformPoint(v));
                     if (first) { bounds = new Bounds(local, Vector3.zero); first = false; }
                     else bounds.Encapsulate(local);
                 }
             }
+            Destroy(baked);
+            if (first) return;
 
             if (bounds.size.y < 0.0001f) return;
             float scale = customModelHeight / bounds.size.y;

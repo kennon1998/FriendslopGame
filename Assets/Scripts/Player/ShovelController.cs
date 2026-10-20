@@ -84,9 +84,11 @@ namespace Friendslop.Player
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             rb.constraints = RigidbodyConstraints.FreezeRotation;
 
+            spawnTime = Time.time;
             if (IsOwner)
             {
                 Local = this;
+                EnsureFirstPersonCamera();
                 yaw = transform.eulerAngles.y;
 
                 // The camera sits inside our own body; keep its shadow, hide the mesh
@@ -105,6 +107,26 @@ namespace Friendslop.Player
         public override void OnNetworkDespawn()
         {
             if (Local == this) Local = null;
+        }
+
+        // Scenes built before first person still carry the old top-down SpleefCamera;
+        // upgrade them at runtime so re-running Setup Full Scene isn't required
+        private static void EnsureFirstPersonCamera()
+        {
+            var cam = UnityEngine.Camera.main;
+            if (cam == null) return;
+
+            var oldCam = cam.GetComponent<Friendslop.Camera.SpleefCamera>();
+            if (oldCam != null) oldCam.enabled = false;
+
+            if (cam.GetComponent<Friendslop.Camera.FirstPersonCamera>() == null)
+            {
+                cam.gameObject.AddComponent<Friendslop.Camera.FirstPersonCamera>();
+                cam.nearClipPlane = 0.05f;
+                cam.fieldOfView = 75f;
+            }
+            if (cam.GetComponent<ShovelViewModel>() == null)
+                cam.gameObject.AddComponent<ShovelViewModel>();
         }
 
         private void Update()
@@ -321,9 +343,13 @@ namespace Friendslop.Player
         {
             if (other.CompareTag("DeathZone") && IsOwner)
             {
+                Debug.Log($"[Friendslop] Fell out at {transform.position} after {Time.time - spawnTime:0.0}s " +
+                          $"(last dig {(lastDigTime > 0f ? $"{Time.time - lastDigTime:0.0}s ago" : "never")})");
                 NotifyEliminatedServerRpc();
             }
         }
+
+        private float spawnTime;
 
         // Server-side entry point; the owning client applies the move
         public void TeleportTo(Vector3 position)

@@ -87,6 +87,11 @@ namespace Friendslop.Game
 
             totalBlocks = allBlocks.Count;
             CreateDeathZone(layers);
+
+            var mats = GetMaterials();
+            Debug.Log($"[Friendslop] Arena: {totalBlocks} blocks, top surface at y={blockHeight / 2f:0.##}, " +
+                      $"{mats.Length} block textures loaded from Resources/{textureFolder}" +
+                      (mats.Length > 0 ? $" (round texture: {GetBlockMaterial(Vector3.zero).name})" : ""));
         }
 
         private GameObject CreateBlock(Vector3 position, Color color, int layer)
@@ -148,6 +153,8 @@ namespace Friendslop.Game
         {
             if (!IsServer) return;
             level.Value = Mathf.Max(0, newLevel);
+            var mat = GetBlockMaterial(Vector3.zero);
+            Debug.Log($"[Friendslop] Level {level.Value}: block texture {(mat != null ? mat.name : "none (flat colors)")}");
         }
 
         private Material[] GetMaterials()
