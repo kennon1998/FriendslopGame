@@ -22,6 +22,23 @@ namespace Friendslop.Player
 
         public override void OnNetworkSpawn()
         {
+            // Pick a shovel by client id so every peer resolves the same type without syncing it
+            if (shovelType == null)
+            {
+                var types = Resources.LoadAll<ShovelType>("ShovelTypes");
+                System.Array.Sort(types, (a, b) => string.CompareOrdinal(a.name, b.name));
+                if (types.Length > 0)
+                    shovelType = types[(int)(OwnerClientId % (ulong)types.Length)];
+            }
+
+            var model = GetComponent<ShovelModelGenerator>();
+            if (model != null && shovelType != null)
+            {
+                model.shovelType = shovelType;
+                model.shape = shovelType.shape;
+                model.BuildModel();
+            }
+
             rb = GetComponent<Rigidbody>();
             rb.mass = shovelType != null ? shovelType.mass : 1f;
             rb.interpolation = RigidbodyInterpolation.Interpolate;

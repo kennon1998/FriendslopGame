@@ -118,25 +118,26 @@ public class SceneSetup : EditorWindow
         if (!AssetDatabase.IsValidFolder("Assets/Resources/ShovelTypes"))
             AssetDatabase.CreateFolder("Assets/Resources", "ShovelTypes");
 
+        // Values stay inside ShovelType's [Range] limits
         CreateShovelType("FlatSpade", "The Classic", "Balanced and reliable",
-            new Color(0.2f, 0.6f, 1f), new Color(0.8f, 0.8f, 0.8f), new Color(0.3f, 0.2f, 0.1f),
-            7f, 12f, 5f, 0.8f, 1.5f, 3f, 0.3f, true);
+            new Color(0.2f, 0.6f, 1f), new Color(0.3f, 0.2f, 0.1f),
+            7f, 12f, 1f, 0.2f, 1, 3f, 0.3f, 0.5f);
 
         CreateShovelType("RoundScoop", "Scoopy", "Digs wide but slow",
-            new Color(1f, 0.4f, 0.2f), new Color(0.9f, 0.9f, 0.7f), new Color(0.4f, 0.25f, 0.1f),
-            6f, 11f, 6f, 1.1f, 2f, 2.5f, 0.4f, true);
+            new Color(1f, 0.4f, 0.2f), new Color(0.4f, 0.25f, 0.1f),
+            6f, 11f, 1.2f, 0.3f, 2, 2.5f, 0.4f, 0.5f);
 
         CreateShovelType("PointyTrowel", "Stabby", "Fast and precise",
-            new Color(0.8f, 0.2f, 0.3f), new Color(0.7f, 0.7f, 0.7f), new Color(0.15f, 0.15f, 0.15f),
-            8.5f, 13f, 4f, 0.5f, 1f, 4f, 0.2f, false);
+            new Color(0.8f, 0.2f, 0.3f), new Color(0.15f, 0.15f, 0.15f),
+            8.5f, 13f, 0.8f, 0.1f, 1, 4f, 0.2f, 0f);
 
         CreateShovelType("SnowPlow", "Chunky", "Heavy hitter, big area",
-            new Color(0.9f, 0.8f, 0.1f), new Color(0.6f, 0.6f, 0.7f), new Color(0.5f, 0.35f, 0.2f),
-            5f, 10f, 8f, 1.3f, 2.5f, 2f, 0.5f, true);
+            new Color(0.9f, 0.8f, 0.1f), new Color(0.5f, 0.35f, 0.2f),
+            5f, 10f, 1.6f, 0.4f, 3, 2f, 0.5f, 0.5f);
 
         CreateShovelType("Spork", "Sporky", "Chaotic energy, unpredictable",
-            new Color(0.6f, 0.2f, 0.8f), new Color(0.9f, 0.5f, 0.9f), new Color(0.3f, 0.3f, 0.3f),
-            7.5f, 14f, 4.5f, 0.6f, 1.5f, 3.5f, 0.6f, true);
+            new Color(0.6f, 0.2f, 0.8f), new Color(0.3f, 0.3f, 0.3f),
+            7.5f, 14f, 0.9f, 0.15f, 1, 3.5f, 0.6f, 1.2f);
 
         // ====== UI CANVAS ======
         var canvasGO = new GameObject("UICanvas");
@@ -199,15 +200,14 @@ public class SceneSetup : EditorWindow
     }
 
     static void CreateShovelType(string fileName, string displayName, string desc,
-        Color primary, Color secondary, Color handle,
-        float speed, float jump, float mass, float digCooldown, float digRadius, float digRange,
-        float wobble, bool bounce)
+        Color primary, Color handle,
+        float speed, float jump, float mass, float digCooldown, int digRadius, float digRange,
+        float wobble, float bounce)
     {
         var st = ScriptableObject.CreateInstance<ShovelType>();
         st.shovelName = displayName;
         st.description = desc;
         st.primaryColor = primary;
-        st.secondaryColor = secondary;
         st.handleColor = handle;
         st.moveSpeed = speed;
         st.jumpForce = jump;

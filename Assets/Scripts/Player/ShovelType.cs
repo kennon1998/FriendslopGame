@@ -10,6 +10,7 @@ namespace Friendslop.Player
         public string description = "Just a regular shovel.";
         public Color primaryColor = Color.gray;
         public Color handleColor = new Color(0.55f, 0.27f, 0.07f);
+        public ShovelModelGenerator.ShovelShape shape = ShovelModelGenerator.ShovelShape.FlatSpade;
 
         [Header("Movement Stats")]
         [Range(3f, 12f)] public float moveSpeed = 6f;
