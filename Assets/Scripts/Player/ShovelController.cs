@@ -13,14 +13,15 @@ namespace Friendslop.Player
 
         [Header("First Person")]
         public float mouseSensitivity = 2f;
-        public float eyeHeight = 1.55f;
+        [Tooltip("Camera height above the feet; about the cat's head")]
+        public float eyeHeight = 1.0f;
         [Tooltip("Added to ShovelType.digRange so you can reach blocks under other players")]
         public float reachBonus = 2f;
 
         [Header("Body")]
         [Tooltip("Narrower than a block so you drop through a single dug hole")]
         public float bodyRadius = 0.3f;
-        public float bodyHeight = 1.8f;
+        public float bodyHeight = 1.2f;
 
         public float DigReach => (shovelType != null ? shovelType.digRange : 2.5f) + reachBonus;
 

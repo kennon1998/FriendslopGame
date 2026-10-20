@@ -24,8 +24,13 @@ namespace Friendslop.Player
         [Header("Custom Model")]
         [Tooltip("If a model/prefab with this name exists in a Resources folder, it replaces the procedural shovel")]
         public string customModelResource = "PlayerModel";
-        [Tooltip("Turn the custom model so its face points forward (+Z)")]
+        [Tooltip("Extra turn applied after auto-facing, if the model still faces the wrong way")]
         public float customModelYaw = 0f;
+        [Tooltip("Custom model height in model units (the body spans 2 units, feet at -1)")]
+        public float customModelHeight = 1.6f;
+        [Tooltip("Bones used to auto-face the model forward: front (head) and back (tail)")]
+        public string facingFrontBone = "head";
+        public string facingBackBone = "tail";
 
         private Transform modelRoot;
         public Transform ModelRoot => modelRoot;
@@ -93,13 +98,26 @@ namespace Friendslop.Player
             var model = Instantiate(source, modelRoot);
             model.name = "CustomModel";
             model.transform.localPosition = Vector3.zero;
-            model.transform.localRotation = Quaternion.Euler(0f, customModelYaw, 0f);
+            model.transform.localRotation = Quaternion.identity;
             model.transform.localScale = Vector3.one;
 
             foreach (var col in model.GetComponentsInChildren<Collider>())
                 DestroyImmediate(col);
             foreach (var body in model.GetComponentsInChildren<Rigidbody>())
                 DestroyImmediate(body);
+
+            // Point the head along +Z using the rig, so export axis conventions don't matter
+            float yaw = customModelYaw;
+            var front = FindBone(model.transform, facingFrontBone);
+            var back = FindBone(model.transform, facingBackBone);
+            if (front != null && back != null)
+            {
+                Vector3 dir = modelRoot.InverseTransformDirection(front.position - back.position);
+                dir.y = 0f;
+                if (dir.sqrMagnitude > 0.0001f)
+                    yaw += -Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+            }
+            model.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
 
             var renderers = model.GetComponentsInChildren<Renderer>();
             if (renderers.Length == 0) return;
@@ -120,9 +138,24 @@ namespace Friendslop.Player
             }
 
             if (bounds.size.y < 0.0001f) return;
-            float scale = 2f / bounds.size.y;
+            float scale = customModelHeight / bounds.size.y;
             model.transform.localScale = Vector3.one * scale;
             model.transform.localPosition = new Vector3(-bounds.center.x * scale, -1f - bounds.min.y * scale, -bounds.center.z * scale);
+        }
+
+        // Prefers a deform bone ("DEF_head") over control/mechanism bones with the same word
+        private static Transform FindBone(Transform root, string contains)
+        {
+            if (string.IsNullOrEmpty(contains)) return null;
+            Transform best = null;
+            foreach (var t in root.GetComponentsInChildren<Transform>())
+            {
+                string n = t.name.ToLowerInvariant();
+                if (!n.Contains(contains.ToLowerInvariant())) continue;
+                if (n.StartsWith("def")) return t;
+                if (best == null) best = t;
+            }
+            return best;
         }
 
         private GameObject CreateBlade()
