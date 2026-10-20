@@ -1,6 +1,10 @@
+using System.Threading.Tasks;
 using UnityEngine;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
+using Unity.Services.Authentication;
+using Unity.Services.Core;
+using Unity.Services.Multiplayer;
 
 namespace Friendslop.Network
 {
@@ -45,6 +49,61 @@ namespace Friendslop.Network
                 NetworkManager.Singleton.OnClientDisconnectCallback -= OnClientDisconnected;
             }
         }
+
+        // ===== Online play through Unity Relay (join codes, no port forwarding) =====
+
+        public ISession Session { get; private set; }
+
+        private async Task EnsureServicesAsync()
+        {
+            if (UnityServices.State == ServicesInitializationState.Uninitialized)
+            {
+                // A fresh anonymous profile per launch, so two copies on one PC are two players
+                var options = new InitializationOptions();
+                options.SetProfile("p" + Random.Range(100000, 999999));
+                await UnityServices.InitializeAsync(options);
+            }
+            if (!AuthenticationService.Instance.IsSignedIn)
+                await AuthenticationService.Instance.SignInAnonymouslyAsync();
+        }
+
+        // Creates a private Relay session and starts this machine as host. Returns the join code.
+        public async Task<string> HostOnlineAsync()
+        {
+            await EnsureServicesAsync();
+            var options = new SessionOptions { MaxPlayers = maxPlayers, IsPrivate = true }.WithRelayNetwork();
+            Session = await MultiplayerService.Instance.CreateSessionAsync(options);
+            Debug.Log($"[Friendslop] Hosting online. Join code: {Session.Code}");
+            return Session.Code;
+        }
+
+        // Joins a Relay session by code and starts this machine as client
+        public async Task JoinOnlineAsync(string joinCode)
+        {
+            await EnsureServicesAsync();
+            Session = await MultiplayerService.Instance.JoinSessionByCodeAsync(joinCode.Trim().ToUpperInvariant());
+            Debug.Log($"[Friendslop] Joined online session {Session.Code}");
+        }
+
+        public static bool LooksLikeJoinCode(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            text = text.Trim();
+            if (text.Length < 4 || text.Length > 12) return false;
+            foreach (char c in text)
+                if (!char.IsLetterOrDigit(c)) return false;
+            return true;
+        }
+
+        private async void OnApplicationQuit()
+        {
+            if (Session != null)
+            {
+                try { await Session.LeaveAsync(); } catch { /* quitting anyway */ }
+            }
+        }
+
+        // ===== Direct IP (same network, or port-forwarded) =====
 
         public void StartHost()
         {

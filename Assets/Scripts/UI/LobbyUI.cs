@@ -48,6 +48,9 @@ namespace Friendslop.UI
                 playAgainButton.onClick.AddListener(OnStartGameClicked);
 
             ShowPanel(connectionPanel);
+
+            if (addressInput != null && addressInput.placeholder is TMP_Text placeholder)
+                placeholder.text = "Join code or IP address";
         }
 
         private void Update()
@@ -79,29 +82,130 @@ namespace Friendslop.UI
             }
         }
 
-        private void OnHostClicked()
+        // Host goes online through Relay and shows a join code. If Unity services aren't set up
+        // (project not linked to Unity Cloud, no internet), it falls back to hosting by IP.
+        private async void OnHostClicked()
         {
-            if (addressInput != null && !string.IsNullOrEmpty(addressInput.text))
-                networkSetup?.SetAddress(addressInput.text);
-            if (portInput != null && !string.IsNullOrEmpty(portInput.text))
-                networkSetup?.SetPort(portInput.text);
+            if (busy || networkSetup == null) return;
+            busy = true;
+            SetStatus("Creating online game...");
 
-            networkSetup?.StartHost();
-            ShowPanel(lobbyPanel);
+            try
+            {
+                string code = await networkSetup.HostOnlineAsync();
+                GUIUtility.systemCopyBuffer = code;
+                ShowPanel(lobbyPanel);
+                SetJoinCode($"Join code: <b>{code}</b>\n<size=60%>(copied - send it to your friend)</size>");
+                SetStatus("");
+            }
+            catch (System.Exception e)
+            {
+                string reason = DescribeOnlineError(e);
+                Debug.LogWarning($"[Friendslop] Online hosting failed, hosting by IP instead: {reason}\n{e}");
+                ApplyAddressAndPort();
+                networkSetup.StartHost();
+                ShowPanel(lobbyPanel);
+                SetJoinCode($"Hosting by IP (port {networkSetup.defaultPort})\n<size=60%>Online codes unavailable: {reason}</size>");
+            }
+            busy = false;
         }
 
-        private void OnJoinClicked()
+        // The address box takes either a join code (e.g. K7PX2Q) or an IP address
+        private async void OnJoinClicked()
+        {
+            if (busy || networkSetup == null) return;
+            string entry = addressInput != null ? addressInput.text.Trim() : "";
+
+            if (Network.NetworkSetup.LooksLikeJoinCode(entry))
+            {
+                busy = true;
+                SetStatus($"Joining {entry.ToUpperInvariant()}...");
+                try
+                {
+                    await networkSetup.JoinOnlineAsync(entry);
+                    ShowClientLobby();
+                    SetStatus("");
+                }
+                catch (System.Exception e)
+                {
+                    string reason = DescribeOnlineError(e);
+                    Debug.LogWarning($"[Friendslop] Join by code failed: {reason}\n{e}");
+                    SetStatus($"Couldn't join {entry.ToUpperInvariant()}: {reason}");
+                }
+                busy = false;
+                return;
+            }
+
+            ApplyAddressAndPort();
+            networkSetup.StartClient();
+            ShowClientLobby();
+        }
+
+        // Unity service errors wrap the useful message several layers deep
+        private static string DescribeOnlineError(System.Exception e)
+        {
+            if (string.IsNullOrEmpty(Application.cloudProjectId))
+                return "project not linked to Unity Cloud (Edit > Project Settings > Services)";
+
+            var inner = e;
+            while (inner is System.AggregateException agg && agg.InnerExceptions.Count > 0)
+                inner = agg.InnerExceptions[0];
+            while (inner.InnerException != null)
+                inner = inner.InnerException;
+            return inner.Message;
+        }
+
+        private void ApplyAddressAndPort()
         {
             if (addressInput != null && !string.IsNullOrEmpty(addressInput.text))
-                networkSetup?.SetAddress(addressInput.text);
+                networkSetup.SetAddress(addressInput.text.Trim());
             if (portInput != null && !string.IsNullOrEmpty(portInput.text))
-                networkSetup?.SetPort(portInput.text);
+                networkSetup.SetPort(portInput.text);
+        }
 
-            networkSetup?.StartClient();
+        private void ShowClientLobby()
+        {
             ShowPanel(lobbyPanel);
-
+            SetJoinCode(networkSetup.Session != null ? $"In game {networkSetup.Session.Code}\n<size=60%>Waiting for the host to start</size>" : "Waiting for the host to start");
             if (startGameButton != null)
                 startGameButton.gameObject.SetActive(false);
+        }
+
+        // ----- Runtime-created labels, so scenes built before online play still work -----
+
+        private bool busy;
+        private TextMeshProUGUI statusText;
+        private TextMeshProUGUI joinCodeText;
+
+        private void SetStatus(string message)
+        {
+            if (statusText == null && connectionPanel != null)
+                statusText = CreateLabel(connectionPanel.transform, "StatusText", new Vector2(0f, -180f), 26);
+            if (statusText != null) statusText.text = message;
+        }
+
+        private void SetJoinCode(string message)
+        {
+            if (joinCodeText == null && lobbyPanel != null)
+                joinCodeText = CreateLabel(lobbyPanel.transform, "JoinCodeText", new Vector2(0f, -150f), 40);
+            if (joinCodeText != null) joinCodeText.text = message;
+        }
+
+        private static TextMeshProUGUI CreateLabel(Transform parent, string name, Vector2 position, float size)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = new Vector2(1100f, 140f);
+
+            var text = go.AddComponent<TextMeshProUGUI>();
+            text.fontSize = size;
+            text.alignment = TextAlignmentOptions.Center;
+            text.color = Color.white;
+            text.raycastTarget = false;
+            return text;
         }
 
         private void OnStartGameClicked()
