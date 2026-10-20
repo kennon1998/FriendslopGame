@@ -100,46 +100,7 @@ namespace Friendslop.Player
             holder.localRotation = Quaternion.Euler(restEuler);
 
             // Handle runs back toward the camera, blade points away from it
-            var handle = Part(PrimitiveType.Cylinder, type.handleColor,
-                new Vector3(0f, 0f, -0.25f), new Vector3(90f, 0f, 0f), new Vector3(0.06f, 0.3f, 0.06f));
-            handle.name = "Handle";
-
-            Vector3 bladePos = new Vector3(0f, 0f, 0.2f);
-            switch (type.shape)
-            {
-                case ShovelModelGenerator.ShovelShape.RoundScoop:
-                    Part(PrimitiveType.Sphere, type.primaryColor, bladePos, Vector3.zero, new Vector3(0.28f, 0.07f, 0.32f));
-                    break;
-                case ShovelModelGenerator.ShovelShape.PointyTrowel:
-                    Part(PrimitiveType.Cube, type.primaryColor, bladePos, new Vector3(0f, 45f, 0f), new Vector3(0.18f, 0.03f, 0.18f));
-                    break;
-                case ShovelModelGenerator.ShovelShape.SnowPlow:
-                    Part(PrimitiveType.Cube, type.primaryColor, bladePos, Vector3.zero, new Vector3(0.45f, 0.05f, 0.22f));
-                    break;
-                case ShovelModelGenerator.ShovelShape.Spork:
-                    Part(PrimitiveType.Sphere, type.primaryColor, bladePos, Vector3.zero, new Vector3(0.22f, 0.06f, 0.26f));
-                    for (int i = -1; i <= 1; i++)
-                        Part(PrimitiveType.Cube, type.primaryColor, bladePos + new Vector3(i * 0.06f, 0f, 0.17f), Vector3.zero, new Vector3(0.025f, 0.025f, 0.12f));
-                    break;
-                default:
-                    Part(PrimitiveType.Cube, type.primaryColor, bladePos, Vector3.zero, new Vector3(0.24f, 0.03f, 0.28f));
-                    break;
-            }
-        }
-
-        private GameObject Part(PrimitiveType primitive, Color color, Vector3 pos, Vector3 euler, Vector3 scale)
-        {
-            var go = GameObject.CreatePrimitive(primitive);
-            DestroyImmediate(go.GetComponent<Collider>());
-            go.transform.SetParent(holder, false);
-            go.transform.localPosition = pos;
-            go.transform.localRotation = Quaternion.Euler(euler);
-            go.transform.localScale = scale;
-
-            var r = go.GetComponent<Renderer>();
-            r.material = new Material(Shader.Find("Standard")) { color = color };
-            r.shadowCastingMode = ShadowCastingMode.Off;
-            return go;
+            ShovelMeshBuilder.Build(holder, type, castShadows: false);
         }
     }
 }

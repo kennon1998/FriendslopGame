@@ -32,6 +32,16 @@ namespace Friendslop.Player
         public string facingFrontBone = "head";
         public string facingBackBone = "tail";
 
+        [Header("Held Shovel (custom model)")]
+        [Tooltip("Bone the shovel is attached to; the cat carries it in its mouth")]
+        public string heldItemBone = "mooth";
+        [Tooltip("Offset from that bone, in model space (x right, y up, z forward)")]
+        public Vector3 heldItemOffset = new Vector3(0f, -0.03f, 0.06f);
+        [Tooltip("Orientation in model space: crosswise, blade hanging to the right")]
+        public Vector3 heldItemEuler = new Vector3(25f, 90f, 0f);
+        [Tooltip("Shovel size in model units (the body is 2 units tall)")]
+        public float heldItemScale = 1.0f;
+
         private Transform modelRoot;
         public Transform ModelRoot => modelRoot;
 
@@ -155,6 +165,28 @@ namespace Friendslop.Player
             float scale = customModelHeight / bounds.size.y;
             model.transform.localScale = Vector3.one * scale;
             model.transform.localPosition = new Vector3(-bounds.center.x * scale, -1f - bounds.min.y * scale, -bounds.center.z * scale);
+
+            AttachHeldShovel(model.transform);
+        }
+
+        // Parented to a bone so it follows the animation (head bob while walking, the dig chop)
+        private void AttachHeldShovel(Transform model)
+        {
+            var bone = FindBone(model, heldItemBone);
+            if (bone == null || shovelType == null) return;
+
+            var holder = new GameObject("HeldShovel").transform;
+            holder.SetParent(bone, false);
+            holder.SetPositionAndRotation(
+                bone.position + modelRoot.TransformVector(heldItemOffset),
+                modelRoot.rotation * Quaternion.Euler(heldItemEuler));
+
+            // Size in model space, independent of the bone's own scale
+            float boneScale = Mathf.Max(0.0001f, bone.lossyScale.x);
+            holder.localScale = Vector3.one * heldItemScale * modelRoot.lossyScale.x / boneScale;
+
+            var shovel = ShovelMeshBuilder.Build(holder, shovelType, castShadows: true);
+            shovel.localPosition = new Vector3(0f, 0f, 0.15f); // grip the handle, not the blade
         }
 
         // Prefers a deform bone ("DEF_head") over control/mechanism bones with the same word
