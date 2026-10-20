@@ -25,12 +25,24 @@ namespace Friendslop.Game
         public GameObject blockPrefab;
         public Transform deathZone;
 
+        [Header("Block Textures")]
+        [Tooltip("Resources folder holding <nn>_<Name>_albedo / _normal textures, used in name order")]
+        public string textureFolder = "BlockTextures";
+
         private List<BreakableBlock> allBlocks = new();
         private int totalBlocks;
         private int brokenBlocks;
+        private Material[] blockMaterials;
+
+        // Which texture set this round uses; synced so every peer re-skins the same way
+        private NetworkVariable<int> level = new(0,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
 
         public override void OnNetworkSpawn()
         {
+            level.OnValueChanged += (prev, curr) => RefreshBlockAppearance();
+
             if (IsServer)
             {
                 GenerateArena();
@@ -99,15 +111,72 @@ namespace Friendslop.Game
             return block;
         }
 
-        // Deterministic from position so clients can color blocks without it being synced
+        private int LayerOf(Vector3 position) =>
+            Mathf.Clamp(Mathf.RoundToInt(-position.y / layerGap), 0, int.MaxValue);
+
+        // Deterministic from position so clients can color blocks without it being synced.
+        // With textures this is just a subtle checker tint; without, the old flat layer colors.
         public Color GetBlockColor(Vector3 position)
         {
-            int layer = Mathf.Clamp(Mathf.RoundToInt(-position.y / layerGap), 0, int.MaxValue);
-            Color color = layerColors[layer % layerColors.Length];
             int ix = Mathf.FloorToInt(position.x);
             int iz = Mathf.FloorToInt(position.z);
-            float shade = ((ix + iz) & 1) == 0 ? 1f : 0.85f;
-            return color * shade;
+            bool even = ((ix + iz) & 1) == 0;
+
+            if (GetMaterials().Length > 0)
+                return even ? Color.white : new Color(0.88f, 0.88f, 0.88f);
+
+            return layerColors[LayerOf(position) % layerColors.Length] * (even ? 1f : 0.85f);
+        }
+
+        // Texture rotates each level (round); extra layers are offset so they never match
+        public Material GetBlockMaterial(Vector3 position)
+        {
+            var materials = GetMaterials();
+            if (materials.Length == 0) return null;
+            int index = (level.Value + LayerOf(position)) % materials.Length;
+            return materials[index];
+        }
+
+        public void SetLevel(int newLevel)
+        {
+            if (!IsServer) return;
+            level.Value = Mathf.Max(0, newLevel);
+        }
+
+        private Material[] GetMaterials()
+        {
+            if (blockMaterials != null) return blockMaterials;
+
+            var albedos = new List<Texture2D>();
+            foreach (var tex in Resources.LoadAll<Texture2D>(textureFolder))
+            {
+                if (tex.name.EndsWith("_albedo")) albedos.Add(tex);
+            }
+            albedos.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+
+            blockMaterials = new Material[albedos.Count];
+            for (int i = 0; i < albedos.Count; i++)
+            {
+                var mat = new Material(Shader.Find("Standard")) { name = albedos[i].name.Replace("_albedo", "") };
+                mat.mainTexture = albedos[i];
+                mat.SetFloat("_Glossiness", 0.1f);
+
+                string prefix = albedos[i].name.Substring(0, albedos[i].name.Length - "_albedo".Length);
+                var normal = Resources.Load<Texture2D>($"{textureFolder}/{prefix}_normal");
+                if (normal != null)
+                {
+                    mat.SetTexture("_BumpMap", normal);
+                    mat.EnableKeyword("_NORMALMAP");
+                }
+                blockMaterials[i] = mat;
+            }
+            return blockMaterials;
+        }
+
+        private void RefreshBlockAppearance()
+        {
+            foreach (var block in FindObjectsByType<BreakableBlock>(FindObjectsSortMode.None))
+                block.ApplyAppearance();
         }
 
         private void CreateDeathZone(int layerCount)

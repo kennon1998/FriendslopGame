@@ -95,6 +95,7 @@ namespace Friendslop.Game
             countdownTimer.Value = countdownDuration;
             gameState.Value = GameState.Starting;
 
+            arenaManager?.SetLevel(roundNumber.Value - 1); // block texture rotates each round
             arenaManager?.ResetArena();
             networkSetup?.RespawnAllPlayers();
 

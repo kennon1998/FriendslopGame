@@ -7,11 +7,20 @@ namespace Friendslop.Game
     {
         [Header("Break Settings")]
         public float breakAnimDuration = 0.15f;
-        public Color damageFlashColor = Color.white;
+        [Tooltip("Tint multiplier for the hit flash (works on textured blocks too)")]
+        public float flashBrightness = 1.8f;
+
+        [Header("Debris")]
+        public int debrisCount = 6;
+        public float debrisLifetime = 0.8f;
+
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+        private static Material fallbackMaterial;
 
         private Renderer blockRenderer;
         private Collider blockCollider;
-        private Color originalColor;
+        private MaterialPropertyBlock props;
+        private Color originalColor = Color.white;
         private Vector3 restPosition;
         private Vector3 restScale;
         private Coroutine breakRoutine;
@@ -26,17 +35,11 @@ namespace Friendslop.Game
         {
             blockRenderer = GetComponent<Renderer>();
             blockCollider = GetComponent<Collider>();
+            props = new MaterialPropertyBlock();
             restPosition = transform.position;
             restScale = transform.localScale;
 
-            if (blockRenderer != null)
-            {
-                var arena = FindFirstObjectByType<ArenaManager>();
-                blockRenderer.material = new Material(Shader.Find("Standard"));
-                if (arena != null)
-                    blockRenderer.material.color = arena.GetBlockColor(restPosition);
-                originalColor = blockRenderer.material.color;
-            }
+            ApplyAppearance();
 
             netBroken.OnValueChanged += OnBrokenStateChanged;
             SetVisible(!netBroken.Value);
@@ -45,6 +48,31 @@ namespace Friendslop.Game
         public override void OnNetworkDespawn()
         {
             netBroken.OnValueChanged -= OnBrokenStateChanged;
+        }
+
+        // Shared material per texture (so blocks batch) plus a per-block tint via property block.
+        // Called on spawn and whenever ArenaManager's level changes.
+        public void ApplyAppearance()
+        {
+            if (blockRenderer == null) return;
+
+            var arena = FindFirstObjectByType<ArenaManager>();
+            var mat = arena != null ? arena.GetBlockMaterial(restPosition) : null;
+            if (mat == null)
+            {
+                if (fallbackMaterial == null) fallbackMaterial = new Material(Shader.Find("Standard"));
+                mat = fallbackMaterial;
+            }
+            blockRenderer.sharedMaterial = mat;
+
+            originalColor = arena != null ? arena.GetBlockColor(restPosition) : Color.white;
+            SetTint(blockRenderer, originalColor);
+        }
+
+        private void SetTint(Renderer target, Color color)
+        {
+            props.SetColor(ColorId, color);
+            target.SetPropertyBlock(props);
         }
 
         private void OnBrokenStateChanged(bool prev, bool current)
@@ -73,7 +101,7 @@ namespace Friendslop.Game
             SpawnDebris();
 
             if (blockRenderer != null)
-                blockRenderer.material.color = damageFlashColor;
+                SetTint(blockRenderer, originalColor * flashBrightness);
 
             float elapsed = 0f;
             while (elapsed < breakAnimDuration)
@@ -89,11 +117,8 @@ namespace Friendslop.Game
             breakRoutine = null;
         }
 
-        [Header("Debris")]
-        public int debrisCount = 6;
-        public float debrisLifetime = 0.8f;
-
-        // Cosmetic chunks, local to each peer. No colliders, so they never block digs or players.
+        // Cosmetic chunks of the same texture, local to each peer.
+        // No colliders, so they never block digs or players.
         private void SpawnDebris()
         {
             for (int i = 0; i < debrisCount; i++)
@@ -105,7 +130,8 @@ namespace Friendslop.Game
                 chunk.transform.localScale = Vector3.one * Random.Range(0.1f, 0.2f);
 
                 var r = chunk.GetComponent<Renderer>();
-                r.material = new Material(Shader.Find("Standard")) { color = originalColor * Random.Range(0.75f, 1f) };
+                if (blockRenderer != null) r.sharedMaterial = blockRenderer.sharedMaterial;
+                SetTint(r, originalColor * Random.Range(0.75f, 1f));
 
                 var body = chunk.AddComponent<Rigidbody>();
                 body.linearVelocity = new Vector3(Random.Range(-2f, 2f), Random.Range(2f, 4.5f), Random.Range(-2f, 2f));
@@ -131,7 +157,7 @@ namespace Friendslop.Game
             transform.position = restPosition;
             transform.localScale = restScale;
             if (blockRenderer != null)
-                blockRenderer.material.color = originalColor;
+                SetTint(blockRenderer, originalColor);
             SetVisible(true);
         }
 
