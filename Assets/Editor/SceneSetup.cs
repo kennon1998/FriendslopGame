@@ -113,6 +113,9 @@ public class SceneSetup : EditorWindow
         var savedBlock = PrefabUtility.SaveAsPrefabAsset(blockPrefab, blockPath);
         Object.DestroyImmediate(blockPrefab);
 
+        // SaveAsPrefabAsset doesn't always store Netcode's prefab ID; make sure it's saved
+        NetworkPrefabIdFixer.Fix(logWhenNothingToDo: false);
+
         // NetworkManager.PlayerPrefab stays empty on purpose: NetworkSetup spawns players at
         // spawn points itself and registers both prefabs at runtime.
         networkSetup.playerPrefab = savedPrefab;

@@ -24,8 +24,8 @@ namespace Friendslop.Camera
         [Header("Spectator")]
         [Tooltip("Below this height the local player is out and the camera orbits the arena")]
         public float spectateBelowY = -4f;
-        public float spectatorHeight = 18f;
-        public float spectatorRadius = 14f;
+        public float spectatorHeight = 22f;
+        public float spectatorRadius = 16f;
         public float spectatorRotateSpeed = 15f;
 
         private GameManager gameManager;
@@ -38,10 +38,13 @@ namespace Friendslop.Camera
             UpdateCursor();
 
             var local = ShovelController.Local;
-            IsSpectating = local == null || local.transform.position.y < spectateBelowY;
+            // With stacked floors, dropping to a lower floor isn't "out"; only falling past the bottom is
+            float outY = ArenaManager.Instance != null ? ArenaManager.Instance.SpectateBelowY : spectateBelowY;
+            IsSpectating = local == null || local.transform.position.y < outY;
 
             if (IsSpectating)
             {
+                SetBlur(false);
                 DoSpectatorOrbit();
                 return;
             }
@@ -61,19 +64,68 @@ namespace Friendslop.Camera
             if (firstPerson)
             {
                 transform.SetPositionAndRotation(local.EyePosition, rotation);
+            }
+            else
+            {
+                Vector3 pivot = local.EyePosition;
+                Vector3 desired = pivot + rotation * thirdPersonOffset;
+                Vector3 toCam = desired - pivot;
+                float distance = toCam.magnitude;
+                if (Physics.SphereCast(pivot, collisionRadius, toCam / distance, out RaycastHit hit, distance,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                {
+                    desired = pivot + toCam / distance * Mathf.Max(0.1f, hit.distance - 0.05f);
+                }
+                transform.SetPositionAndRotation(desired, rotation);
+            }
+
+            // Screen Shake: jolts the camera, and since digs aim along the camera, the aim too
+            if (local.HasEffect(PowerUpType.ScreenShake))
+            {
+                float t = Time.time * 25f;
+                var jitter = new Vector3(Mathf.PerlinNoise(t, 0f) - 0.5f, Mathf.PerlinNoise(0f, t) - 0.5f, Mathf.PerlinNoise(t, t) - 0.5f);
+                transform.position += transform.rotation * (jitter * 0.35f);
+                transform.rotation *= Quaternion.Euler(jitter.x * 14f, jitter.y * 14f, jitter.z * 10f);
+            }
+
+            SetBlur(local.HasEffect(PowerUpType.BlurBomb));
+        }
+
+        // ----- Blur Bomb: shrink the rendered frame in steps and stretch it back up -----
+
+        [Header("Blur Bomb")]
+        [Tooltip("Screen size divided by this = smallest blur step")]
+        public int blurDownscale = 12;
+
+        private bool blurActive;
+
+        private void SetBlur(bool on) => blurActive = on;
+
+        // Built-in render pipeline image effect on this camera
+        private void OnRenderImage(RenderTexture source, RenderTexture destination)
+        {
+            if (!blurActive)
+            {
+                Graphics.Blit(source, destination);
                 return;
             }
 
-            Vector3 pivot = local.EyePosition;
-            Vector3 desired = pivot + rotation * thirdPersonOffset;
-            Vector3 toCam = desired - pivot;
-            float distance = toCam.magnitude;
-            if (Physics.SphereCast(pivot, collisionRadius, toCam / distance, out RaycastHit hit, distance,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            // Halve repeatedly with bilinear filtering: smoother than one big jump
+            var current = source;
+            int w = source.width, h = source.height;
+            int minW = Mathf.Max(16, source.width / blurDownscale);
+            var temps = new System.Collections.Generic.List<RenderTexture>();
+            while (w / 2 >= minW)
             {
-                desired = pivot + toCam / distance * Mathf.Max(0.1f, hit.distance - 0.05f);
+                w /= 2; h = Mathf.Max(9, h / 2);
+                var next = RenderTexture.GetTemporary(w, h, 0, source.format);
+                next.filterMode = FilterMode.Bilinear;
+                Graphics.Blit(current, next);
+                temps.Add(next);
+                current = next;
             }
-            transform.SetPositionAndRotation(desired, rotation);
+            Graphics.Blit(current, destination);
+            foreach (var t in temps) RenderTexture.ReleaseTemporary(t);
         }
 
         private void UpdateCursor()
@@ -103,8 +155,26 @@ namespace Friendslop.Camera
             transform.LookAt(Vector3.zero);
         }
 
+        private GUIStyle badgeIconStyle, badgeTextStyle, flashTitleStyle, flashSubStyle;
+
         private void OnGUI()
         {
+            var me = ShovelController.Local;
+
+            // Milky haze over the blurred world (drawn under the HUD badges)
+            if (blurActive)
+            {
+                GUI.color = new Color(0.85f, 0.75f, 1f, 0.3f);
+                GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+                GUI.color = Color.white;
+            }
+
+            if (me != null && !IsSpectating)
+            {
+                DrawEffectBadges(me);
+                DrawGrabFlash(me);
+            }
+
             if (Cursor.lockState == CursorLockMode.Locked && !IsSpectating)
             {
                 float cx = Screen.width / 2f;
@@ -122,6 +192,77 @@ namespace Friendslop.Camera
                 GUI.color = Color.white;
                 GUI.Label(new Rect(0, Screen.height * 0.75f, Screen.width, 40), "Paused - click to resume", style);
             }
+        }
+
+        private void EnsureStyles()
+        {
+            if (badgeIconStyle != null) return;
+            badgeIconStyle = new GUIStyle(GUI.skin.label) { fontSize = 24, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            badgeIconStyle.normal.textColor = Color.black;
+            badgeTextStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
+            flashTitleStyle = new GUIStyle(GUI.skin.label) { fontSize = 44, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            flashSubStyle = new GUIStyle(GUI.skin.label) { fontSize = 24, alignment = TextAnchor.MiddleCenter };
+        }
+
+        private void DrawBadge(Rect r, PowerUpInfo info, float alpha)
+        {
+            GUI.color = new Color(0f, 0f, 0f, 0.6f * alpha);
+            GUI.DrawTexture(new Rect(r.x - 3, r.y - 3, r.width + 6, r.height + 6), Texture2D.whiteTexture);
+            GUI.color = new Color(info.color.r, info.color.g, info.color.b, alpha);
+            GUI.DrawTexture(r, Texture2D.whiteTexture);
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            GUI.Label(r, info.icon, badgeIconStyle);
+        }
+
+        // Left side: what's affecting you right now. Hits from others show as warnings.
+        private void DrawEffectBadges(ShovelController me)
+        {
+            EnsureStyles();
+            float y = Screen.height * 0.35f;
+            foreach (var type in PowerUps.All)
+            {
+                float left = me.EffectTimeLeft(type);
+                if (left <= 0f) continue;
+                var info = PowerUps.Get(type);
+
+                // Warnings flash for the first second so you notice what hit you
+                float since = info.duration - left;
+                float alpha = info.hitsOthers && since < 1f ? 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(since * 12f)) : 1f;
+
+                var icon = new Rect(24f, y, 48f, 48f);
+                DrawBadge(icon, info, alpha);
+                GUI.color = info.hitsOthers ? new Color(1f, 0.55f, 0.45f, alpha) : new Color(info.color.r, info.color.g, info.color.b, 1f);
+                string label = info.hitsOthers ? $"! {info.name}  {left:0.0}s" : $"{info.name}  {left:0.0}s";
+                GUI.Label(new Rect(82f, y, 360f, 48f), label, badgeTextStyle);
+                GUI.color = Color.white;
+                y += 58f;
+            }
+        }
+
+        // Center: a short pop when you grab one
+        private void DrawGrabFlash(ShovelController me)
+        {
+            float since = Time.time - me.LastGrabbedTime;
+            const float show = 1.8f;
+            if (since < 0f || since > show) return;
+
+            EnsureStyles();
+            var info = PowerUps.Get(me.LastGrabbed);
+            float pop = since < 0.15f ? Mathf.Lerp(1.4f, 1f, since / 0.15f) : 1f;
+            float alpha = since > show - 0.4f ? (show - since) / 0.4f : 1f;
+
+            float size = 96f * pop;
+            var icon = new Rect((Screen.width - size) / 2f, Screen.height * 0.2f, size, size);
+            var oldIconSize = badgeIconStyle.fontSize;
+            badgeIconStyle.fontSize = Mathf.RoundToInt(44 * pop);
+            DrawBadge(icon, info, alpha);
+            badgeIconStyle.fontSize = oldIconSize;
+
+            GUI.color = new Color(info.color.r, info.color.g, info.color.b, alpha);
+            GUI.Label(new Rect(0, icon.yMax + 8f, Screen.width, 54f), info.name.ToUpperInvariant() + "!", flashTitleStyle);
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            GUI.Label(new Rect(0, icon.yMax + 60f, Screen.width, 32f), info.description, flashSubStyle);
+            GUI.color = Color.white;
         }
     }
 }

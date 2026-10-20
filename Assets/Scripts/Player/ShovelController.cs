@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Unity.Netcode;
@@ -17,6 +18,12 @@ namespace Friendslop.Player
         public float eyeHeight = 1.0f;
         [Tooltip("Added to ShovelType.digRange so you can reach blocks under other players")]
         public float reachBonus = 2f;
+
+        [Header("Movement")]
+        [Tooltip("Scales every shovel type's move speed (0.8 = 20% slower)")]
+        public float speedMultiplier = 0.8f;
+        [Tooltip("Ice Floor: how quickly you can change velocity (m/s per second)")]
+        public float iceAcceleration = 4f;
 
         [Header("Body")]
         [Tooltip("Narrower than a block so you drop through a single dug hole")]
@@ -68,6 +75,17 @@ namespace Friendslop.Player
             capsule.height = bodyHeight;
             capsule.center = new Vector3(0f, bodyHeight / 2f, 0f);
 
+            // Frictionless body: with friction, pushing into a block's side while airborne
+            // pins you to it. Movement sets velocity directly, so ground grip isn't needed.
+            capsule.sharedMaterial = new PhysicsMaterial("ShovelBody")
+            {
+                dynamicFriction = 0f,
+                staticFriction = 0f,
+                frictionCombine = PhysicsMaterialCombine.Minimum,
+                bounciness = 0f,
+                bounceCombine = PhysicsMaterialCombine.Minimum,
+            };
+
             modelGen = GetComponent<ShovelModelGenerator>();
             if (modelGen != null && shovelType != null)
             {
@@ -90,6 +108,7 @@ namespace Friendslop.Player
                 Local = this;
                 EnsureFirstPersonCamera();
                 yaw = transform.eulerAngles.y;
+                SubmitNameServerRpc(Game.PlayerProfile.LocalName);
             }
             else
             {
@@ -140,6 +159,7 @@ namespace Friendslop.Player
             HandleWobble();
             UpdateTarget();
             HandleDigInput();
+            CheckPickups();
 
             netPosition.Value = transform.position;
             netRotation.Value = transform.rotation;
@@ -156,6 +176,8 @@ namespace Friendslop.Player
         private void LateUpdate()
         {
             if (!IsSpawned) return;
+
+            UpdateEffectVisuals();
 
             if (!IsOwner)
             {
@@ -185,6 +207,7 @@ namespace Friendslop.Player
         {
             float h = Input.GetAxisRaw("Horizontal");
             float v = Input.GetAxisRaw("Vertical");
+            if (HasEffect(Game.PowerUpType.ReverseControls)) h = -h;
             moveInput = Vector3.ClampMagnitude(Quaternion.Euler(0f, yaw, 0f) * new Vector3(h, 0f, v), 1f);
 
             if (Input.GetButtonDown("Jump") && isGrounded)
@@ -196,9 +219,14 @@ namespace Friendslop.Player
 
         private void ApplyMovement()
         {
-            float speed = shovelType != null ? shovelType.moveSpeed : 6f;
+            float speed = (shovelType != null ? shovelType.moveSpeed : 6f) * speedMultiplier * CurrentBuffMultiplier;
             Vector3 targetVelocity = moveInput * speed;
             Vector3 velocityChange = targetVelocity - new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+
+            // Ice Floor: almost no traction, so you keep sliding and turn slowly
+            if (HasEffect(Game.PowerUpType.IceFloor))
+                velocityChange = Vector3.ClampMagnitude(velocityChange, iceAcceleration * Time.fixedDeltaTime);
+
             rb.AddForce(velocityChange, ForceMode.VelocityChange);
         }
 
@@ -288,9 +316,20 @@ namespace Friendslop.Player
             return dir.sqrMagnitude > 0.0001f ? dir.normalized : LookDirection;
         }
 
+        private Game.GameManager gameManager;
+
+        private bool DiggingAllowed
+        {
+            get
+            {
+                if (gameManager == null) gameManager = FindAnyObjectByType<Game.GameManager>();
+                return gameManager == null || gameManager.DiggingAllowed;
+            }
+        }
+
         private void UpdateTarget()
         {
-            var block = LookActive ? FindBlock(EyePosition, AimDirection(), DigReach) : null;
+            var block = LookActive && DiggingAllowed ? FindBlock(EyePosition, AimDirection(), DigReach) : null;
             if (block == targetBlock) return;
 
             if (targetBlock != null) targetBlock.SetHighlighted(false);
@@ -309,7 +348,7 @@ namespace Friendslop.Player
 
         private void TryDig()
         {
-            if (shovelType == null) return;
+            if (shovelType == null || !DiggingAllowed) return;
             if (Time.time - lastDigTime < shovelType.digCooldown) return;
 
             lastDigTime = Time.time;
@@ -331,12 +370,13 @@ namespace Friendslop.Player
         [ServerRpc]
         private void DigRequestServerRpc(Vector3 origin, Vector3 direction)
         {
-            if (shovelType == null) return;
+            // Blocks are unbreakable during the 3-2-1 countdown and between rounds
+            if (shovelType == null || !DiggingAllowed) return;
 
             // Reject digs from somewhere the server doesn't think this player's eyes are
             if ((origin - EyePosition).sqrMagnitude > 9f) return;
 
-            int radius = shovelType.digRadius;
+            int radius = ServerDigRadius; // includes Big Dig
             direction = direction.sqrMagnitude > 0f ? direction.normalized : Vector3.down;
 
             // Looks through players (including our own capsule) to the first block
@@ -378,6 +418,167 @@ namespace Friendslop.Player
         }
 
         private float spawnTime;
+
+        // ===================== Name =====================
+
+        [ServerRpc]
+        private void SubmitNameServerRpc(string requestedName)
+        {
+            if (gameManager == null) gameManager = FindAnyObjectByType<Game.GameManager>();
+            gameManager?.SetPlayerName(OwnerClientId, requestedName);
+        }
+
+        // ===================== Power-up effects =====================
+        // Tracked on every peer: the owner uses them for gameplay (movement, input, camera),
+        // everyone uses them for visuals (mud on slowed players, the glowing Big Dig shovel).
+
+        private readonly Dictionary<Game.PowerUpType, float> effectEndsAt = new();
+        private float serverBigDigEndsAt; // server only: dig radius is decided there
+
+        public bool HasEffect(Game.PowerUpType type) => effectEndsAt.TryGetValue(type, out float end) && Time.time < end;
+        public float EffectTimeLeft(Game.PowerUpType type) => effectEndsAt.TryGetValue(type, out float end) ? Mathf.Max(0f, end - Time.time) : 0f;
+
+        public float CurrentBuffMultiplier =>
+            (HasEffect(Game.PowerUpType.SpeedBoost) ? Game.PowerUps.SpeedMultiplier : 1f) *
+            (HasEffect(Game.PowerUpType.SlowTrap) ? Game.PowerUps.SlowMultiplier : 1f);
+
+        // The local player's most recent grab, for the on-screen flash
+        public Game.PowerUpType LastGrabbed { get; private set; }
+        public float LastGrabbedTime { get; private set; } = -100f;
+
+        // Called on every peer for every shovel when anyone grabs an orb
+        public void OnPowerUpGrabbed(ulong grabberId, Game.PowerUpType type)
+        {
+            var info = Game.PowerUps.Get(type);
+            bool isGrabber = OwnerClientId == grabberId;
+            bool affected = info.hitsOthers ? !isGrabber : isGrabber;
+
+            if (affected)
+                effectEndsAt[type] = Time.time + info.duration; // grabbing again refreshes
+
+            if (isGrabber && IsOwner)
+            {
+                LastGrabbed = type;
+                LastGrabbedTime = Time.time;
+                pendingPickupClaim = -1;
+            }
+        }
+
+        // Server-side part of an effect (only Big Dig needs one)
+        public void ApplyPowerUpOnServer(Game.PowerUpType type, float duration)
+        {
+            if (type == Game.PowerUpType.BigDig)
+                serverBigDigEndsAt = Time.time + duration;
+        }
+
+        private int ServerDigRadius =>
+            (shovelType != null ? shovelType.digRadius : 1) * (Time.time < serverBigDigEndsAt ? Game.PowerUps.BigDigRadiusMultiplier : 1);
+
+        // --- Visuals, on every peer ---
+
+        private GameObject mudVisual;
+        private bool glowApplied;
+        private ModelLocomotion locomotion;
+
+        private void UpdateEffectVisuals()
+        {
+            // Slow Trap: a mud puddle clings to the feet and the walk drags
+            bool slowed = HasEffect(Game.PowerUpType.SlowTrap);
+            if (slowed && mudVisual == null) mudVisual = CreateMud();
+            if (mudVisual != null)
+            {
+                mudVisual.SetActive(slowed);
+                if (slowed)
+                {
+                    float wobble = 1f + Mathf.Sin(Time.time * 6f) * 0.08f;
+                    mudVisual.transform.localScale = new Vector3(1.1f * wobble, 0.08f, 1.1f / wobble);
+                }
+            }
+            if (locomotion == null && modelGen != null && modelGen.ModelRoot != null)
+                locomotion = modelGen.ModelRoot.GetComponentInChildren<ModelLocomotion>();
+            if (locomotion != null) locomotion.rateScale = slowed ? 0.45f : 1f;
+
+            // Big Dig: the carried shovel (and the first-person one) glows
+            bool glowing = HasEffect(Game.PowerUpType.BigDig);
+            if (glowing != glowApplied)
+            {
+                SetShovelGlow(glowing);
+                glowApplied = glowing;
+            }
+            if (glowing) PulseShovelGlow();
+        }
+
+        private GameObject CreateMud()
+        {
+            var mud = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            mud.name = "MudPuddle";
+            DestroyImmediate(mud.GetComponent<Collider>());
+            mud.transform.SetParent(transform, false);
+            mud.transform.localPosition = new Vector3(0f, 0.04f, 0f);
+            var r = mud.GetComponent<Renderer>();
+            r.material = new Material(Shader.Find("Standard")) { color = new Color(0.3f, 0.19f, 0.08f) };
+            r.material.SetFloat("_Glossiness", 0.75f); // wet look
+            return mud;
+        }
+
+        private readonly List<Renderer> glowRenderers = new();
+        private static readonly Color GlowColor = new Color(1f, 0.8f, 0.2f);
+
+        private void SetShovelGlow(bool on)
+        {
+            glowRenderers.Clear();
+            if (modelGen != null && modelGen.ModelRoot != null)
+            {
+                foreach (var t in modelGen.ModelRoot.GetComponentsInChildren<Transform>())
+                    if (t.name == "Shovel") glowRenderers.AddRange(t.GetComponentsInChildren<Renderer>());
+            }
+            if (IsOwner && UnityEngine.Camera.main != null)
+            {
+                var view = UnityEngine.Camera.main.transform.Find("ViewModel");
+                if (view != null) glowRenderers.AddRange(view.GetComponentsInChildren<Renderer>());
+            }
+
+            foreach (var r in glowRenderers)
+            {
+                var mat = r.material;
+                if (on)
+                {
+                    mat.EnableKeyword("_EMISSION");
+                    mat.SetColor("_EmissionColor", GlowColor * 3f);
+                }
+                else
+                {
+                    mat.SetColor("_EmissionColor", Color.black);
+                    mat.DisableKeyword("_EMISSION");
+                }
+            }
+        }
+
+        private void PulseShovelGlow()
+        {
+            float pulse = 2.5f + Mathf.Sin(Time.time * 8f) * 1f;
+            foreach (var r in glowRenderers)
+                if (r != null) r.material.SetColor("_EmissionColor", GlowColor * pulse);
+        }
+
+        private int pendingPickupClaim = -1;
+        private float pendingClaimTime;
+
+        // Owner touches an orb -> ask the server for it (once; the server decides)
+        private void CheckPickups()
+        {
+            var arena = Game.ArenaManager.Instance;
+            if (arena == null) return;
+            if (pendingPickupClaim >= 0 && Time.time - pendingClaimTime < 1f) return;
+
+            int id = arena.FindTouchedPickup(transform.position + Vector3.up * (bodyHeight / 2f));
+            if (id < 0) return;
+            pendingPickupClaim = id;
+            pendingClaimTime = Time.time;
+            arena.ClaimPickupServerRpc(id);
+        }
+
+        // ===================== Teleport =====================
 
         // Server-side entry point; the owning client applies the move
         public void TeleportTo(Vector3 position)

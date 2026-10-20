@@ -19,6 +19,9 @@ namespace Friendslop.Player
         public float blendSpeed = 8f;
         public Vector2 playbackRateRange = new Vector2(0.6f, 3f);
 
+        [Tooltip("Set by effects (Slow Trap drags the legs); multiplies the walk playback rate")]
+        public float rateScale = 1f;
+
         private PlayableGraph graph;
         private AnimationMixerPlayable mixer;
         private AnimationClipPlayable walkPlayable;
@@ -82,7 +85,7 @@ namespace Friendslop.Player
 
             // Match leg cadence to ground speed so paws don't skate
             float rate = Mathf.Clamp(speed / Mathf.Max(0.01f, walkClipSpeed), playbackRateRange.x, playbackRateRange.y);
-            walkPlayable.SetSpeed(rate);
+            walkPlayable.SetSpeed(rate * rateScale);
         }
 
         private void OnDestroy()

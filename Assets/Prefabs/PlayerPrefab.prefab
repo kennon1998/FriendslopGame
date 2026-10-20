@@ -98,7 +98,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 0
+  GlobalObjectIdHash: 2450936252
   InScenePlacedSourceGlobalObjectIdHash: 0
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
@@ -127,6 +127,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Friendslop.Player.ShovelController
   ShowTopMostFoldoutHeaderGroup: 1
   shovelType: {fileID: 0}
+  mouseSensitivity: 2
+  eyeHeight: 1
+  reachBonus: 2
+  speedMultiplier: 0.8
+  iceAcceleration: 4
+  bodyRadius: 0.3
+  bodyHeight: 1.2
 --- !u!114 &6496682600296874740
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -143,3 +150,12 @@ MonoBehaviour:
   shape: 0
   addGooglyEyes: 1
   modelOffset: {x: 0, y: 1, z: 0}
+  customModelResource: PlayerModel
+  customModelYaw: 0
+  customModelHeight: 1.6
+  facingFrontBone: head
+  facingBackBone: tail
+  heldItemBone: mooth
+  heldItemOffset: {x: 0, y: -0.03, z: 0.06}
+  heldItemEuler: {x: 25, y: 90, z: 0}
+  heldItemScale: 1

@@ -51,6 +51,45 @@ namespace Friendslop.UI
 
             if (addressInput != null && addressInput.placeholder is TMP_Text placeholder)
                 placeholder.text = "Join code or IP address";
+
+            CreateNameInput();
+        }
+
+        // ----- Username (required before hosting or joining) -----
+
+        private TMP_InputField nameInput;
+
+        private void CreateNameInput()
+        {
+            if (connectionPanel == null || nameInput != null) return;
+
+            var go = TMP_DefaultControls.CreateInputField(new TMP_DefaultControls.Resources());
+            go.name = "NameInput";
+            go.transform.SetParent(connectionPanel.transform, false);
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = new Vector2(0f, 158f);
+            rect.sizeDelta = new Vector2(300f, 44f);
+
+            nameInput = go.GetComponent<TMP_InputField>();
+            nameInput.characterLimit = Game.PlayerProfile.MaxNameLength;
+            nameInput.text = Game.PlayerProfile.LocalName;
+            if (nameInput.placeholder is TMP_Text ph)
+                ph.text = $"Your name (max {Game.PlayerProfile.MaxNameLength})";
+        }
+
+        private bool EnsureName()
+        {
+            string name = Game.PlayerProfile.Sanitize(nameInput != null ? nameInput.text : Game.PlayerProfile.LocalName);
+            if (string.IsNullOrEmpty(name))
+            {
+                SetStatus($"Enter a name first (up to {Game.PlayerProfile.MaxNameLength} characters)");
+                if (nameInput != null) nameInput.ActivateInputField();
+                return false;
+            }
+            Game.PlayerProfile.LocalName = name;
+            if (nameInput != null) nameInput.text = name;
+            return true;
         }
 
         private void Update()
@@ -64,21 +103,101 @@ namespace Friendslop.UI
                     gameManager.OnPlayerEliminated += OnPlayerElim;
                     gameManager.OnScoreChanged += OnScoreUpdate;
                     gameManager.OnCountdownTick += OnCountdown;
+                    gameManager.OnRoundResult += OnRoundResult;
+                    gameManager.OnGameWinner += OnGameWinner;
                 }
             }
 
+            bool live = gameManager != null && gameManager.IsSpawned;
+
             // countdownTimer is a NetworkVariable, so this works on clients too
             // (OnCountdownTick only fires on the server)
-            if (gameManager != null && gameManager.IsSpawned && gameManager.CurrentState == Game.GameState.Starting)
+            if (live && gameManager.CurrentState == Game.GameState.Starting)
                 OnCountdown(gameManager.Countdown);
 
-            if (lobbyPanel != null && lobbyPanel.activeSelf && NetworkManager.Singleton.IsServer)
+            // Lobby roster from the synced player list, so clients see it too
+            if (live && lobbyPanel != null && lobbyPanel.activeSelf && playerCountText != null)
             {
-                if (playerCountText != null)
+                var names = new System.Text.StringBuilder();
+                foreach (var p in gameManager.Players)
                 {
-                    int count = NetworkManager.Singleton.ConnectedClientsIds.Count;
-                    playerCountText.text = $"Players: {count}";
+                    if (names.Length > 0) names.Append(", ");
+                    names.Append(p.name.ToString());
                 }
+                playerCountText.text = $"Players ({gameManager.Players.Count}): {names}";
+            }
+
+            if (live && scoreText != null && NetworkManager.Singleton != null)
+                scoreText.text = $"Score: {gameManager.GetScore(NetworkManager.Singleton.LocalClientId)}";
+
+            if (resultHideAt > 0f && Time.time > resultHideAt && eliminatedText != null)
+            {
+                eliminatedText.gameObject.SetActive(false);
+                resultHideAt = 0f;
+            }
+        }
+
+        // ----- Round results -----
+
+        private float resultHideAt;
+
+        private void OnRoundResult(string message)
+        {
+            if (eliminatedText == null) return;
+            eliminatedText.gameObject.SetActive(true);
+            eliminatedText.text = message;
+            resultHideAt = Time.time + 2.5f;
+        }
+
+        private void OnGameWinner(string winnerName)
+        {
+            if (winnerText != null) winnerText.text = $"{winnerName} WINS!";
+        }
+
+        // ----- Scoreboard (hold Tab) -----
+
+        private GUIStyle boardTitle, boardRow, boardRowDim;
+
+        private void OnGUI()
+        {
+            if (!Input.GetKey(KeyCode.Tab)) return;
+            if (gameManager == null || !gameManager.IsSpawned) return;
+
+            if (boardRow == null)
+            {
+                boardTitle = new GUIStyle(GUI.skin.label) { fontSize = 30, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+                boardRow = new GUIStyle(GUI.skin.label) { fontSize = 24 };
+                boardRowDim = new GUIStyle(boardRow);
+                boardRowDim.normal.textColor = new Color(1f, 1f, 1f, 0.45f);
+            }
+
+            var rows = new System.Collections.Generic.List<Game.PlayerEntry>();
+            foreach (var p in gameManager.Players) rows.Add(p);
+            rows.Sort((a, b) => b.score.CompareTo(a.score));
+
+            float w = 520f, rowH = 34f;
+            float h = 90f + rowH * Mathf.Max(1, rows.Count);
+            var area = new Rect((Screen.width - w) / 2f, Screen.height * 0.18f, w, h);
+
+            GUI.color = new Color(0f, 0f, 0f, 0.75f);
+            GUI.DrawTexture(area, Texture2D.whiteTexture);
+            GUI.color = Color.white;
+
+            GUI.Label(new Rect(area.x, area.y + 8f, w, 36f), $"SCOREBOARD - Round {gameManager.RoundNumber}  (first to {gameManager.roundsToWin})", boardTitle);
+            GUI.Label(new Rect(area.x + 30f, area.y + 50f, 250f, rowH), "Name", boardRowDim);
+            GUI.Label(new Rect(area.x + 300f, area.y + 50f, 90f, rowH), "Points", boardRowDim);
+            GUI.Label(new Rect(area.x + 400f, area.y + 50f, 100f, rowH), "Status", boardRowDim);
+
+            ulong me = NetworkManager.Singleton != null ? NetworkManager.Singleton.LocalClientId : ulong.MaxValue;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var p = rows[i];
+                float y = area.y + 50f + rowH * (i + 1);
+                var style = p.alive ? boardRow : boardRowDim;
+                string name = p.name.ToString() + (p.clientId == me ? " (you)" : "");
+                GUI.Label(new Rect(area.x + 30f, y, 260f, rowH), name, style);
+                GUI.Label(new Rect(area.x + 300f, y, 90f, rowH), p.score.ToString(), style);
+                GUI.Label(new Rect(area.x + 400f, y, 110f, rowH), p.alive ? "in" : "out", style);
             }
         }
 
@@ -86,7 +205,7 @@ namespace Friendslop.UI
         // (project not linked to Unity Cloud, no internet), it falls back to hosting by IP.
         private async void OnHostClicked()
         {
-            if (busy || networkSetup == null) return;
+            if (busy || networkSetup == null || !EnsureName()) return;
             busy = true;
             SetStatus("Creating online game...");
 
@@ -113,7 +232,7 @@ namespace Friendslop.UI
         // The address box takes either a join code (e.g. K7PX2Q) or an IP address
         private async void OnJoinClicked()
         {
-            if (busy || networkSetup == null) return;
+            if (busy || networkSetup == null || !EnsureName()) return;
             string entry = addressInput != null ? addressInput.text.Trim() : "";
 
             if (Network.NetworkSetup.LooksLikeJoinCode(entry))
