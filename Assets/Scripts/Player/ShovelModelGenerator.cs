@@ -21,6 +21,12 @@ namespace Friendslop.Player
         [Tooltip("Model is built around this local offset (capsule center)")]
         public Vector3 modelOffset = new Vector3(0f, 1f, 0f);
 
+        [Header("Custom Model")]
+        [Tooltip("If a model/prefab with this name exists in a Resources folder, it replaces the procedural shovel")]
+        public string customModelResource = "PlayerModel";
+        [Tooltip("Turn the custom model so its face points forward (+Z)")]
+        public float customModelYaw = 0f;
+
         private Transform modelRoot;
         public Transform ModelRoot => modelRoot;
 
@@ -37,6 +43,13 @@ namespace Friendslop.Player
             modelRoot = new GameObject("Model").transform;
             modelRoot.SetParent(transform, false);
             modelRoot.localPosition = modelOffset;
+
+            var custom = string.IsNullOrEmpty(customModelResource) ? null : Resources.Load<GameObject>(customModelResource);
+            if (custom != null)
+            {
+                BuildCustomModel(custom);
+                return;
+            }
 
             GameObject handle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             handle.name = "Handle";
@@ -71,6 +84,45 @@ namespace Friendslop.Player
             // DestroyImmediate so they never exist for a physics step.
             foreach (var col in modelRoot.GetComponentsInChildren<Collider>())
                 DestroyImmediate(col);
+        }
+
+        // Fits any imported model into the same space the procedural shovel uses:
+        // 2 units tall, feet at y = -1, centered on the root, facing +Z.
+        private void BuildCustomModel(GameObject source)
+        {
+            var model = Instantiate(source, modelRoot);
+            model.name = "CustomModel";
+            model.transform.localPosition = Vector3.zero;
+            model.transform.localRotation = Quaternion.Euler(0f, customModelYaw, 0f);
+            model.transform.localScale = Vector3.one;
+
+            foreach (var col in model.GetComponentsInChildren<Collider>())
+                DestroyImmediate(col);
+            foreach (var body in model.GetComponentsInChildren<Rigidbody>())
+                DestroyImmediate(body);
+
+            var renderers = model.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) return;
+
+            // Bounds in modelRoot space (works regardless of the player's current rotation)
+            bool first = true;
+            var bounds = new Bounds();
+            foreach (var r in renderers)
+            {
+                var b = r.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                    var local = modelRoot.InverseTransformPoint(corner);
+                    if (first) { bounds = new Bounds(local, Vector3.zero); first = false; }
+                    else bounds.Encapsulate(local);
+                }
+            }
+
+            if (bounds.size.y < 0.0001f) return;
+            float scale = 2f / bounds.size.y;
+            model.transform.localScale = Vector3.one * scale;
+            model.transform.localPosition = new Vector3(-bounds.center.x * scale, -1f - bounds.min.y * scale, -bounds.center.z * scale);
         }
 
         private GameObject CreateBlade()
