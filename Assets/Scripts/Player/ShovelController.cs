@@ -174,7 +174,7 @@ namespace Friendslop.Player
             Vector3 digDirection = (transform.forward + Vector3.down).normalized;
             Vector3 digOrigin = transform.position;
 
-            DigRequestServerRpc(digOrigin, digDirection, shovelType.digRange, shovelType.digRadius);
+            DigRequestServerRpc(digOrigin, digDirection);
 
             StartCoroutine(ResetDigFlag());
         }
@@ -185,9 +185,19 @@ namespace Friendslop.Player
             netIsDigging.Value = false;
         }
 
+        // Range and radius come from the server's copy of the shovel type, never from the client
         [ServerRpc]
-        private void DigRequestServerRpc(Vector3 origin, Vector3 direction, float range, int radius)
+        private void DigRequestServerRpc(Vector3 origin, Vector3 direction)
         {
+            if (shovelType == null) return;
+
+            // Reject digs from somewhere the server doesn't think this player is
+            if ((origin - transform.position).sqrMagnitude > 4f) return;
+
+            float range = shovelType.digRange;
+            int radius = shovelType.digRadius;
+            direction = direction.sqrMagnitude > 0f ? direction.normalized : Vector3.down;
+
             if (Physics.Raycast(origin, direction, out RaycastHit hit, range))
             {
                 var block = hit.collider.GetComponent<Game.BreakableBlock>();
@@ -228,6 +238,28 @@ namespace Friendslop.Player
             {
                 NotifyEliminatedServerRpc();
             }
+        }
+
+        // Server-side entry point; the owning client applies the move
+        public void TeleportTo(Vector3 position)
+        {
+            if (!IsServer) return;
+            var target = new ClientRpcParams
+            {
+                Send = new ClientRpcSendParams { TargetClientIds = new[] { OwnerClientId } }
+            };
+            TeleportClientRpc(position, target);
+        }
+
+        [ClientRpc]
+        private void TeleportClientRpc(Vector3 position, ClientRpcParams rpcParams = default)
+        {
+            if (!IsOwner) return;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            rb.position = position;
+            transform.position = position;
+            netPosition.Value = position;
         }
 
         [ServerRpc]

@@ -10,84 +10,108 @@ namespace Friendslop.Game
         public Color damageFlashColor = Color.white;
 
         private Renderer blockRenderer;
+        private Collider blockCollider;
         private Color originalColor;
-        private bool isBroken = false;
+        private Vector3 restPosition;
+        private Vector3 restScale;
+        private Coroutine breakRoutine;
 
         private NetworkVariable<bool> netBroken = new(false,
             NetworkVariableReadPermission.Everyone,
             NetworkVariableWritePermission.Server);
 
+        public bool IsBroken => netBroken.Value;
+
         public override void OnNetworkSpawn()
         {
             blockRenderer = GetComponent<Renderer>();
+            blockCollider = GetComponent<Collider>();
+            restPosition = transform.position;
+            restScale = transform.localScale;
+
             if (blockRenderer != null)
             {
+                var arena = FindFirstObjectByType<ArenaManager>();
+                blockRenderer.material = new Material(Shader.Find("Standard"));
+                if (arena != null)
+                    blockRenderer.material.color = arena.GetBlockColor(restPosition);
                 originalColor = blockRenderer.material.color;
             }
 
             netBroken.OnValueChanged += OnBrokenStateChanged;
+            SetVisible(!netBroken.Value);
+        }
 
-            if (netBroken.Value)
-            {
-                gameObject.SetActive(false);
-            }
+        public override void OnNetworkDespawn()
+        {
+            netBroken.OnValueChanged -= OnBrokenStateChanged;
         }
 
         private void OnBrokenStateChanged(bool prev, bool current)
         {
             if (current && !prev)
             {
-                StartCoroutine(BreakAnimation());
+                // Collider goes immediately so players start falling right away
+                if (blockCollider != null) blockCollider.enabled = false;
+                breakRoutine = StartCoroutine(BreakAnimation());
+            }
+            else if (!current && prev)
+            {
+                Restore();
             }
         }
 
         public void BreakBlock()
         {
-            if (isBroken || !IsServer) return;
-            isBroken = true;
+            if (!IsServer || netBroken.Value) return;
             netBroken.Value = true;
+            FindFirstObjectByType<ArenaManager>()?.OnBlockBroken();
         }
 
         private System.Collections.IEnumerator BreakAnimation()
         {
             if (blockRenderer != null)
-            {
                 blockRenderer.material.color = damageFlashColor;
-            }
 
-            Vector3 startScale = transform.localScale;
-            Vector3 startPos = transform.position;
             float elapsed = 0f;
-
             while (elapsed < breakAnimDuration)
             {
                 elapsed += Time.deltaTime;
                 float t = elapsed / breakAnimDuration;
-
-                transform.localScale = Vector3.Lerp(startScale, Vector3.zero, t);
-                transform.position = startPos + Vector3.down * (t * 0.3f);
-
+                transform.localScale = Vector3.Lerp(restScale, Vector3.zero, t);
+                transform.position = restPosition + Vector3.down * (t * 0.3f);
                 yield return null;
             }
 
-            gameObject.SetActive(false);
-
-            if (IsServer)
-            {
-                FindFirstObjectByType<ArenaManager>()?.OnBlockBroken();
-            }
+            SetVisible(false);
+            breakRoutine = null;
         }
 
         public void ResetBlock()
         {
-            isBroken = false;
             if (IsServer) netBroken.Value = false;
-            transform.localScale = Vector3.one;
-            gameObject.SetActive(true);
-            if (blockRenderer != null)
+            Restore();
+        }
+
+        private void Restore()
+        {
+            if (breakRoutine != null)
             {
-                blockRenderer.material.color = originalColor;
+                StopCoroutine(breakRoutine);
+                breakRoutine = null;
             }
+            transform.position = restPosition;
+            transform.localScale = restScale;
+            if (blockRenderer != null)
+                blockRenderer.material.color = originalColor;
+            SetVisible(true);
+        }
+
+        // Hide instead of SetActive(false) so the NetworkObject keeps receiving state updates
+        private void SetVisible(bool visible)
+        {
+            if (blockRenderer != null) blockRenderer.enabled = visible;
+            if (blockCollider != null) blockCollider.enabled = visible;
         }
     }
 }

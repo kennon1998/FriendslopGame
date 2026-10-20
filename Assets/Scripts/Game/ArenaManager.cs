@@ -93,20 +93,21 @@ namespace Friendslop.Game
                     block.AddComponent<BreakableBlock>();
             }
 
-            var renderer = block.GetComponent<Renderer>();
-            if (renderer != null)
-            {
-                renderer.material = new Material(Shader.Find("Standard"));
-                int ix = Mathf.RoundToInt(position.x);
-                int iz = Mathf.RoundToInt(position.z);
-                float shade = ((ix + iz) % 2 == 0) ? 1f : 0.85f;
-                renderer.material.color = color * shade;
-            }
-
-            block.tag = "Block";
+            // Color is applied by BreakableBlock.OnNetworkSpawn on every peer via GetBlockColor
             block.layer = LayerMask.NameToLayer("Default");
 
             return block;
+        }
+
+        // Deterministic from position so clients can color blocks without it being synced
+        public Color GetBlockColor(Vector3 position)
+        {
+            int layer = Mathf.Clamp(Mathf.RoundToInt(-position.y / layerGap), 0, int.MaxValue);
+            Color color = layerColors[layer % layerColors.Length];
+            int ix = Mathf.FloorToInt(position.x);
+            int iz = Mathf.FloorToInt(position.z);
+            float shade = ((ix + iz) & 1) == 0 ? 1f : 0.85f;
+            return color * shade;
         }
 
         private void CreateDeathZone(int layerCount)

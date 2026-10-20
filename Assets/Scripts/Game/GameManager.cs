@@ -31,6 +31,7 @@ namespace Friendslop.Game
         private Dictionary<ulong, int> playerScores = new();
         private HashSet<ulong> alivePlayers = new();
         private ulong lastWinnerClientId;
+        private int roundStartPlayerCount;
 
         public System.Action<GameState> OnGameStateChanged;
         public System.Action<ulong, int> OnScoreChanged;
@@ -39,6 +40,7 @@ namespace Friendslop.Game
 
         public GameState CurrentState => gameState.Value;
         public int RoundNumber => roundNumber.Value;
+        public float Countdown => countdownTimer.Value;
 
         public override void OnNetworkSpawn()
         {
@@ -101,6 +103,7 @@ namespace Friendslop.Game
             {
                 alivePlayers.Add(clientId);
             }
+            roundStartPlayerCount = alivePlayers.Count;
 
             Debug.Log($"[Friendslop] Round {roundNumber.Value} starting!");
         }
@@ -142,7 +145,9 @@ namespace Friendslop.Game
 
         private void CheckRoundEnd()
         {
-            if (alivePlayers.Count <= 1)
+            // Solo (testing): the round runs until you fall. Otherwise last shovel standing.
+            int endThreshold = roundStartPlayerCount > 1 ? 1 : 0;
+            if (alivePlayers.Count <= endThreshold)
             {
                 if (alivePlayers.Count == 1)
                 {

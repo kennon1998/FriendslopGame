@@ -64,6 +64,11 @@ namespace Friendslop.UI
                 }
             }
 
+            // countdownTimer is a NetworkVariable, so this works on clients too
+            // (OnCountdownTick only fires on the server)
+            if (gameManager != null && gameManager.IsSpawned && gameManager.CurrentState == Game.GameState.Starting)
+                OnCountdown(gameManager.Countdown);
+
             if (lobbyPanel != null && lobbyPanel.activeSelf && NetworkManager.Singleton.IsServer)
             {
                 if (playerCountText != null)

@@ -15,8 +15,17 @@ namespace Friendslop.Network
         public GameObject playerPrefab;
         public Transform[] spawnPoints;
 
+        [Header("Networked Prefabs")]
+        [Tooltip("Spawned at runtime by ArenaManager; must be registered on every peer")]
+        public GameObject blockPrefab;
+
         private void Start()
         {
+            // Register before Start/Join on every peer. NetworkConfig.PlayerPrefab stays empty
+            // so NGO doesn't auto-spawn a second player on top of SpawnPlayerForClient.
+            if (playerPrefab != null) NetworkManager.Singleton.AddNetworkPrefab(playerPrefab);
+            if (blockPrefab != null) NetworkManager.Singleton.AddNetworkPrefab(blockPrefab);
+
             var transport = NetworkManager.Singleton.GetComponent<UnityTransport>();
             if (transport != null)
             {
@@ -135,16 +144,10 @@ namespace Friendslop.Network
                 var playerObj = kvp.Value.PlayerObject;
                 if (playerObj != null)
                 {
-                    Vector3 pos = GetSpawnPosition(i);
-                    playerObj.transform.position = pos;
-                    playerObj.gameObject.SetActive(true);
-
-                    var rb = playerObj.GetComponent<Rigidbody>();
-                    if (rb != null)
-                    {
-                        rb.linearVelocity = Vector3.zero;
-                        rb.angularVelocity = Vector3.zero;
-                    }
+                    // Movement is owner-authoritative, so the owning client has to apply the move
+                    var shovel = playerObj.GetComponent<Player.ShovelController>();
+                    if (shovel != null)
+                        shovel.TeleportTo(GetSpawnPosition(i));
                 }
                 i++;
             }
