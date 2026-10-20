@@ -22,6 +22,7 @@ namespace Friendslop.Player
         public float bobSpeed = 11f;
 
         private ShovelController owner;
+        private Friendslop.Camera.FirstPersonCamera view;
         private ShovelType builtFor;
         private Transform holder;
         private float swingTime = -1f;
@@ -36,7 +37,9 @@ namespace Friendslop.Player
 
             if (holder == null) return;
 
-            bool visible = owner != null && owner.transform.position.y > -4f;
+            if (view == null) view = GetComponent<Friendslop.Camera.FirstPersonCamera>();
+            bool firstPersonView = view == null || view.IsFirstPerson;
+            bool visible = firstPersonView && owner != null && owner.transform.position.y > -4f;
             holder.gameObject.SetActive(visible);
             if (!visible) return;
 

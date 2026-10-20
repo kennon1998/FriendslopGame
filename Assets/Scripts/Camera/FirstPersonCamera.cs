@@ -4,10 +4,23 @@ using Friendslop.Player;
 
 namespace Friendslop.Camera
 {
-    // Sits on the Main Camera. Follows the local shovel's eyes, owns cursor lock,
-    // draws the crosshair, and orbits the arena once you've fallen out.
+    // Sits on the Main Camera. Close over-the-shoulder third person by default (V toggles
+    // first person), owns cursor lock, draws the crosshair, and orbits the arena once you've fallen out.
     public class FirstPersonCamera : MonoBehaviour
     {
+        [Header("View")]
+        public bool firstPerson = false;
+        public KeyCode toggleViewKey = KeyCode.V;
+        [Tooltip("Third-person camera offset from the eyes: right, up, back")]
+        public Vector3 thirdPersonOffset = new Vector3(0.45f, 0.35f, -2.2f);
+        [Tooltip("Keeps the third-person camera from clipping into blocks")]
+        public float collisionRadius = 0.2f;
+
+        public bool IsFirstPerson => firstPerson;
+
+        private bool bodyHiddenApplied;
+        private ShovelController bodyOwner;
+
         [Header("Spectator")]
         [Tooltip("Below this height the local player is out and the camera orbits the arena")]
         public float spectateBelowY = -4f;
@@ -33,7 +46,34 @@ namespace Friendslop.Camera
                 return;
             }
 
-            transform.SetPositionAndRotation(local.EyePosition, Quaternion.Euler(local.Pitch, local.Yaw, 0f));
+            if (Input.GetKeyDown(toggleViewKey))
+                firstPerson = !firstPerson;
+
+            // Own body: hidden (shadow only) from inside, visible from behind
+            if (local != bodyOwner || bodyHiddenApplied != firstPerson)
+            {
+                local.SetBodyVisible(!firstPerson);
+                bodyOwner = local;
+                bodyHiddenApplied = firstPerson;
+            }
+
+            var rotation = Quaternion.Euler(local.Pitch, local.Yaw, 0f);
+            if (firstPerson)
+            {
+                transform.SetPositionAndRotation(local.EyePosition, rotation);
+                return;
+            }
+
+            Vector3 pivot = local.EyePosition;
+            Vector3 desired = pivot + rotation * thirdPersonOffset;
+            Vector3 toCam = desired - pivot;
+            float distance = toCam.magnitude;
+            if (Physics.SphereCast(pivot, collisionRadius, toCam / distance, out RaycastHit hit, distance,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                desired = pivot + toCam / distance * Mathf.Max(0.1f, hit.distance - 0.05f);
+            }
+            transform.SetPositionAndRotation(desired, rotation);
         }
 
         private void UpdateCursor()

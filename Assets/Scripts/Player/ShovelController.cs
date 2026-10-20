@@ -90,13 +90,6 @@ namespace Friendslop.Player
                 Local = this;
                 EnsureFirstPersonCamera();
                 yaw = transform.eulerAngles.y;
-
-                // The camera sits inside our own body; keep its shadow, hide the mesh
-                if (modelGen != null && modelGen.ModelRoot != null)
-                {
-                    foreach (var r in modelGen.ModelRoot.GetComponentsInChildren<Renderer>())
-                        r.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
-                }
             }
             else
             {
@@ -107,6 +100,15 @@ namespace Friendslop.Player
         public override void OnNetworkDespawn()
         {
             if (Local == this) Local = null;
+        }
+
+        // First person hides our own mesh (the camera is inside it) but keeps its shadow
+        public void SetBodyVisible(bool visible)
+        {
+            if (modelGen == null || modelGen.ModelRoot == null) return;
+            var mode = visible ? ShadowCastingMode.On : ShadowCastingMode.ShadowsOnly;
+            foreach (var r in modelGen.ModelRoot.GetComponentsInChildren<Renderer>())
+                r.shadowCastingMode = mode;
         }
 
         // Scenes built before first person still carry the old top-down SpleefCamera;
@@ -153,12 +155,15 @@ namespace Friendslop.Player
 
         private void LateUpdate()
         {
-            if (IsOwner || !IsSpawned) return;
+            if (!IsSpawned) return;
 
-            transform.position = Vector3.Lerp(transform.position, netPosition.Value, Time.deltaTime * 15f);
-            transform.rotation = Quaternion.Slerp(transform.rotation, netRotation.Value, Time.deltaTime * 15f);
+            if (!IsOwner)
+            {
+                transform.position = Vector3.Lerp(transform.position, netPosition.Value, Time.deltaTime * 15f);
+                transform.rotation = Quaternion.Slerp(transform.rotation, netRotation.Value, Time.deltaTime * 15f);
+            }
 
-            // Other players see a forward chop while this shovel digs
+            // Forward chop while digging: seen by others, and by you in third person
             var root = modelGen != null ? modelGen.ModelRoot : null;
             if (root != null)
             {
@@ -260,9 +265,32 @@ namespace Friendslop.Player
             return null;
         }
 
+        // Where the crosshair points, as a direction from our eyes. In third person the camera
+        // sits behind us, so cast from the camera first, then aim the dig from the eyes at that point.
+        private Vector3 AimDirection()
+        {
+            var cam = UnityEngine.Camera.main;
+            if (cam == null) return LookDirection;
+
+            Vector3 camPos = cam.transform.position;
+            Vector3 camFwd = cam.transform.forward;
+            Vector3 aimPoint = camPos + camFwd * 30f;
+
+            var hits = Physics.RaycastAll(camPos, camFwd, 30f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float best = float.MaxValue;
+            foreach (var hit in hits)
+            {
+                if (hit.collider.attachedRigidbody == rb) continue; // our own body
+                if (hit.distance < best) { best = hit.distance; aimPoint = hit.point + camFwd * 0.05f; }
+            }
+
+            Vector3 dir = aimPoint - EyePosition;
+            return dir.sqrMagnitude > 0.0001f ? dir.normalized : LookDirection;
+        }
+
         private void UpdateTarget()
         {
-            var block = LookActive ? FindBlock(EyePosition, LookDirection, DigReach) : null;
+            var block = LookActive ? FindBlock(EyePosition, AimDirection(), DigReach) : null;
             if (block == targetBlock) return;
 
             if (targetBlock != null) targetBlock.SetHighlighted(false);
@@ -288,7 +316,7 @@ namespace Friendslop.Player
             netIsDigging.Value = true;
             OnDig?.Invoke();
 
-            DigRequestServerRpc(EyePosition, LookDirection);
+            DigRequestServerRpc(EyePosition, AimDirection());
 
             StartCoroutine(ResetDigFlag());
         }
