@@ -745,7 +745,7 @@ namespace Friendslop.Game
         [Tooltip("How far below the bottom floor's blocks the lava sits; stays above the kill plane so you visibly sink in")]
         public float lavaDepthBelowBottom = 2.5f;
         [Tooltip("World meters one copy of the lava texture covers")]
-        public float lavaTileSize = 5f;
+        public float lavaTextureMeters = 10f; // (renamed from lavaTileSize = 5 when the texture got smoother)
         public float lavaFlowSpeed = 0.04f;
         public float lavaGlow = 1.4f;
         public Color lavaLightColor = new Color(1f, 0.4f, 0.1f);
@@ -768,13 +768,13 @@ namespace Friendslop.Game
             lava.transform.rotation = Quaternion.Euler(90f, 0f, 0f); // visible face points up
             lava.transform.localScale = new Vector3(width, depth, 1f);
 
-            var texture = CreateLavaTexture(128);
+            var texture = CreateLavaTexture(256);
             var glowTemplate = Resources.Load<Material>("Materials/GlowTemplate");
             lavaMaterial = glowTemplate != null ? new Material(glowTemplate) : new Material(Shader.Find("Standard"));
             lavaMaterial.name = "Lava";
             lavaMaterial.color = Color.white;
             lavaMaterial.mainTexture = texture;
-            lavaMaterial.mainTextureScale = new Vector2(width / lavaTileSize, depth / lavaTileSize);
+            lavaMaterial.mainTextureScale = new Vector2(width / lavaTextureMeters, depth / lavaTextureMeters);
             lavaMaterial.SetFloat("_Glossiness", 0.6f);
             lavaMaterial.EnableKeyword("_EMISSION");
             lavaMaterial.SetTexture("_EmissionMap", texture); // glows in its own colors, crust stays dark
@@ -806,22 +806,31 @@ namespace Friendslop.Game
             lavaMaterial.mainTextureOffset = new Vector2(t, t * 0.6f);
         }
 
-        // Seamlessly tiling noise mapped to crust -> red -> orange -> yellow (no art needed)
-        public static Texture2D CreateLavaTexture(int size) // also used by the main menu backdrop
+        // Molten rock: dark crust, flowing red/orange bands and bright cracks. Built only from waves
+        // with whole-number frequencies across the texture, so its edges match exactly and the
+        // tiles join with no seams. (No art needed; also used by the main menu backdrop.)
+        public static Texture2D CreateLavaTexture(int size)
         {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "LavaNoise", wrapMode = TextureWrapMode.Repeat };
-            var crust = new Color(0.12f, 0.03f, 0.02f);
-            var red = new Color(0.6f, 0.07f, 0.01f);
-            var orange = new Color(1f, 0.38f, 0.02f);
-            var yellow = new Color(1f, 0.85f, 0.35f);
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true)
+            {
+                name = "Lava", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4,
+            };
+            var crust = new Color(0.1f, 0.025f, 0.015f);
+            var red = new Color(0.55f, 0.06f, 0.01f);
+            var orange = new Color(1f, 0.36f, 0.02f);
+            var yellow = new Color(1f, 0.85f, 0.4f);
             var pixels = new Color[size * size];
             for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
             {
-                float v = TileableNoise(x, y, size, 4f) * 0.65f + TileableNoise(x, y, size, 10f) * 0.35f;
-                Color c = v < 0.38f ? Color.Lerp(crust, red, Mathf.InverseLerp(0.25f, 0.38f, v))
-                        : v < 0.55f ? Color.Lerp(red, orange, Mathf.InverseLerp(0.38f, 0.55f, v))
-                        : Color.Lerp(orange, yellow, Mathf.InverseLerp(0.55f, 0.75f, v));
+                float u = x / (float)size, v = y / (float)size;
+                float flow = LavaWaves(u, v, 0f);
+                float fine = LavaWaves(u * 3f, v * 3f, 1.7f);              // smaller swirls, still whole-number repeats
+                float crack = Mathf.Pow(1f - Mathf.Abs(flow * 2f - 1f), 6f); // bright veins where the bands meet
+                float value = Mathf.Clamp01(flow * 0.7f + fine * 0.2f + crack * 0.35f - 0.05f);
+                Color c = value < 0.4f ? Color.Lerp(crust, red, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.15f, 0.4f, value)))
+                        : value < 0.62f ? Color.Lerp(red, orange, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 0.62f, value)))
+                        : Color.Lerp(orange, yellow, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.62f, 0.9f, value)));
                 pixels[y * size + x] = c;
             }
             tex.SetPixels(pixels);
@@ -829,16 +838,19 @@ namespace Friendslop.Game
             return tex;
         }
 
-        // Perlin blended across the edges so the texture repeats without seams
-        private static float TileableNoise(int x, int y, int size, float frequency)
+        // 0..1 field that repeats exactly every 1 unit in u and v: sine waves with whole-number
+        // frequencies, run through a gentle swirl (also whole-number waves) so it flows like liquid
+        private static float LavaWaves(float u, float v, float phase)
         {
-            float f = frequency / size;
-            float u = x / (float)size, v = y / (float)size;
-            float a = Mathf.PerlinNoise(x * f, y * f);
-            float b = Mathf.PerlinNoise((x - size) * f + 100f, y * f);
-            float c = Mathf.PerlinNoise(x * f, (y - size) * f + 100f);
-            float d = Mathf.PerlinNoise((x - size) * f + 100f, (y - size) * f + 100f);
-            return Mathf.Lerp(Mathf.Lerp(a, b, u), Mathf.Lerp(c, d, u), v);
+            const float Tau = Mathf.PI * 2f;
+            float wu = 0.11f * Mathf.Sin(Tau * (2f * u + v) + phase) + 0.06f * Mathf.Sin(Tau * (u - 3f * v) + 1.3f + phase);
+            float wv = 0.11f * Mathf.Sin(Tau * (u - 2f * v) + 2.1f + phase) + 0.06f * Mathf.Sin(Tau * (3f * u + v) + 0.4f + phase);
+            float a = u + wu, b = v + wv;
+            float n = 0.35f * Mathf.Sin(Tau * (2f * a + 3f * b))
+                    + 0.30f * Mathf.Sin(Tau * (-3f * a + 2f * b) + 1.7f)
+                    + 0.20f * Mathf.Sin(Tau * (5f * a + b) + 0.6f)
+                    + 0.15f * Mathf.Sin(Tau * (a - 6f * b) + 2.9f);
+            return 0.5f + 0.5f * n;
         }
 
         private void PanoramaPanel(string name, Vector3 center, float yaw, float width, float height, Texture2D texture, int quarter)

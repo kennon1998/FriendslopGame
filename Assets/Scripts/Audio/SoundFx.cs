@@ -111,8 +111,30 @@ namespace Friendslop.Audio
             }
         }
 
+        // A burst of the same sound (Big Dig breaking 25 blocks at once) stacks into one loud,
+        // crackly clip; past a few copies in the same instant the extras add nothing but distortion
+        const int MaxSameSoundPerBurst = 3;
+        const float BurstWindow = 0.05f;
+        private readonly Dictionary<Sound, float> burstStart = new();
+        private readonly Dictionary<Sound, int> burstCount = new();
+
+        private bool TooManyAtOnce(Sound sound)
+        {
+            float now = Time.unscaledTime;
+            if (!burstStart.TryGetValue(sound, out float start) || now - start > BurstWindow)
+            {
+                burstStart[sound] = now;
+                burstCount[sound] = 1;
+                return false;
+            }
+            burstCount[sound]++;
+            return burstCount[sound] > MaxSameSoundPerBurst;
+        }
+
         private void PlayInternal(Sound sound, Vector3? position, float volume, float pitch)
         {
+            if (TooManyAtOnce(sound)) return;
+
             // Reuse a free voice; if all are busy (e.g. Big Dig breaking 25 blocks), steal the oldest
             AudioSource src = null;
             for (int i = 0; i < pool.Count; i++)
@@ -145,6 +167,8 @@ namespace Friendslop.Audio
             if (!clips.TryGetValue(sound, out var clip))
             {
                 var data = Synthesize(sound);
+                bool loop = sound == Sound.Ambient || sound == Sound.BackgroundGameplay || sound == Sound.BackgroundShop;
+                if (!loop) data = Polish(data); // loops are built seamless; fades would make them pulse
                 clip = AudioClip.Create(sound.ToString(), data.Length, 1, Rate, false);
                 clip.SetData(data, 0);
                 clips[sound] = clip;
@@ -204,14 +228,14 @@ namespace Friendslop.Audio
                     return Tone(700f, 180f, 0.14f, Wave.Sine, 0.45f);
 
                 case Sound.BlockBreak: // chunky crumble: low thud under a gravelly crackle and a dark dirt burst
-                    return Mix(Thud(130f, 45f, 0.22f, 0.75f), Crackle(0.32f, 0.55f, 0.006f, seed: 7),
-                        Noise(0.2f, 0.3f, lowpass: 0.1f), Noise(0.05f, 0.3f, lowpass: 0.45f));
+                    return Mix(Thud(130f, 45f, 0.22f, 0.75f), Crackle(0.3f, 0.28f, 0.004f, seed: 7),
+                        Noise(0.2f, 0.3f, lowpass: 0.08f), Noise(0.05f, 0.2f, lowpass: 0.3f));
 
                 case Sound.DigSwing: // weighty whoosh: noise swept bright then dark, with a little body underneath
                     return Mix(NoiseSweep(0.24f, 0.55f, 0.03f, 0.35f, 0.04f), Tone(110f, 70f, 0.2f, Wave.Sine, 0.18f, expSweep: true));
 
                 case Sound.CountdownBeep: // clean tick: a quick sine ping with a click on top
-                    return Mix(Pluck(1250f, 0.09f, 0f, 0.4f, decay: 45f), Noise(0.008f, 0.25f, lowpass: 0.9f));
+                    return Mix(Pluck(1250f, 0.09f, 0f, 0.4f, decay: 45f), Noise(0.008f, 0.12f, lowpass: 0.5f));
 
                 case Sound.CountdownGo: // go horn: two-note brass chord a fifth up, with vibrato
                     return Mix(Brass(784f, 0.55f, 0f, 0.3f), Brass(1175f, 0.55f, 0f, 0.22f), Brass(1568f, 0.55f, 0f, 0.1f));
@@ -219,16 +243,16 @@ namespace Friendslop.Audio
                 case Sound.RoundWin: // triumphant three-note fanfare: ta-ta-taaa, landing on a full chord
                     return Mix(Brass(523f, 0.13f, 0f, 0.3f), Brass(659f, 0.13f, 0.14f, 0.3f),
                         Brass(784f, 0.8f, 0.28f, 0.3f), Brass(523f, 0.8f, 0.28f, 0.15f), Brass(392f, 0.8f, 0.28f, 0.12f),
-                        Delay(Crackle(0.5f, 0.12f, 0.02f, seed: 3, bright: true), 0.28f)); // a sparkle of confetti
+                        Delay(Crackle(0.5f, 0.06f, 0.015f, seed: 3, bright: true), 0.28f)); // a sparkle of confetti
 
                 case Sound.CoinPickup: // Mario-style: short B5 then a ringing E6, pulse wave
                     return Mix(Chime(988f, 0.085f, 0f, 0.2f), Chime(1319f, 0.45f, 0.08f, 0.2f));
 
                 case Sound.Footstep: // short soft thud
-                    return Mix(Thud(95f, 60f, 0.08f, 0.5f), Noise(0.05f, 0.18f, lowpass: 0.08f));
+                    return Mix(Thud(95f, 60f, 0.08f, 0.5f), Noise(0.05f, 0.08f, lowpass: 0.05f));
 
                 case Sound.LandingThud: // heavier: deep thump, dirt and a few grains
-                    return Mix(Thud(85f, 38f, 0.24f, 0.85f), Noise(0.16f, 0.35f, lowpass: 0.06f), Crackle(0.12f, 0.2f, 0.004f, seed: 11));
+                    return Mix(Thud(85f, 38f, 0.24f, 0.85f), Noise(0.16f, 0.35f, lowpass: 0.06f), Crackle(0.12f, 0.1f, 0.003f, seed: 11));
 
                 case Sound.EliminationFall: // whooooop: long exponential slide down with a wobble and rushing air
                     return Mix(Tone(950f, 140f, 1.3f, Wave.Triangle, 0.35f, vibratoHz: 6f, vibratoDepth: 0.03f, expSweep: true),
@@ -364,7 +388,7 @@ namespace Friendslop.Audio
             var data = new float[n];
             var rng = new System.Random(seed);
             float grain = 0f, y = 0f;
-            float lowpass = bright ? 0.8f : 0.35f;
+            float lowpass = bright ? 0.45f : 0.18f; // dark grains: gravel, not radio static
             for (int i = 0; i < n; i++)
             {
                 float t = i / (float)n;
@@ -501,7 +525,32 @@ namespace Friendslop.Audio
             var data = new float[n];
             foreach (var l in layers)
                 for (int i = 0; i < l.Length; i++) data[i] += l[i];
-            for (int i = 0; i < n; i++) data[i] = Mathf.Clamp(data[i], -1f, 1f);
+            for (int i = 0; i < n; i++) data[i] = SoftClip(data[i]);
+            return data;
+        }
+
+        // Untouched below 0.8, then eases into 1 instead of chopping flat (hard clipping crackles)
+        private static float SoftClip(float x)
+        {
+            float a = Mathf.Abs(x);
+            if (a <= 0.8f) return x;
+            float over = (a - 0.8f) / 0.2f;
+            return Mathf.Sign(x) * (0.8f + 0.2f * (over / (1f + over)));
+        }
+
+        // Final pass on every one-shot: a gentle low-pass takes the fizz off square waves and noise,
+        // and short fades at both ends stop clicks
+        private static float[] Polish(float[] data)
+        {
+            float y = 0f;
+            for (int i = 0; i < data.Length; i++)
+            {
+                y += (data[i] - y) * 0.55f; // rolls off above roughly 6 kHz
+                data[i] = y;
+            }
+            int fadeIn = Mathf.Min(data.Length, Rate / 500), fadeOut = Mathf.Min(data.Length, Rate / 100);
+            for (int i = 0; i < fadeIn; i++) data[i] *= i / (float)fadeIn;
+            for (int i = 0; i < fadeOut; i++) data[data.Length - 1 - i] *= i / (float)fadeOut;
             return data;
         }
 

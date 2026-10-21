@@ -60,8 +60,8 @@ namespace Friendslop.Audio
 
                 // Drums
                 if (beatStep == 0 || beatStep == 4 || (beatStep == 7 && bar % 2 == 1)) AddKick(buf, rate, t, 0.5f);
-                if (beatStep == 2 || beatStep == 6) AddNoiseHit(buf, rate, t, 0.12f, 0.17f, 0.45f, rng);   // snare
-                AddNoiseHit(buf, rate, t, 0.03f, beatStep % 2 == 1 ? 0.07f : 0.04f, 0.95f, rng, highpass: true); // hat
+                if (beatStep == 2 || beatStep == 6) AddNoiseHit(buf, rate, t, 0.12f, 0.13f, 0.3f, rng);    // snare
+                AddNoiseHit(buf, rate, t, 0.025f, beatStep % 2 == 1 ? 0.035f : 0.018f, 0.6f, rng, highpass: true); // hat
             }
             return Finish(buf);
         }
@@ -109,7 +109,7 @@ namespace Friendslop.Audio
                 float t = step * eighth;
                 int note = ShopMelody[step];
                 if (note != Rest) AddBell(buf, rate, t, beat * 1.6f, Freq(note), 0.07f);
-                if (step % 2 == 1) AddNoiseHit(buf, rate, t, 0.05f, 0.025f, 0.9f, rng, highpass: true); // shaker
+                if (step % 2 == 1) AddNoiseHit(buf, rate, t, 0.05f, 0.012f, 0.5f, rng, highpass: true); // shaker
             }
             return Finish(buf);
         }
@@ -128,8 +128,8 @@ namespace Friendslop.Audio
             {
                 float white = (float)(rng.NextDouble() * 2.0 - 1.0);
                 brown = (brown + 0.02f * white) / 1.02f; // deep rumbling noise
-                y += (brown - y) * 0.15f;
-                noise[i] = y * 9f;
+                y += (brown - y) * 0.05f; // dark: a low rush, not hiss
+                noise[i] = y * 14f;
             }
 
             var buf = new float[n];
@@ -149,11 +149,14 @@ namespace Friendslop.Audio
 
         static float Freq(int midi) => 440f * Mathf.Pow(2f, (midi - 69) / 12f);
 
-        // Pulse wave (duty 0.5 = square, 0.25 / 0.125 = thinner NES tones) with a short pluck envelope
+        // Pulse wave (duty 0.5 = square, 0.25 / 0.125 = thinner NES tones) with a short pluck envelope.
+        // Smoothed by a one-pole filter so the edges don't fizz (raw square waves alias into static).
         static void AddPulse(float[] buf, int rate, float start, float seconds, float freq, float duty, float gain, bool vibrato = false)
         {
             int s0 = Mathf.RoundToInt(start * rate), n = Mathf.RoundToInt(seconds * rate);
             double phase = 0;
+            float smooth = 0f;
+            float k = Mathf.Clamp01(freq * 16f / rate); // brighter for high notes, mellow for the bass
             for (int i = 0; i < n; i++)
             {
                 float t = i / (float)rate;
@@ -161,7 +164,8 @@ namespace Friendslop.Audio
                 phase += f / rate;
                 float p = (float)(phase - System.Math.Floor(phase));
                 float env = Mathf.Min(1f, t / 0.003f) * (0.7f + 0.3f * Mathf.Exp(-t * 18f)) * Mathf.Min(1f, (n - i) / (rate * 0.012f));
-                buf[(s0 + i) % buf.Length] += (p < duty ? 1f : -1f) * env * gain;
+                smooth += ((p < duty ? 1f : -1f) - smooth) * Mathf.Max(0.1f, k);
+                buf[(s0 + i) % buf.Length] += smooth * env * gain * 1.2f;
             }
         }
 

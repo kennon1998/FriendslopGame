@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/MainMenu.unity
+    guid: 7cd1d3bc48f64a64aa7b0811d4cf3798
+  - enabled: 1
     path: Assets/Scenes/SpleefArena.unity
     guid: 1f766425bf71cd143bb8ba1b38b84f81
   m_configObjects: {}

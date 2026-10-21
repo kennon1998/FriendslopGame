@@ -161,12 +161,12 @@ namespace Friendslop.UI
             lava.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
             lava.transform.localScale = new Vector3(gridSize + 6f, gridSize + 6f, 1f);
 
-            var texture = Game.ArenaManager.CreateLavaTexture(128);
+            var texture = Game.ArenaManager.CreateLavaTexture(256);
             var glowTemplate = Resources.Load<Material>("Materials/GlowTemplate");
             lavaMaterial = glowTemplate != null ? new Material(glowTemplate) : new Material(Shader.Find("Standard"));
             lavaMaterial.color = Color.white;
             lavaMaterial.mainTexture = texture;
-            lavaMaterial.mainTextureScale = new Vector2((gridSize + 6f) / 5f, (gridSize + 6f) / 5f);
+            lavaMaterial.mainTextureScale = new Vector2((gridSize + 6f) / 10f, (gridSize + 6f) / 10f);
             lavaMaterial.EnableKeyword("_EMISSION");
             lavaMaterial.SetTexture("_EmissionMap", texture);
             lavaMaterial.SetColor("_EmissionColor", Color.white * 1.4f);
