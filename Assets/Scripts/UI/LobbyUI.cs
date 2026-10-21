@@ -167,7 +167,7 @@ namespace Friendslop.UI
 
             if (gameManager == null)
             {
-                gameManager = FindFirstObjectByType<Game.GameManager>();
+                gameManager = Game.GameManager.Instance;
                 if (gameManager != null)
                 {
                     gameManager.OnGameStateChanged += OnGameStateChanged;

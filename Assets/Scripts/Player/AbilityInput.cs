@@ -43,7 +43,7 @@ namespace Friendslop.Player
         {
             if (shovel == null || !shovel.IsOwner || !shovel.IsSpawned) return;
             if (Cursor.lockState != CursorLockMode.Locked) return; // menus open, or not in a round
-            if (gameManager == null) gameManager = FindAnyObjectByType<GameManager>();
+            if (gameManager == null) gameManager = GameManager.Instance;
             if (gameManager == null || !gameManager.DiggingAllowed) return;
 
             var upgrades = UpgradeSystem.Instance;

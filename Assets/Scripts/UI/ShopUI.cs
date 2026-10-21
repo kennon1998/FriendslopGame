@@ -97,7 +97,7 @@ namespace Friendslop.UI
 
         private void Update()
         {
-            if (gameManager == null) gameManager = FindAnyObjectByType<GameManager>();
+            if (gameManager == null) gameManager = GameManager.Instance;
             if (upgrades != UpgradeSystem.Instance)
             {
                 if (upgrades != null) upgrades.OnPurchaseResult -= OnPurchaseResult;

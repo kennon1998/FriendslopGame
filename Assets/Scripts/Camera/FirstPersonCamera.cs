@@ -166,7 +166,7 @@ namespace Friendslop.Camera
         private void UpdateCursor()
         {
             if (gameManager == null)
-                gameManager = FindFirstObjectByType<GameManager>();
+                gameManager = GameManager.Instance;
 
             bool inRound = gameManager != null && gameManager.IsSpawned &&
                            (gameManager.CurrentState == GameState.Starting || gameManager.CurrentState == GameState.Playing);

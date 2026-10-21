@@ -66,7 +66,7 @@ namespace Friendslop.UI
 
         private void RefreshName()
         {
-            if (gameManager == null) gameManager = FindAnyObjectByType<GameManager>();
+            if (gameManager == null) gameManager = GameManager.Instance;
             string name = gameManager != null ? gameManager.NameOf(clientId) : $"Player {clientId}";
             bool alive = gameManager == null || gameManager.CurrentState != GameState.Playing || gameManager.IsPlayerAlive(clientId);
             if (name != shownName)

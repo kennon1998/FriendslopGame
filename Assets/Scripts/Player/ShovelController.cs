@@ -420,7 +420,7 @@ namespace Friendslop.Player
         {
             get
             {
-                if (gameManager == null) gameManager = FindAnyObjectByType<Game.GameManager>();
+                if (gameManager == null) gameManager = Game.GameManager.Instance;
                 return gameManager == null || gameManager.DiggingAllowed;
             }
         }
@@ -601,7 +601,7 @@ namespace Friendslop.Player
         [ServerRpc]
         private void SubmitNameServerRpc(string requestedName)
         {
-            if (gameManager == null) gameManager = FindAnyObjectByType<Game.GameManager>();
+            if (gameManager == null) gameManager = Game.GameManager.Instance;
             gameManager?.SetPlayerName(OwnerClientId, requestedName);
         }
 
@@ -914,7 +914,7 @@ namespace Friendslop.Player
         [ServerRpc]
         private void NotifyEliminatedServerRpc()
         {
-            FindFirstObjectByType<Game.GameManager>()?.PlayerEliminated(OwnerClientId);
+            Game.GameManager.Instance?.PlayerEliminated(OwnerClientId);
         }
     }
 }

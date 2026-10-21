@@ -120,6 +120,12 @@ namespace Friendslop.Game
             votes = new NetworkList<MapVote>();   // ArenaManager.Maps.cs
         }
 
+        public override void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+            base.OnDestroy();
+        }
+
         public override void OnNetworkSpawn()
         {
             level.OnValueChanged += (prev, curr) => RefreshBlockAppearance();
@@ -156,7 +162,7 @@ namespace Friendslop.Game
             AnimateLava();
             if (!IsSpawned) return;
 
-            if (gameManager == null) gameManager = FindAnyObjectByType<GameManager>();
+            if (gameManager == null) gameManager = GameManager.Instance;
             bool playing = gameManager != null && gameManager.CurrentState == GameState.Playing;
 
             UpdateBlockDecay(playing);

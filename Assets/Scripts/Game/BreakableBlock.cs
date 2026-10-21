@@ -89,7 +89,7 @@ namespace Friendslop.Game
         {
             if (blockRenderer == null) return;
 
-            var arena = ArenaManager.Instance != null ? ArenaManager.Instance : FindAnyObjectByType<ArenaManager>();
+            var arena = ArenaManager.Instance;
             var mat = arena != null ? arena.GetBlockMaterial(restPosition) : null;
             if (mat == null)
             {

@@ -21,7 +21,7 @@ namespace Friendslop.Player
         private void Update()
         {
             if (shovel == null || !shovel.IsOwner || !shovel.IsSpawned) return;
-            if (gameManager == null) gameManager = FindAnyObjectByType<GameManager>();
+            if (gameManager == null) gameManager = GameManager.Instance;
             if (gameManager == null || !gameManager.DiggingAllowed) return;
             var arena = ArenaManager.Instance;
             if (arena == null) return;

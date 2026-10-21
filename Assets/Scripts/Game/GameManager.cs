@@ -99,9 +99,18 @@ namespace Friendslop.Game
         public bool DiggingAllowed => gameState.Value == GameState.Playing && !paused.Value;
         public NetworkList<PlayerEntry> Players => players;
 
+        public static GameManager Instance { get; private set; }
+
         private void Awake()
         {
+            Instance = this;
             players = new NetworkList<PlayerEntry>();
+        }
+
+        public override void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+            base.OnDestroy();
         }
 
         public override void OnNetworkSpawn()
@@ -322,7 +331,7 @@ namespace Friendslop.Game
                 e.alive = true;
                 players[i] = e;
             }
-            FindAnyObjectByType<UpgradeSystem>()?.ResetAllUpgrades();
+            UpgradeSystem.Instance?.ResetAllUpgrades();
 
             arenaManager?.SetLevel(0);
             arenaManager?.ClearVotes();

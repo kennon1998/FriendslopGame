@@ -54,7 +54,7 @@ namespace Friendslop.Audio
 
         private void Update()
         {
-            if (gameManager == null) gameManager = FindAnyObjectByType<GameManager>();
+            if (gameManager == null) gameManager = GameManager.Instance;
             var state = gameManager != null && gameManager.IsSpawned ? gameManager.CurrentState : GameState.Lobby;
             bool inRound = state == GameState.Starting || state == GameState.Playing || state == GameState.RoundOver;
 

@@ -37,7 +37,7 @@ namespace Friendslop.UI
             // While open, the controller can't wander onto the shop or vote panel behind it
             PadNav.ModalPrefix = IsOpen ? "pause." : null;
 
-            if (gameManager == null) gameManager = FindAnyObjectByType<GameManager>();
+            if (gameManager == null) gameManager = GameManager.Instance;
 
             // Tell the host whenever our menu state changes (also re-sends after joining)
             bool connected = gameManager != null && gameManager.IsSpawned;

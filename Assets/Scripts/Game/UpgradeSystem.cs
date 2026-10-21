@@ -120,6 +120,12 @@ namespace Friendslop.Game
             PopulateDefaultUpgrades(); // every peer: clients need names, costs and values too
         }
 
+        public override void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+            base.OnDestroy();
+        }
+
         public override void OnNetworkDespawn()
         {
             ClearAbilityState();
@@ -135,7 +141,7 @@ namespace Friendslop.Game
         {
             get
             {
-                if (gameManager == null) gameManager = FindAnyObjectByType<GameManager>();
+                if (gameManager == null) gameManager = GameManager.Instance;
                 return gameManager;
             }
         }

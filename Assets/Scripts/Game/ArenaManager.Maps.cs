@@ -287,7 +287,7 @@ namespace Friendslop.Game
         [ServerRpc(RequireOwnership = false)]
         public void VoteMapServerRpc(int choice, ServerRpcParams rpcParams = default)
         {
-            if (gameManager == null) gameManager = FindAnyObjectByType<GameManager>();
+            if (gameManager == null) gameManager = GameManager.Instance;
             var state = gameManager != null ? gameManager.CurrentState : GameState.Lobby;
             if (state != GameState.Lobby && state != GameState.Shop) return;
             if (choice != RandomChoice && (choice < 0 || choice >= ArenaLayouts.All.Length)) return;
