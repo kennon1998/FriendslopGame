@@ -1,4 +1,5 @@
 using UnityEngine;
+using Friendslop.Common;
 using Unity.Netcode;
 using System.Collections.Generic;
 
@@ -212,7 +213,7 @@ namespace Friendslop.Game
             ball.name = "DirtBall";
             DestroyImmediate(ball.GetComponent<Collider>());
             ball.transform.localScale = Vector3.one * 0.32f;
-            ball.GetComponent<Renderer>().material = new Material(Shader.Find("Standard")) { color = new Color(0.36f, 0.23f, 0.12f) };
+            ball.GetComponent<Renderer>().sharedMaterial = MaterialFactory.Standard(new Color(0.36f, 0.23f, 0.12f));
 
             float t = 0f;
             float flight = Mathf.Max(0.1f, dirtTossFlightSeconds);
@@ -240,7 +241,7 @@ namespace Friendslop.Game
                 DestroyImmediate(chunk.GetComponent<Collider>());
                 chunk.transform.position = splat;
                 chunk.transform.localScale = Vector3.one * Random.Range(0.06f, 0.12f);
-                chunk.GetComponent<Renderer>().material = new Material(Shader.Find("Standard")) { color = new Color(0.3f, 0.19f, 0.09f) };
+                chunk.GetComponent<Renderer>().sharedMaterial = MaterialFactory.Standard(new Color(0.3f, 0.19f, 0.09f));
                 var body = chunk.AddComponent<Rigidbody>();
                 body.linearVelocity = Random.insideUnitSphere * 3f + Vector3.up * 2f;
                 Destroy(chunk, 0.7f);
@@ -280,7 +281,7 @@ namespace Friendslop.Game
             if (iceMaterial == null)
             {
                 var template = Resources.Load<Material>("Materials/PickupGlass");
-                iceMaterial = template != null ? new Material(template) : new Material(Shader.Find("Standard"));
+                iceMaterial = MaterialFactory.FromTemplate(template);
                 iceMaterial.color = new Color(0.75f, 0.95f, 1f, 0.55f);
                 iceMaterial.SetColor("_EmissionColor", new Color(0.4f, 0.8f, 1f) * 0.6f);
                 iceMaterial.SetFloat("_Glossiness", 1f);

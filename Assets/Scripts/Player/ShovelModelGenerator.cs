@@ -1,4 +1,5 @@
 using UnityEngine;
+using Friendslop.Common;
 
 namespace Friendslop.Player
 {
@@ -291,8 +292,7 @@ namespace Friendslop.Player
             var renderer = obj.GetComponent<Renderer>();
             if (renderer != null)
             {
-                renderer.material = new Material(Shader.Find("Standard"));
-                renderer.material.color = color;
+                renderer.sharedMaterial = MaterialFactory.Standard(color);
             }
         }
     }

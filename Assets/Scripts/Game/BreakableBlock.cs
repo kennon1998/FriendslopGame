@@ -1,4 +1,5 @@
 ﻿using UnityEngine;
+using Friendslop.Common;
 using Unity.Netcode;
 
 namespace Friendslop.Game
@@ -15,7 +16,6 @@ namespace Friendslop.Game
         public float debrisLifetime = 0.8f;
 
         private static readonly int ColorId = Shader.PropertyToID("_Color");
-        private static Material fallbackMaterial;
 
         private Renderer blockRenderer;
         private Collider blockCollider;
@@ -93,8 +93,7 @@ namespace Friendslop.Game
             var mat = arena != null ? arena.GetBlockMaterial(restPosition) : null;
             if (mat == null)
             {
-                if (fallbackMaterial == null) fallbackMaterial = new Material(Shader.Find("Standard"));
-                mat = fallbackMaterial;
+                mat = MaterialFactory.Standard(Color.white);
             }
             blockRenderer.sharedMaterial = mat;
 

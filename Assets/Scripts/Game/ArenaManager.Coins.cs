@@ -1,4 +1,5 @@
 using UnityEngine;
+using Friendslop.Common;
 using Unity.Netcode;
 using System.Collections.Generic;
 
@@ -281,7 +282,7 @@ namespace Friendslop.Game
             if (coinMaterial == null)
             {
                 var glowTemplate = Resources.Load<Material>("Materials/GlowTemplate");
-                coinMaterial = glowTemplate != null ? new Material(glowTemplate) : new Material(Shader.Find("Standard"));
+                coinMaterial = MaterialFactory.FromTemplate(glowTemplate);
                 coinMaterial.color = new Color(1f, 0.78f, 0.15f);
                 coinMaterial.SetColor("_EmissionColor", new Color(1f, 0.65f, 0.1f) * 0.55f); // readable on dim lower floors
                 coinMaterial.SetFloat("_Metallic", 0.6f);

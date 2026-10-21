@@ -1,4 +1,5 @@
 ﻿using UnityEngine;
+using Friendslop.Common;
 using Unity.Netcode;
 using System.Collections.Generic;
 
@@ -515,7 +516,7 @@ namespace Friendslop.Game
             blockMaterialsDark = new Material[albedos.Count];
             for (int i = 0; i < albedos.Count; i++)
             {
-                var mat = template != null ? new Material(template) : new Material(Shader.Find("Standard"));
+                var mat = MaterialFactory.FromTemplate(template);
                 mat.name = albedos[i].name.Replace("_albedo", "");
                 mat.mainTexture = albedos[i];
                 mat.SetFloat("_Glossiness", 0.1f);
@@ -695,7 +696,7 @@ namespace Friendslop.Game
             panel.transform.localScale = new Vector3(width, depth, 1f);
 
             var glowTemplate = Resources.Load<Material>("Materials/GlowTemplate");
-            var mat = glowTemplate != null ? new Material(glowTemplate) : new Material(Shader.Find("Standard"));
+            var mat = MaterialFactory.FromTemplate(glowTemplate);
             mat.color = roofColor;
             mat.EnableKeyword("_EMISSION");
             mat.SetColor("_EmissionColor", roofColor * roofGlow);
@@ -739,7 +740,7 @@ namespace Friendslop.Game
             lightsRoot.SetParent(wallRoot, false);
 
             var glowTemplate = Resources.Load<Material>("Materials/GlowTemplate");
-            var lampMat = glowTemplate != null ? new Material(glowTemplate) : new Material(Shader.Find("Standard"));
+            var lampMat = MaterialFactory.FromTemplate(glowTemplate);
             var lampColor = CurrentMap == MapType.Hellfire ? new Color(1f, 0.45f, 0.2f) : floorLightColor;
             lampMat.color = lampColor;
             lampMat.EnableKeyword("_EMISSION");
@@ -801,7 +802,7 @@ namespace Friendslop.Game
 
             var texture = CreateLavaTexture(256);
             var glowTemplate = Resources.Load<Material>("Materials/GlowTemplate");
-            lavaMaterial = glowTemplate != null ? new Material(glowTemplate) : new Material(Shader.Find("Standard"));
+            lavaMaterial = MaterialFactory.FromTemplate(glowTemplate);
             lavaMaterial.name = "Lava";
             lavaMaterial.color = Color.white;
             lavaMaterial.mainTexture = texture;
@@ -1057,7 +1058,7 @@ namespace Friendslop.Game
         {
             var info = PowerUps.Get(type);
             var template = Resources.Load<Material>("Materials/PickupGlass");
-            var shellMat = template != null ? new Material(template) : new Material(Shader.Find("Standard"));
+            var shellMat = MaterialFactory.FromTemplate(template);
             shellMat.color = new Color(info.color.r, info.color.g, info.color.b, 0.35f);
             shellMat.SetColor("_EmissionColor", info.color * 1.6f);
 

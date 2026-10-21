@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Friendslop.Common;
 using UnityEngine.Rendering;
 using Unity.Netcode;
 
@@ -823,8 +824,7 @@ namespace Friendslop.Player
             mud.transform.SetParent(transform, false);
             mud.transform.localPosition = new Vector3(0f, 0.04f, 0f);
             var r = mud.GetComponent<Renderer>();
-            r.material = new Material(Shader.Find("Standard")) { color = new Color(0.3f, 0.19f, 0.08f) };
-            r.material.SetFloat("_Glossiness", 0.75f); // wet look
+            r.sharedMaterial = MaterialFactory.Standard(new Color(0.3f, 0.19f, 0.08f), 0.75f); // glossy: wet look
             return mud;
         }
 

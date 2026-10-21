@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Friendslop.Common;
 using Unity.Netcode;
 
 namespace Friendslop.Game
@@ -262,7 +263,7 @@ namespace Friendslop.Game
             albedo ??= fallback;
 
             var template = Resources.Load<Material>("Materials/BlockTemplate");
-            pillarMaterial = template != null ? new Material(template) : new Material(Shader.Find("Standard"));
+            pillarMaterial = MaterialFactory.FromTemplate(template);
             pillarMaterial.name = "StonePillar";
             pillarMaterial.color = new Color(0.36f, 0.34f, 0.35f);
             pillarMaterial.SetFloat("_Glossiness", 0.03f);

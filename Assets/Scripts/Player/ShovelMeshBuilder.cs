@@ -1,4 +1,5 @@
 using UnityEngine;
+using Friendslop.Common;
 using UnityEngine.Rendering;
 
 namespace Friendslop.Player
@@ -55,7 +56,7 @@ namespace Friendslop.Player
             go.transform.localScale = scale;
 
             var r = go.GetComponent<Renderer>();
-            r.material = new Material(Shader.Find("Standard")) { color = color };
+            r.sharedMaterial = MaterialFactory.Standard(color);
             r.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
             return go;
         }

@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using Friendslop.Common;
 
 namespace Friendslop.UI
 {
@@ -134,7 +135,7 @@ namespace Friendslop.UI
             dark = new Material[albedos.Count];
             for (int i = 0; i < albedos.Count; i++)
             {
-                var mat = template != null ? new Material(template) : new Material(Shader.Find("Standard"));
+                var mat = MaterialFactory.FromTemplate(template);
                 mat.mainTexture = albedos[i];
                 mat.color = Color.white;
                 mat.SetFloat("_Glossiness", 0.1f);
@@ -163,7 +164,7 @@ namespace Friendslop.UI
 
             var texture = Game.ArenaManager.CreateLavaTexture(256);
             var glowTemplate = Resources.Load<Material>("Materials/GlowTemplate");
-            lavaMaterial = glowTemplate != null ? new Material(glowTemplate) : new Material(Shader.Find("Standard"));
+            lavaMaterial = MaterialFactory.FromTemplate(glowTemplate);
             lavaMaterial.color = Color.white;
             lavaMaterial.mainTexture = texture;
             lavaMaterial.mainTextureScale = new Vector2((gridSize + 6f) / 10f, (gridSize + 6f) / 10f);

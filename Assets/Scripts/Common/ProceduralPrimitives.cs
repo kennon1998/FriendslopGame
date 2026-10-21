@@ -25,14 +25,14 @@ namespace Friendslop.Common
                 case Look.Glow:
                 {
                     var t = Resources.Load<Material>("Materials/GlowTemplate");
-                    mat = t != null ? new Material(t) : new Material(Shader.Find("Standard"));
+                    mat = MaterialFactory.FromTemplate(t);
                     mat.SetColor("_EmissionColor", color * 1.2f);
                     break;
                 }
                 case Look.Glass:
                 {
                     var t = Resources.Load<Material>("Materials/PickupGlass");
-                    mat = t != null ? new Material(t) : new Material(Shader.Find("Standard"));
+                    mat = MaterialFactory.FromTemplate(t);
                     mat.SetColor("_EmissionColor", new Color(color.r, color.g, color.b) * 0.5f);
                     break;
                 }

@@ -1,4 +1,5 @@
 using UnityEngine;
+using Friendslop.Common;
 
 namespace Friendslop.UI
 {
@@ -99,7 +100,7 @@ namespace Friendslop.UI
                 {
                     bool see = mats[i] != null && mats[i].name.Contains("Transparent");
                     var template = see ? glassTemplate : bodyTemplate;
-                    var m = template != null ? new Material(template) : new Material(Shader.Find("Standard"));
+                    var m = MaterialFactory.FromTemplate(template);
                     m.mainTexture = dogAlbedo;
                     m.color = see ? new Color(1f, 1f, 1f, 0.6f) : Color.white;
                     m.SetFloat("_Glossiness", 0.15f);
