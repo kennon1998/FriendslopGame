@@ -267,7 +267,7 @@ namespace Friendslop.Player
             if (HasEffect(Game.PowerUpType.ReverseControls)) h = -h;
             moveInput = Vector3.ClampMagnitude(Quaternion.Euler(0f, yaw, 0f) * new Vector3(h, 0f, v), 1f);
 
-            if (GameInput.JumpPressed && isGrounded)
+            if (GameInput.JumpPressed && isGrounded && !IsStunned)
             {
                 float jumpForce = (shovelType != null ? shovelType.jumpForce : 6f) * JumpUpgradeMultiplier;
                 if (HasEffect(Game.PowerUpType.SuperJump))
@@ -283,6 +283,13 @@ namespace Friendslop.Player
         {
             // Just got batted: no steering for a moment, or the launch would be cancelled instantly
             if (Time.time < launchedUntil) return;
+
+            // Sword stun: rooted to the spot (still falls if the floor goes)
+            if (IsStunned)
+            {
+                rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+                return;
+            }
 
             float speed = (shovelType != null ? shovelType.moveSpeed : 6f) * speedMultiplier * CurrentBuffMultiplier;
             Vector3 targetVelocity = moveInput * speed;
@@ -448,7 +455,24 @@ namespace Friendslop.Player
         private void TryDig()
         {
             if (shovelType == null || !DiggingAllowed) return;
+            if (IsStunned) return;
             if (Time.time - lastDigTime < DigCooldown) return;
+
+            // Shop weapon: swinging at a cat up close hits them instead of digging
+            var weapon = Upgrades != null ? Upgrades.GetWeapon(OwnerClientId) : null;
+            if (weapon != null && Time.time - lastWeaponTime >= WeaponCooldown(weapon.type))
+            {
+                var victim = FindPlayer(EyePosition, AimDirection(), WeaponReach);
+                if (victim != null)
+                {
+                    lastDigTime = lastWeaponTime = Time.time;
+                    netIsDigging.Value = true;
+                    OnDig?.Invoke();
+                    WeaponHitServerRpc(victim.OwnerClientId);
+                    StartCoroutine(ResetDigFlag());
+                    return;
+                }
+            }
 
             // Bat: swinging at a nearby cat hits them instead of digging
             if (HasEffect(Game.PowerUpType.Bat) && Time.time - lastBatTime >= Game.PowerUps.BatCooldown)
@@ -741,6 +765,101 @@ namespace Friendslop.Player
             Debug.Log($"[Friendslop] {gameManager?.NameOf(OwnerClientId)} batted {gameManager?.NameOf(targetClientId)}");
         }
 
+        // --- Shop weapons (Golf Club, Sword) ---
+
+        public const float WeaponReach = 3.2f;
+        private const float GolfClubCooldown = 2.5f, SwordCooldown = 1.5f;
+        private const float GolfClubLift = 14f;   // on top of the club's launch speed (its upgrade value)
+        private const float SwordShove = 4f;
+
+        private static float WeaponCooldown(Game.UpgradeType type) => type == Game.UpgradeType.GolfClub ? GolfClubCooldown : SwordCooldown;
+
+        private float lastWeaponTime = -100f;       // owner: local swing cooldown
+        private float serverLastWeaponTime = -100f; // server: the cooldown that counts
+        private float weaponShownUntil;             // every peer: the weapon is in the cat's mouth until then
+        private ShovelMeshBuilder.Held weaponShown;
+
+        // Like the bat: the client names a target; the server checks the weapon is really theirs,
+        // the range, the cooldown and that the target is alive, then decides what happens
+        [ServerRpc]
+        private void WeaponHitServerRpc(ulong targetClientId)
+        {
+            var weapon = Upgrades != null ? Upgrades.GetWeapon(OwnerClientId) : null;
+            if (weapon == null || !DiggingAllowed || IsStunned) return;
+            if (targetClientId == OwnerClientId) return;
+            if (Time.time - serverLastWeaponTime < WeaponCooldown(weapon.type) * 0.8f) return; // a little slack for lag
+            if (!NetworkManager.ConnectedClients.TryGetValue(targetClientId, out var client) || client.PlayerObject == null) return;
+            if (gameManager != null && !gameManager.IsPlayerAlive(targetClientId)) return;
+
+            var target = client.PlayerObject.GetComponent<ShovelController>();
+            if (target == null) return;
+            Vector3 delta = target.transform.position - transform.position;
+            if (delta.magnitude > WeaponReach + 1.5f) return; // positions lag a bit behind
+
+            serverLastWeaponTime = Time.time;
+            Vector3 flat = new Vector3(delta.x, 0f, delta.z);
+            if (flat.sqrMagnitude < 0.01f) flat = transform.forward;
+            flat.Normalize();
+
+            if (weapon.type == Game.UpgradeType.GolfClub)
+            {
+                // FORE: clean across the arena
+                target.LaunchClientRpc(flat * weapon.value + Vector3.up * GolfClubLift, (int)Audio.Sound.BatHit);
+            }
+            else
+            {
+                target.LaunchClientRpc(flat * SwordShove + Vector3.up * 2f, (int)Audio.Sound.BatHit);
+                target.StunClientRpc(weapon.value);
+            }
+            WeaponSwungClientRpc((int)weapon.type);
+            Debug.Log($"[Friendslop] {gameManager?.NameOf(OwnerClientId)} hit {gameManager?.NameOf(targetClientId)} with {weapon.upgradeName}");
+        }
+
+        // Everyone sees the weapon come out for the swing
+        [ClientRpc]
+        private void WeaponSwungClientRpc(int weaponType)
+        {
+            weaponShown = (Game.UpgradeType)weaponType == Game.UpgradeType.GolfClub ? ShovelMeshBuilder.Held.GolfClub : ShovelMeshBuilder.Held.Sword;
+            weaponShownUntil = Time.time + 0.8f;
+        }
+
+        // --- Stun (Sword) ---
+
+        private float stunnedUntil; // every peer: the owner can't move, jump, dig or use abilities; everyone sees stars
+        public bool IsStunned => Time.time < stunnedUntil;
+        private Transform stunStars;
+
+        [ClientRpc]
+        private void StunClientRpc(float seconds)
+        {
+            stunnedUntil = Mathf.Max(stunnedUntil, Time.time + Mathf.Clamp(seconds, 0f, 5f));
+            if (IsOwner) Audio.SoundFx.Play2D(Audio.Sound.HitWarning, 0.7f);
+        }
+
+        // Five little stars circling over a stunned cat's head
+        private void UpdateStunStars()
+        {
+            bool stunned = IsStunned;
+            if (stunned && stunStars == null)
+            {
+                stunStars = new GameObject("StunStars").transform;
+                stunStars.SetParent(transform, false);
+                for (int i = 0; i < 5; i++)
+                {
+                    float a = i * Mathf.PI * 2f / 5f;
+                    var star = ProceduralPrimitives.Part(stunStars, PrimitiveType.Cube, new Color(1f, 0.9f, 0.25f), ProceduralPrimitives.Look.Glow,
+                        new Vector3(Mathf.Cos(a) * 0.35f, 0f, Mathf.Sin(a) * 0.35f), new Vector3(0f, 0f, 45f), Vector3.one * 0.09f);
+                    star.name = "Star";
+                }
+            }
+            if (stunStars == null) return;
+            var view = IsOwner && UnityEngine.Camera.main != null ? UnityEngine.Camera.main.GetComponent<Friendslop.Camera.FirstPersonCamera>() : null;
+            stunStars.gameObject.SetActive(stunned && !(view != null && view.IsFirstPerson)); // not in your own face
+            if (!stunned) return;
+            stunStars.localPosition = new Vector3(0f, bodyHeight + 0.25f + Mathf.Sin(Time.time * 6f) * 0.05f, 0f);
+            stunStars.Rotate(0f, 360f * Time.deltaTime, 0f, Space.Self);
+        }
+
         // Server: shove this player (Hellfire's fire jets, spike balls, eruptions). The server
         // decides the hit and the velocity; the owner's machine applies it.
         public void ServerKnockback(Vector3 velocity, Audio.Sound sound)
@@ -781,8 +900,27 @@ namespace Friendslop.Player
         private bool glowApplied;
         private ModelLocomotion locomotion;
 
+        // The owner picked a new cat color in the lobby: rebuild the model in it
+        private void UpdateCatColor()
+        {
+            if (modelGen == null || modelGen.ModelRoot == null || shovelType == null) return;
+            var tint = Game.PlayerColors.TintFor(OwnerClientId);
+            if (tint == modelGen.customModelTint) return;
+            modelGen.customModelTint = tint;
+            modelGen.BuildModel();
+            modelGen.ModelRoot.localScale = Vector3.one * (bodyHeight / 2f);
+            locomotion = null;
+            glowApplied = false;
+            heldShown = ShovelMeshBuilder.Held.Shovel;
+            // Your own body stays hidden (shadow only) in first person
+            var view = UnityEngine.Camera.main != null ? UnityEngine.Camera.main.GetComponent<Friendslop.Camera.FirstPersonCamera>() : null;
+            if (IsOwner && view != null && view.IsFirstPerson) SetBodyVisible(false);
+        }
+
         private void UpdateEffectVisuals()
         {
+            UpdateCatColor();
+
             // Slow Trap: a mud puddle clings to the feet and the walk drags
             bool slowed = HasEffect(Game.PowerUpType.SlowTrap);
             if (slowed && mudVisual == null) mudVisual = CreateMud();
@@ -798,6 +936,27 @@ namespace Friendslop.Player
             if (locomotion == null && modelGen != null && modelGen.ModelRoot != null)
                 locomotion = modelGen.ModelRoot.GetComponentInChildren<ModelLocomotion>();
             if (locomotion != null) locomotion.rateScale = slowed ? 0.45f : 1f;
+
+            // What's in the cat's mouth (carried and first-person): a shop weapon for a moment after
+            // swinging it, the bat for as long as the Bat lasts, otherwise the shovel. Rechecked
+            // now and then: the first-person shovel can be rebuilt while something else is out.
+            var held = Time.time < weaponShownUntil ? weaponShown
+                : HasEffect(Game.PowerUpType.Bat) ? ShovelMeshBuilder.Held.Bat
+                : ShovelMeshBuilder.Held.Shovel;
+            if (held != heldShown)
+            {
+                // Glow comes off what's showing now and goes back on (below) to whatever replaces it
+                if (glowApplied) SetShovelGlow(false);
+                glowApplied = false;
+                foreach (var root in ShovelRoots()) ShovelMeshBuilder.ShowHeld(root, held);
+                heldShown = held;
+            }
+            else if (held != ShovelMeshBuilder.Held.Shovel && Time.frameCount % 30 == 0)
+            {
+                foreach (var root in ShovelRoots()) ShovelMeshBuilder.ShowHeld(root, held);
+            }
+
+            UpdateStunStars();
 
             // Big Dig / Long Shovel / Bat: the carried shovel (and the first-person one) glows in that power-up's color
             bool glowing = false;
@@ -831,6 +990,25 @@ namespace Friendslop.Player
         private readonly List<Renderer> glowRenderers = new();
         private static readonly Game.PowerUpType[] GlowingEffects = { Game.PowerUpType.Bat, Game.PowerUpType.LongShovel, Game.PowerUpType.BigDig };
         private Color glowColor = new Color(1f, 0.8f, 0.2f);
+
+        private ShovelMeshBuilder.Held heldShown = ShovelMeshBuilder.Held.Shovel;
+
+        // The carried shovel and, for your own cat, the first-person one
+        private List<Transform> ShovelRoots()
+        {
+            var roots = new List<Transform>();
+            if (modelGen != null && modelGen.ModelRoot != null)
+                foreach (var t in modelGen.ModelRoot.GetComponentsInChildren<Transform>(true))
+                    if (t.name == "Shovel") roots.Add(t);
+            if (IsOwner && UnityEngine.Camera.main != null)
+            {
+                var view = UnityEngine.Camera.main.transform.Find("ViewModel");
+                if (view != null)
+                    foreach (var t in view.GetComponentsInChildren<Transform>(true))
+                        if (t.name == "Shovel") roots.Add(t);
+            }
+            return roots;
+        }
 
         private void SetShovelGlow(bool on)
         {

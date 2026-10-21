@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2675c4a0ba6ee02419508c37cca264d8, type: 3}
+  m_Name: ToolAssets
+  m_EditorClassIdentifier: Assembly-CSharp::Friendslop.Player.ToolAssets
+  shovel: {fileID: 2335828800214212570, guid: 61c53b69bd2f8b248842a293423b2411, type: 3}
+  bat: {fileID: 8076617179551790856, guid: 3757f702d78bb48498e5992d13900588, type: 3}
+  palette: {fileID: 2800000, guid: 4d6f739919e189e4daf3c5ccb52dead7, type: 3}
+  pickaxe: {fileID: 8430826242872343822, guid: 7e54203ab234dfd44b6720b9cca8644c, type: 3}
+  hammer: {fileID: 4817659562188450496, guid: 9c48bc7138684fa4093a5808529f9b77, type: 3}
+  bag: {fileID: 7581397349304142486, guid: 7a4e1cd99a4b6734e82e3e1065cdd7e3, type: 3}
+  golfClub: {fileID: 3097031919003296487, guid: 94fd951022c39fa4b9da2f245aecfa09, type: 3}
+  sword: {fileID: 1222270927979975749, guid: 21daa40c478b8444c937117d252d5c11, type: 3}

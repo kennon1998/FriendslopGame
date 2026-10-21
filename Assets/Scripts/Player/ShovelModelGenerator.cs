@@ -135,14 +135,22 @@ namespace Friendslop.Player
             var renderers = model.GetComponentsInChildren<Renderer>();
             if (renderers.Length == 0) return;
 
-            // Per-player color: same cat, different coat. Instanced materials so players don't share.
+            // Per-player color: same cat, different coat. Only the orange fur changes (CatSkins);
+            // white patches, paws and eyes stay. Matte, like felt. Instanced materials so players
+            // don't share. Falls back to tinting everything if the texture can't be read.
             if (customModelTint != Color.white)
             {
                 foreach (var r in renderers)
                 {
                     var mats = r.materials;
                     foreach (var m in mats)
-                        if (m.HasProperty("_Color")) m.color *= customModelTint;
+                    {
+                        var skin = m.HasProperty("_MainTex") ? CatSkins.Recolor(m.mainTexture, customModelTint) : null;
+                        if (skin != null) m.mainTexture = skin;
+                        else if (m.HasProperty("_Color")) m.color *= customModelTint;
+                        if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0f);
+                        if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+                    }
                     r.materials = mats;
                 }
             }

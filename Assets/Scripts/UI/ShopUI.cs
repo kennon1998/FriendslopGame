@@ -22,6 +22,18 @@ namespace Friendslop.UI
             "Yo! Shovel drip restocked fr fr.",
             "Skibidi dig dig, welcome in!",
             "Bark! My aura is maxed. How's yours?",
+            "Ayo the GOAT just walked in. Hi.",
+            "Welcome welcome. Wipe your paws, fr.",
+            "It's giving... customer. Slay.",
+            "Oh you're back? Main character moment.",
+            "Ollie's Shop: where sigmas spend.",
+            "Rizz detected. Discounts not detected.",
+            "Tralalero tralala, welcome in!",
+            "Bombardiro shovelini has arrived!",
+            "Pull up. The shop is open, no printer.",
+            "Hiii bestie. Coins out, let's go.",
+            "Certified dig moment. Come shop.",
+            "Woof woof means welcome. I'm bilingual.",
         };
         static readonly string[] PityGreetings =
         {
@@ -30,6 +42,15 @@ namespace Friendslop.UI
             "Lava said hi? Massive crashout. Treat yourself.",
             "Down bad AND down a floor. I gotchu.",
             "NPC behavior out there. Let's fix that.",
+            "Bro got cooked, grilled AND served.",
+            "That fall was not very sigma of you.",
+            "Gravity mogged you. Happens to the best.",
+            "You were the floor's side quest. Unlucky.",
+            "Skill issue? Nah. Shovel issue. Shop.",
+            "It's ok. Even Ohio cats fall sometimes.",
+            "Ratio'd by a hole. Let's bounce back.",
+            "Emotional damage. Retail therapy time.",
+            "Down astronomical. Up stonks soon.",
         };
         static readonly string[] BuyLines =
         {
@@ -39,6 +60,20 @@ namespace Friendslop.UI
             "Sigma pick. I respect it. *wag wag*",
             "Ok you're actually cooking now.",
             "Mewing, mogging, mining. You got it all.",
+            "Gyatt dang, that's a good pick.",
+            "Receipt? In my belly. Enjoy!",
+            "That's the meta. You read the patch notes.",
+            "+10 rizz, +10 dig. Stonks.",
+            "Rare W spotted in the wild.",
+            "The lobby is NOT ready for you.",
+            "Absolute cinema. *chef's paw*",
+            "Locked in AND loaded. Respect.",
+            "Bussin bussin. Five stars from Ollie.",
+            "Cash money, dig honey. Thank you!",
+            "Ok main character, I see you.",
+            "That's so fire it's a Hellfire map.",
+            "Your shovel is now 300% more drip.",
+            "Purchase approved by the council of dogs.",
         };
         static readonly string[] SabotageLines =
         {
@@ -46,6 +81,14 @@ namespace Friendslop.UI
             "Diabolical. I didn't sell you that, no cap.",
             "Villain arc unlocked. Bark!",
             "Their floor? Gone. Reduced to atoms.",
+            "Evil laugh? Evil laugh. Mwah ha... woof.",
+            "Toxic? Nah. Strategic.",
+            "Your friends will never recover fr.",
+            "Bro chose violence. Valid.",
+            "This one's banned in 12 dog parks.",
+            "Crashout incoming. Grab popcorn.",
+            "Opp-ortunity knocks. Heh.",
+            "I'm not saying it's mean. It's mean.",
         };
         static readonly string[] BrokeLines =
         {
@@ -54,6 +97,14 @@ namespace Friendslop.UI
             "Bro thinks I take IOUs. I don't.",
             "Fanum tax hit your wallet? Rough.",
             "10 blocks = 1 coin. Do the math, bestie.",
+            "Wallet looking like a decayed block.",
+            "Insufficient aura. And insufficient coins.",
+            "Window shopping is free. That's it.",
+            "Card declined. Dog sigh.",
+            "Brokie behavior detected. Dig more.",
+            "I accept coins, not vibes. Sorry.",
+            "Bro is NOT him financially. Yet.",
+            "Bark bark (that means no).",
         };
         static readonly string[] IdleLines =
         {
@@ -69,6 +120,30 @@ namespace Friendslop.UI
             "Rate my shop 1 to 10. Wrong, it's 11.",
             "Ohio final boss? Just a cat with a shovel.",
             "Digging under your friends is peak gameplay.",
+            "Brr brr patapim. Sorry, intrusive thought.",
+            "Ballerina cappuccina. Cappuccina!",
+            "Lirili larila, shopping is a vibe.",
+            "Chimpanzini bananini... wait wrong game.",
+            "I'm not a dog. I'm a lifestyle.",
+            "Ever seen a cat buy a shovel? Peak cinema.",
+            "Bro is taking longer than a loading screen.",
+            "Rent's due. I'm watching your coins.",
+            "Glazing my own shop rn. It's that good.",
+            "Did you know? Lava is hot. Fun fact.",
+            "My tail wag speed? Unmeasurable.",
+            "The cats think they run this. Cute.",
+            "Wait, are you mewing? Your jawline mogs.",
+            "Sus... you've been looking at that card.",
+            "Holding the line. Holding the counter.",
+            "My barista era is temporary. Shop era is forever.",
+            "Got the zoomies. Ignore me.",
+            "Fun fact: I've never dug a hole. Dogs, right?",
+            "I'd buy Dig Speed. But I'm not you.",
+            "This counter is load-bearing. Don't lean.",
+            "Ok but who ate my treats. Chat?",
+            "I'm in my shopkeeper villain arc.",
+            "The real upgrade was the friends we spleefed.",
+            "Hurry up, the shovel market is volatile.",
         };
         static readonly string[] DoneLines =
         {
@@ -76,6 +151,14 @@ namespace Friendslop.UI
             "Go cook 'em. Don't fall in the lava!",
             "Lock in. The floor won't save you.",
             "Go mog the lobby. Woof!",
+            "Go touch grass. Then dig it up.",
+            "Make 'em fall. Make me proud.",
+            "Go be the final boss. Bark!",
+            "Send 'em to the shadow realm. Respectfully.",
+            "May your floor hold and theirs not.",
+            "See you next round, legend.",
+            "Go farm aura. And coins. Mostly coins.",
+            "GG in advance. Don't throw.",
         };
 
         private GameManager gameManager;
@@ -426,7 +509,7 @@ namespace Friendslop.UI
                 float y = top - (hot ? 14f : 0f); // hovered card lifts
                 DrawCard(item, offers[slot], x, y, k, level, price, maxed, wallet.coins >= price, sabotage, hot);
 
-                string label = maxed ? (item.IsSabotage ? "EQUIPPED" : item.maxStacks == 1 ? "OWNED" : "MAXED")
+                string label = maxed ? (item.IsSabotage || item.IsWeapon ? "EQUIPPED" : item.maxStacks == 1 ? "OWNED" : "MAXED")
                     : done ? "DONE"
                     : wallet.coins < price ? $"NEED {price - wallet.coins} MORE"
                     : "BUY";
@@ -504,6 +587,7 @@ namespace Friendslop.UI
             // Type line under the picture
             Fill(C(17, 160, CardW - 34, 18), new Color(0f, 0f, 0f, 0.15f));
             string kind = item.IsSabotage ? "Sabotage  ·  one at a time"
+                : item.IsWeapon ? "Weapon  ·  next round only"
                 : item.maxStacks > 1 ? $"{item.category} upgrade  ·  Lv {level}/{item.maxStacks}"
                 : $"{item.category} upgrade  ·  {(level > 0 ? "owned" : "one of a kind")}";
             GUI.color = ink;
@@ -514,8 +598,16 @@ namespace Friendslop.UI
             Rounded(C(18, 184, 22, 22), type);
             GUI.color = ink;
             GUI.Label(C(18, 184, 22, 22), item.icon, cardEnergy);
-            GUI.color = new Color(0.75f, 0.12f, 0.06f);
-            GUI.Label(C(46, 183, CardW - 64, 24), AbilityName(item.category), cardAbility);
+            // White with a dark outline when you can buy it (like the price), red when not
+            string ability = AbilityName(item.category);
+            if (canAfford)
+            {
+                GUI.color = new Color(0f, 0f, 0f, 0.75f);
+                foreach (var o in new[] { new Vector2(-1.5f, 0f), new Vector2(1.5f, 0f), new Vector2(0f, -1.5f), new Vector2(0f, 1.5f) })
+                    GUI.Label(C(46 + o.x, 183 + o.y, CardW - 64, 24), ability, cardAbility);
+            }
+            GUI.color = canAfford ? Color.white : new Color(0.75f, 0.12f, 0.06f);
+            GUI.Label(C(46, 183, CardW - 64, 24), ability, cardAbility);
             GUI.color = ink;
             GUI.Label(C(19, 209, CardW - 38, 60), item.description, cardBody);
 
@@ -523,6 +615,7 @@ namespace Friendslop.UI
             Fill(C(17, 270, CardW - 34, 1.5f), new Color(0f, 0f, 0f, 0.25f));
             string key = Player.AbilityInput.PromptFor(item.type); // key or gamepad button
             string foot = item.IsSabotage && sabotage != null && sabotage != item ? $"Replaces {sabotage.upgradeName}"
+                : item.IsWeapon ? "Use: dig at a cat up close"
                 : key.Length > 0 ? $"Use: {key}"
                 : "Always on";
             GUI.Label(C(18, 272, CardW - 100, 16), foot, cardFoot);
@@ -537,6 +630,7 @@ namespace Friendslop.UI
             UpgradeCategory.Movement => "Agility",
             UpgradeCategory.Utility => "Survival",
             UpgradeCategory.Sabotage => "Mischief",
+            UpgradeCategory.Weapon => "Brawl",
             _ => "Ability",
         };
 

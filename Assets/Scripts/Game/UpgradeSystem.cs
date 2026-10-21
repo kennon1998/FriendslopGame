@@ -10,6 +10,7 @@ namespace Friendslop.Game
         Movement,
         Utility,
         Sabotage,
+        Weapon,   // one at a time, lasts the next round only
     }
 
     public static class UpgradeCategories
@@ -21,6 +22,7 @@ namespace Friendslop.Game
             UpgradeCategory.Movement => new Color(0.35f, 0.6f, 1f),
             UpgradeCategory.Utility => new Color(0.4f, 0.82f, 0.45f),
             UpgradeCategory.Sabotage => new Color(0.92f, 0.32f, 0.3f),
+            UpgradeCategory.Weapon => new Color(0.68f, 0.45f, 1f),
             _ => Color.gray,
         };
     }
@@ -38,6 +40,8 @@ namespace Friendslop.Game
         Earthquake,
         BlindToss,
         IcePatch,
+        GolfClub,   // weapon: launch a cat (value = launch speed)
+        Sword,      // weapon: stun a cat (value = stun seconds)
     }
 
     [System.Serializable]
@@ -58,6 +62,7 @@ namespace Friendslop.Game
         public string icon = "?";
 
         public bool IsSabotage => category == UpgradeCategory.Sabotage;
+        public bool IsWeapon => category == UpgradeCategory.Weapon;
 
         // Price of the next stack when you already own `owned`
         public int PriceAt(int owned) => cost + costPerStack * Mathf.Max(0, owned);
@@ -225,6 +230,19 @@ namespace Friendslop.Game
             return null;
         }
 
+        // The one shop weapon this player carries this round, or null
+        public SpleefUpgrade GetWeapon(ulong clientId)
+        {
+            if (!IsSpawned) return null;
+            for (int i = 0; i < stacks.Count; i++)
+            {
+                if (stacks[i].clientId != clientId || stacks[i].stacks <= 0) continue;
+                var item = Item(stacks[i].Type);
+                if (item != null && item.IsWeapon) return item;
+            }
+            return null;
+        }
+
         public bool IsAbilityUsed(ulong clientId, UpgradeType type)
         {
             int i = StackIndex(clientId, type);
@@ -364,6 +382,12 @@ namespace Friendslop.Game
         {
             if (!IsServer) return;
             serverOffers.Clear();
+            // Weapons were for the round that just ended
+            for (int i = stacks.Count - 1; i >= 0; i--)
+            {
+                var item = Item(stacks[i].Type);
+                if (item != null && item.IsWeapon) stacks.RemoveAt(i);
+            }
             foreach (var clientId in NetworkManager.ConnectedClientsIds)
             {
                 int w = EnsureWallet(clientId);
@@ -442,14 +466,14 @@ namespace Friendslop.Game
             wallet.coins -= price;
             wallets[w] = wallet;
 
-            // One sabotage tool at a time: a new one replaces the old
-            if (item.IsSabotage)
+            // One sabotage tool, and one weapon, at a time: a new one replaces the old
+            if (item.IsSabotage || item.IsWeapon)
             {
                 for (int i = stacks.Count - 1; i >= 0; i--)
                 {
                     if (stacks[i].clientId != clientId || stacks[i].type == (int)item.type) continue;
                     var other = Item(stacks[i].Type);
-                    if (other != null && other.IsSabotage) stacks.RemoveAt(i);
+                    if (other != null && other.category == item.category) stacks.RemoveAt(i);
                 }
             }
 
@@ -520,7 +544,7 @@ namespace Friendslop.Game
             {
                 // Movement
                 new() { upgradeName = "Jump Height", description = "Jump 25% higher", type = UpgradeType.JumpHeight, category = UpgradeCategory.Movement, value = 0.25f, cost = 6, maxStacks = 5, icon = "^" },
-                new() { upgradeName = "Move Speed", description = "Run 15% faster", type = UpgradeType.MoveSpeed, category = UpgradeCategory.Movement, value = 0.15f, cost = 6, maxStacks = 5, icon = ">>" },
+                new() { upgradeName = "Move Speed", description = "Run 25% faster", type = UpgradeType.MoveSpeed, category = UpgradeCategory.Movement, value = 0.25f, cost = 6, maxStacks = 5, icon = ">>>" },
                 new() { upgradeName = "Feather Fall", description = "Float down gently and land without the bump", type = UpgradeType.FeatherFall, category = UpgradeCategory.Movement, value = 4f, cost = 5, maxStacks = 1, icon = "v" },
                 // Mining
                 new() { upgradeName = "Dig Speed", description = "Dig 35% faster", type = UpgradeType.DigSpeed, category = UpgradeCategory.Mining, value = 0.35f, cost = 7, maxStacks = 5, icon = "!" },
@@ -530,8 +554,11 @@ namespace Friendslop.Game
                 new() { upgradeName = "Ghost Step", description = "For 8s, blocks you walk on don't start crumbling. Once per round", type = UpgradeType.GhostStep, category = UpgradeCategory.Utility, value = 8f, cost = 11, maxStacks = 1, icon = "o o" },
                 // Sabotage (one equipped at a time)
                 new() { upgradeName = "Earthquake", description = "Crack every block on your floor to 70% broken. Once per round", type = UpgradeType.Earthquake, category = UpgradeCategory.Sabotage, value = 0.7f, cost = 15, maxStacks = 1, icon = "/\\/" },
-                new() { upgradeName = "Blind Toss", description = "Throw dirt at the nearest cat: 5s of total darkness. Once per round", type = UpgradeType.BlindToss, category = UpgradeCategory.Sabotage, value = 5f, cost = 12, maxStacks = 1, icon = "@" },
+                new() { upgradeName = "Blind Toss", description = "Throw dirt at the nearest cat: 5s of total darkness. Once per round", type = UpgradeType.BlindToss, category = UpgradeCategory.Sabotage, value = 5f, cost = 12, maxStacks = 1, icon = "(o)" },
                 new() { upgradeName = "Ice Patch", description = "The 3x3 blocks around you turn to ice for 8s; everyone else slides. Once per round", type = UpgradeType.IcePatch, category = UpgradeCategory.Sabotage, value = 8f, cost = 13, maxStacks = 1, icon = "*" },
+                // Weapons (one at a time, next round only). Dig at a cat up close to swing.
+                new() { upgradeName = "Golf Club", description = "FORE! Whack a cat clean across the arena. Next round only", type = UpgradeType.GolfClub, category = UpgradeCategory.Weapon, value = 30f, cost = 8, costPerStack = 0, maxStacks = 1, icon = "/" },
+                new() { upgradeName = "Sword", description = "Bonk a cat: stunned for 2s, can't move or dig. Next round only", type = UpgradeType.Sword, category = UpgradeCategory.Weapon, value = 2f, cost = 8, costPerStack = 0, maxStacks = 1, icon = "+" },
             };
         }
     }

@@ -1,0 +1,193 @@
+FRIENDSLOP SPLEEF: BRAINSTORM
+"You're a shovel. Dig the floor out from under your friends."
+==================================================================
+(Generated 2026-10-21 by a brainstorming agent from FEATURES.txt.)
+
+Effort key: S = a weekend or less, M = about 1-2 weeks part-time, L = a month or more.
+Net = networking note (the host owns world state; each player's own client owns its movement).
+
+
+------------------------------------------------------------------
+1. NEW MAPS / ARENA HAZARDS
+------------------------------------------------------------------
+
+1a. TNT Minefield
+What: Classic layout, but about 8% of blocks on each floor are TNT crates (red-tinted cubes). Digging one lights a 2s hissing fuse, then it blows out a 3x3 area and launches nearby cats. TNT next to TNT chain-reacts.
+Why it's fun: You dig a crate on purpose next to your friend. Then someone else's chain reaction takes out half the floor, including you. Everyone screams. Very clip-worthy.
+Effort: M. Reuses the Meteor Shower crater and launch code (the same 3x3 destroy and knockback, just triggered from a block) and the existing fuse/fire sounds. TNT is a flag on a block, so it's data, not a new system.
+Net: The host decides which blocks are TNT at round start and runs the fuse timers and explosions. Launches go out the same way meteor launches do now.
+
+1b. The Flood (Rising Lava)
+What: Every 20s the lava rises one floor and melts that whole layer from the edges inward over about 3s, with a warning glow first. By the end everyone is fighting on the top floor or what's left of it.
+Why it's fun: Rounds can't stall, and everyone gets forced into one shrinking space for a final brawl. "Dig them down" becomes "dig them down NOW."
+Effort: M. Reuses the lava plane (move it up), host-side bulk block removal, and the warn-then-erupt visuals from Hellfire's lava cracks.
+Net: The host owns the timer and destroys blocks in batches. Sync it as a "floor N flooding at time T" event, not hundreds of separate block messages.
+
+1c. Fishbowl (Glass Floors)
+What: Classic or round layout, but every block is semi-transparent glass with a slight map tint. You can see straight down through all 5 floors, and up.
+Why it's fun: You see your friend directly below you, so you dig a hole and drop onto their floor. They look up, see you coming, and start digging under you. A lot of mind games for very little work.
+Effort: S. It's a material and hue swap on an existing layout, plus a crack overlay so you can still read block damage.
+Net: None new.
+
+1d. Sushi Belt (Conveyor Floors)
+What: Each floor is split into strips of conveyor blocks that run in opposite directions, faster on lower floors. Standing on one pushes you along. Dig a gap in the belt and it carries your friends straight into it.
+Why it's fun: You build a "lava conveyor" trap and watch a friend ride it in while sprinting the wrong way. The low-poly sushi/cafe theme ties it to Ollie's cafe.
+Effort: M. Each block gets a conveyor-direction flag. The player's own movement code adds the belt velocity when grounded on one. The belt look is a scrolling texture on a primitive.
+Net: Belts never change at runtime, so every client knows the layout and each player pushes themselves locally. This fits the client-owned movement model with zero extra traffic.
+
+
+------------------------------------------------------------------
+2. NEW SHOP ITEMS (UPGRADES / SABOTAGE / WEAPONS)
+------------------------------------------------------------------
+
+2a. Nine Lives (Survival, green; 18 coins; once per MATCH)
+What: The first time you fall into lava this match, you get coughed back up onto the top floor with 2s of Ghost Step, and a big "8 LIVES LEFT" pops up.
+Why it's fun: "HE'S BACK." Your friend thinks they won, then you drop in behind them. It's pricey and once per match, so buying it is a real decision.
+Effort: S-M. Reuses spawn placement, the Ghost Step effect, and the elimination hook (intercept before marking someone out). Add it as a new entry in the upgrade list.
+Net: The host checks it in its elimination code, then tells only that player's client to teleport, since movement belongs to them.
+
+2b. Trapdoor [T] (Sabotage, red; 12 coins; once per round)
+What: Secretly mark the block you're standing on, and only you see it. The next OTHER cat to step on it instantly drops a 3x3 hole through that floor.
+Why it's fun: You plant it right where the next power-up orb will spawn, or on the only bridge in Bridges, and act casual. Paranoia all round.
+Effort: S-M. Reuses the ability slot system, the 3x3 dig, and the decay contact check that already knows who stands on what.
+Net: The trap lives only on the host (never sent to other clients, so nobody can see it). The host already sees when someone stands on a block via the decay check, so it triggers there.
+
+2c. Boomerang Shovel (Weapon, purple; 9 coins; next round only)
+What: Throw your shovel in a straight line. It digs a 1-wide trench through every block it passes on your floor, then spins back to you. 4s cooldown, and you can't dig while it's out.
+Why it's fun: Three friends lined up on a bridge, one throw, a trench under all of them. On the other hand, you're shovel-less and helpless if you miss.
+Effort: M. Reuses the shovel model (a spinning copy), the weapon slot and cooldown, and the dig request path, run along a line.
+Net: The host simulates the throw path and digs blocks along it. Other clients just play a cosmetic spinning shovel from start point, direction and time. Don't sync it every frame.
+
+2d. Decoy Cat [D] (Sabotage, red; 10 coins; once per round)
+What: Drops a frozen, idling copy of your cat with your color and nameplate, while you go invisible-ish (faint shimmer) for 3s. The decoy pops like a balloon when its floor goes.
+Why it's fun: Your friend spends 5 seconds carefully digging out a decoy and you're right behind them. It also soaks up Blind Toss, which targets the nearest cat.
+Effort: M. Reuses the lobby's idle-cat display setup (cat + color + nameplate) as a server-spawned prop.
+Net: The host spawns and owns the decoy object, which is a fixed prop with no movement to sync. Blind Toss targeting has to include decoys when it looks for the nearest cat.
+
+2e. Yarn Grapple [F] (Agility, blue; 14 coins; once per round)
+What: Fire a yarn line at a block on the floor ABOVE you and get yanked up onto it. It's the only way to climb back up in the game.
+Why it's fun: The mid-fall save. You're dropping toward lava and yarn up to the top floor at the last second. Highlight reel material.
+Effort: M-L. A line drawn between two points plus a pull force on your own movement. The hard part is the aiming rules and making it feel good, so prototype it before committing.
+Net: The player's own client moves itself. The host only checks that the target block exists and that it's their once-per-round use.
+
+
+------------------------------------------------------------------
+3. NEW POWER-UP ORBS
+------------------------------------------------------------------
+
+3a. Hot Potato (hits someone else, eventually)
+What: You're holding a lit cartoon bomb with an 8s fuse. Touch another cat to pass it, and there's no passing straight back for 1s. When it blows, the 3x3 area under the holder is gone, on every floor below too.
+Why it's fun: Everyone is chasing everyone, the floor is collapsing anyway, and someone passes it with 0.1s left. This is the best clip generator on the list.
+Effort: M. Reuses the orb pickup code, Bat-style hit detection for the tag, and the meteor crater/launch code for the blast.
+Net: The host owns who's holding it and the fuse. Clients ask the host for a pass when they touch someone, and the host checks distance. Send the holder change and the fuse end time as events.
+
+3b. Swap
+What: Instantly swap positions with a random other alive cat, with a puff-of-smoke "nothing personal kid" sound.
+Why it's fun: You're standing on one crumbling block over lava and grab Swap. Now THEY'RE there. Maximum betrayal for almost no code.
+Effort: S. The host picks a target and tells both clients to teleport.
+Net: Movement is client-owned, so the host sends each of the two players their new position and each moves itself. Ignore normal position updates for about 200ms afterwards so nobody snaps back.
+
+3c. Chonk (helps you)
+What: For 6s your cat swells to about 2x size and every block you walk over breaks instantly. You're a walking earthquake, carving trenches just by running around.
+Why it's fun: A giant cat stampedes across the floor and everyone runs. It's digging with your whole body, which is the hook taken literally.
+Effort: S. Scale the cat model and run the dig on footstep or grounded ticks under the cat.
+Net: The client sends a dig request each step and the host checks that Chonk is active and that the requested blocks are near your position.
+
+
+------------------------------------------------------------------
+4. ROUND MODIFIERS / SPECIAL ROUNDS / MATCH FLOW
+------------------------------------------------------------------
+
+4a. Modifier Wheel
+What: Rounds 3, 6 and 9 open with a wheel spin during the countdown: Low Gravity, Everyone Gets Big Dig, Butterfingers (decay 2x), Ice Age (whole round Ice Floor), Tiny Cats, Long Shovel For All.
+Why it's fun: Everyone groans or cheers together at the wheel. It breaks up 10 rounds of the same thing at almost no content cost.
+Effort: S-M. It mostly reuses the existing orb effects as round-long global effects, plus a wheel UI made from simple shapes.
+Net: The host picks the modifier and sends it once at round start.
+
+4b. Crown of Shame (Leader Bounty)
+What: The current match leader wears a floating golden crown (easy to spot from across the map). Whoever dug out the block that dropped the leader gets +5 coins and the crown fanfare.
+Why it's fun: The whole lobby teams up on the winner, which is natural friendslop. It also helps comebacks without extra rules.
+Effort: S, once dig credit (5a) exists. The crown is made from primitives.
+Net: The host knows the score leader and who gets credit.
+
+4c. Final Round Is Worth 3
+What: Ollie announces before round 10: "LAST ROUND WORTH 3 POINTS, it's giving rigged." The scoreboard shows who can still win.
+Why it's fun: Last-round comebacks and outrage: "WE PLAYED 9 ROUNDS FOR THIS?" A classic party-game move that keeps everyone in it.
+Effort: S. One rule change plus an Ollie line.
+Net: Host only.
+
+4d. Closing Ring (Sudden Death)
+What: If a round passes 75s, the outer ring of blocks on every floor starts crumbling inward, one ring every 3s, with the music pitched up.
+Why it's fun: It ends cautious stalemates and creates a "they're running out of floor" final 1v1 everyone else is watching.
+Effort: S. Reuses the decay system (just start decay on ring blocks).
+Net: The host runs the timer and sends a "ring N started" event.
+
+
+------------------------------------------------------------------
+5. SOCIAL / FUNNY / CLIP-WORTHY
+------------------------------------------------------------------
+
+5a. Dig Credit + Kill Feed
+What: When a cat falls, the host credits whoever last dug a block that cat was standing on or near in the past 3s. A kill feed then reads like "Kenny got their floor STOLEN by Jake", "Sam dug their own grave (self-dug)", "Max was claimed by the lava (no one to blame)", with randomized brain-rot verbs.
+Why it's fun: Blame! Every death now has a name on it, which fuels trash talk. It also unlocks Crown of Shame, the awards (5c) and Ollie roasts (5e).
+Effort: S. The host already processes every dig. Store the last digger and time per block.
+Net: Host-only data. Send one feed event per elimination.
+
+5b. Ghost Cats (Spectator Poltergeist)
+What: Eliminated cats come back as translucent ghost cats that float freely inside the arena. Every 8s a ghost can "boo" a block to crack it to 70% (not fully break it), with a ghost-meow sound.
+Why it's fun: Dead players stay in the game and get revenge. Ghosts ganging up on the leader is peak friendslop. "Bro is haunting me."
+Effort: M. Reuses the cat model with a see-through material, the spectator camera turned into free flight, and the Earthquake crack-to-70% logic on a single block.
+Net: Ghost movement belongs to that player's client and has no collision. Boo requests go to the host with a rate limit, and the host checks the ghost is actually dead and the block is in range. Keep it to cracking only so a ghost can never directly kill someone.
+
+5c. End-of-Match Awards
+What: Before the winner banner, show 3-4 silly award cards in the existing trading-card style: "Fraud Watch: most self-digs", "Speedrun Any%: earliest exit", "Dragon Hoarder: most coins unspent", "Menace to Society: most dig credits", "Certified Rat: most Swaps/Trapdoors".
+Why it's fun: Everyone gets roasted. Losers get a moment too, and it's screenshot bait.
+Effort: S-M. Reuses the shop card visuals. The host keeps simple stat counters.
+Net: The host tallies stats and sends the award list once at match end.
+
+5d. Meow Button + Mini Emotes
+What: One button meows, and holding it gives a long angry yowl. Pitch shifts by cat color. Add 3 emotes on a quick wheel: Loaf (sit flat), Hiss (arched back), Zoomies Spin. Ghosts can meow too.
+Why it's fun: Meow spam is the soul of a friendslop lobby. Loafing on the last block while your friend falls is the clip.
+Effort: S for meow (the synthesized audio already exists), M for emotes (simple pose tweaks or rotations in code if the cat pack lacks animations).
+Net: Owner sends an RPC to the host, the host broadcasts it to everyone, and it's rate limited.
+
+5e. Ollie Roasts By Name
+What: In the shop, Ollie calls out what actually happened: "{name} lasted 4 seconds, that's crazy", "{winner} is lowkey carrying, everybody jump them", "{name} has 40 coins and bought NOTHING, are you saving for college?". Add a reaction shot when someone buys Nine Lives: "the audacity".
+Why it's fun: Personal jabs from an NPC hit way harder than generic lines. Friends will read them aloud.
+Effort: S. Reuses the speech bubble system and the ~100-line pool. Add {name} template lines keyed off round stats.
+Net: Everything comes from host-synced data that clients already have.
+
+
+------------------------------------------------------------------
+6. QUICK WINS
+------------------------------------------------------------------
+
+6a. Shop Purchase Reveal
+At the countdown, flash each player's new sabotage/weapon over their nameplate for 2s ("Jake: GOLF CLUB"). It creates instant panic and "oh no" moments. Effort: S. The host already knows purchases.
+
+6b. Dig Juice
+Add visible crack stages on the block being dug, a dirt puff when it breaks, and a crumble sound that rises in pitch on fast chains. Digging is 90% of the game, so making it feel crunchy pays off everywhere. Effort: S. All of it is local to each client.
+
+6c. Coyote Time + Jump Buffer
+Allow a jump for about 0.1s after walking off an edge, and remember a jump press for about 0.1s before landing. Crumbling floors currently eat jumps, which feels unfair, and this fixes that. Effort: S. It's only in the player's own movement code.
+
+6d. Spectator Follow-Cam
+Dead players can cycle through living players (left/right) with the orbit cam as the default. You want to watch your friend's demise up close, not a slow orbit. Effort: S. If Ghost Cats happens, make it the ghost's alternate view.
+
+6e. Match Length Option
+Add a 5 / 10 / 15 round picker in the lobby for the host. Ten rounds is long for a quick session or a group with short attention spans. Effort: S.
+
+(Not fun, but cheap and worth doing alongside 5a: CLAUDE.md notes that DigRequestServerRpc trusts the range/radius the client sends. Fix that on the host before adding Chonk, Boomerang or Ghost boos, since all three add new dig paths.)
+
+
+------------------------------------------------------------------
+TOP 5 TO BUILD NEXT (ranked by fun per effort)
+------------------------------------------------------------------
+
+1. Dig Credit + Kill Feed (S): Cheap, puts a name on every death, and unlocks Crown of Shame, Awards and Ollie roasts.
+2. Meow Button (S): The smallest feature with the biggest lobby chaos. Friends will spam it from the first minute.
+3. Swap Orb (S): A few lines of host logic for the biggest betrayal moment in the game.
+4. Hot Potato Orb (M): The best clip generator here. It mostly reuses orb, Bat-hit and meteor-blast code.
+5. Ghost Cats (M): Fixes the biggest party-game problem (dead players bored for minutes) and turns spectating into revenge.
+
+Honorable mention: Fishbowl (S) is the cheapest new map. It's a material swap that changes how people read the floors.

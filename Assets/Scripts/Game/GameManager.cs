@@ -22,6 +22,8 @@ namespace Friendslop.Game
         public FixedString64Bytes name;
         public int score;
         public bool alive;
+        public int color;    // index into PlayerColors.Palette, picked in the lobby
+        public bool ready;   // lobby only
 
         public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
         {
@@ -29,10 +31,13 @@ namespace Friendslop.Game
             serializer.SerializeValue(ref name);
             serializer.SerializeValue(ref score);
             serializer.SerializeValue(ref alive);
+            serializer.SerializeValue(ref color);
+            serializer.SerializeValue(ref ready);
         }
 
         public bool Equals(PlayerEntry other) =>
-            clientId == other.clientId && name.Equals(other.name) && score == other.score && alive == other.alive;
+            clientId == other.clientId && name.Equals(other.name) && score == other.score && alive == other.alive &&
+            color == other.color && ready == other.ready;
     }
 
     public class GameManager : NetworkBehaviour
@@ -163,6 +168,9 @@ namespace Friendslop.Game
 
             switch (gameState.Value)
             {
+                case GameState.Lobby:
+                    UpdateLobby();
+                    break;
                 case GameState.Starting:
                     UpdateCountdown();
                     break;
@@ -226,7 +234,117 @@ namespace Friendslop.Game
                 score = 0,
                 // Joining mid-round means waiting for the next one
                 alive = gameState.Value == GameState.Lobby || gameState.Value == GameState.GameOver,
+                color = FirstFreeColor(),
             });
+        }
+
+        // ===================== Lobby: cat colors and ready =====================
+        // SERVER-AUTHORITATIVE: clients ask, the server checks the rules and writes the synced
+        // player list. Picking a color unreadies you; a ready player's color is locked to everyone
+        // else; you can't ready on a color someone else has. Everyone ready starts the game after a
+        // short countdown; the host can start any time once they're ready themselves.
+
+        [Header("Lobby")]
+        [Tooltip("Once everyone is ready, the game starts this many seconds later (anyone unreadying cancels it)")]
+        public float allReadyStartSeconds = 3f;
+
+        private NetworkVariable<double> lobbyStartAt = new(0); // server time; 0 = not counting down
+
+        public float LobbyStartsIn => IsSpawned && gameState.Value == GameState.Lobby && lobbyStartAt.Value > 0
+            ? Mathf.Max(0f, (float)(lobbyStartAt.Value - NetworkManager.ServerTime.Time)) : -1f;
+
+        public int ColorOf(ulong clientId) => TryGetPlayer(clientId, out var e) ? e.color : -1;
+        public bool IsReady(ulong clientId) => TryGetPlayer(clientId, out var e) && e.ready;
+
+        // Someone else has this player's color
+        public bool ColorClashes(ulong clientId)
+        {
+            if (!TryGetPlayer(clientId, out var me)) return false;
+            foreach (var p in players)
+                if (p.clientId != clientId && p.color == me.color) return true;
+            return false;
+        }
+
+        // A ready player (other than `except`) holds this color, so nobody else can pick it
+        public bool ColorLocked(int color, ulong except)
+        {
+            foreach (var p in players)
+                if (p.clientId != except && p.ready && p.color == color) return true;
+            return false;
+        }
+
+        public bool AllReady
+        {
+            get
+            {
+                if (players.Count == 0) return false;
+                foreach (var p in players) if (!p.ready) return false;
+                return true;
+            }
+        }
+
+        private int FirstFreeColor(ulong except = ulong.MaxValue)
+        {
+            for (int c = 0; c < PlayerColors.Palette.Length; c++)
+            {
+                bool used = false;
+                foreach (var p in players)
+                    if (p.clientId != except && p.color == c) { used = true; break; }
+                if (!used) return c;
+            }
+            return 0;
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        public void ChooseColorServerRpc(int color, ServerRpcParams rpcParams = default)
+        {
+            ulong sender = rpcParams.Receive.SenderClientId;
+            if (gameState.Value != GameState.Lobby) return;
+            if (color < 0 || color >= PlayerColors.Palette.Length) return;
+            if (ColorLocked(color, sender)) return;
+            UpdateEntry(sender, e => { e.color = color; e.ready = false; return e; });
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        public void SetReadyServerRpc(bool ready, ServerRpcParams rpcParams = default)
+        {
+            ulong sender = rpcParams.Receive.SenderClientId;
+            if (gameState.Value != GameState.Lobby) return;
+            if (ready && ColorClashes(sender)) return; // pick a color nobody else has first
+            UpdateEntry(sender, e => { e.ready = ready; return e; });
+        }
+
+        // Server, every frame in the lobby: everyone ready -> count down -> start
+        private void UpdateLobby()
+        {
+            if (!AllReady)
+            {
+                if (lobbyStartAt.Value != 0) lobbyStartAt.Value = 0;
+                return;
+            }
+            double now = NetworkManager.ServerTime.Time;
+            if (lobbyStartAt.Value == 0) lobbyStartAt.Value = now + allReadyStartSeconds;
+            else if (now >= lobbyStartAt.Value) StartFromLobby();
+        }
+
+        private void StartFromLobby()
+        {
+            lobbyStartAt.Value = 0;
+            // The host can start with people still choosing: anyone sharing a color gets a free one
+            for (int i = 0; i < players.Count; i++)
+            {
+                if (!ColorClashes(players[i].clientId) || players[i].ready) continue;
+                var e = players[i];
+                e.color = FirstFreeColor(e.clientId);
+                players[i] = e;
+            }
+            for (int i = 0; i < players.Count; i++)
+            {
+                var e = players[i];
+                e.ready = false; // fresh for the next time everyone is back in the lobby
+                players[i] = e;
+            }
+            StartNewGame();
         }
 
         // ===================== Shared pause =====================
@@ -307,10 +425,15 @@ namespace Friendslop.Game
         public void RequestStartGameServerRpc(ServerRpcParams rpcParams = default)
         {
             if (rpcParams.Receive.SenderClientId != NetworkManager.ServerClientId) return; // host only
-            if (gameState.Value != GameState.Lobby && gameState.Value != GameState.GameOver)
+            if (gameState.Value == GameState.GameOver)
+            {
+                StartNewGame(); // Play Again
                 return;
+            }
+            if (gameState.Value != GameState.Lobby) return;
+            if (!IsReady(NetworkManager.ServerClientId)) return; // the host can force a start, but only once ready
 
-            StartNewGame();
+            StartFromLobby();
         }
 
         // Host's "Remake": everyone back to the lobby, scores/rounds/upgrades wiped, same join code
@@ -329,6 +452,7 @@ namespace Friendslop.Game
                 var e = players[i];
                 e.score = 0;
                 e.alive = true;
+                e.ready = false; // back in the lobby: everyone readies up again
                 players[i] = e;
             }
             UpgradeSystem.Instance?.ResetAllUpgrades();

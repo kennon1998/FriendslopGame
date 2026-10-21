@@ -50,6 +50,7 @@ namespace Friendslop.Player
             if (upgrades == null) return;
             ulong me = shovel.OwnerClientId;
             if (!gameManager.IsPlayerAlive(me)) return;
+            if (shovel.IsStunned) return; // a sword hit: no abilities until it wears off
 
             foreach (var type in Abilities)
             {

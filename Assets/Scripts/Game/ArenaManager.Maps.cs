@@ -53,6 +53,32 @@ namespace Friendslop.Game
             return true;
         }
 
+        // ===================== Look =====================
+
+        private MapTheme Theme => ArenaLayouts.Theme(CurrentMap);
+
+        private readonly Dictionary<(MapType, int, bool), Material> themedMaterials = new();
+
+        // Every peer: the round's block texture tinted in the map's hue (light and dark checker)
+        private Material ThemedMaterial(int index, bool even)
+        {
+            var key = (CurrentMap, index, even);
+            if (themedMaterials.TryGetValue(key, out var mat) && mat != null) return mat;
+            var baseMat = GetMaterials()[index];
+            var tint = Theme.block;
+            mat = new Material(baseMat)
+            {
+                name = $"{baseMat.name}_{CurrentMap}{(even ? "" : "_dark")}",
+                color = even ? tint : new Color(tint.r * 0.85f, tint.g * 0.85f, tint.b * 0.85f),
+            };
+            mat.enableInstancing = true;
+            themedMaterials[key] = mat;
+            return mat;
+        }
+
+        // The roof lamps lean toward the map's lamp color; the lower floors take it fully
+        private Color RoofLampColor => Color.Lerp(roofColor, Theme.lamp, 0.6f);
+
         private readonly Dictionary<(float, float, float), Mesh> shapeCache = new();
 
         // Every peer, for every block: round maps cut the edge blocks to the circle
@@ -113,20 +139,59 @@ namespace Friendslop.Game
                 return new Vector3(c.x + side, 1.5f, c.y);
             }
             float angle = index * 360f / Mathf.Max(1, maxPlayers) * Mathf.Deg2Rad;
-            return new Vector3(Mathf.Cos(angle) * 5f, 1.5f, Mathf.Sin(angle) * 5f);
+            var spot = new Vector3(Mathf.Cos(angle) * 5f, 1.5f, Mathf.Sin(angle) * 5f);
+            if (CurrentMap != MapType.StoneGarden || ClearOfPillars(spot)) return spot;
+
+            // Stone Garden: a pillar stands there. Search nearby, a little around the ring and in
+            // or out, for the closest clear spot (same order on every peer, so it's deterministic)
+            for (float radius = 5f; radius <= 10f; radius += 1f)
+            for (int step = 1; step <= 18; step++)
+            {
+                float a = angle + (step % 2 == 0 ? 1f : -1f) * (step + 1) / 2 * 10f * Mathf.Deg2Rad;
+                var tryAt = new Vector3(Mathf.Cos(a) * radius, 1.5f, Mathf.Sin(a) * radius);
+                if (ClearOfPillars(tryAt)) return tryAt;
+                var inner = new Vector3(Mathf.Cos(a) * (10f - radius), 1.5f, Mathf.Sin(a) * (10f - radius));
+                if (ClearOfPillars(inner)) return inner;
+            }
+            return spot;
         }
 
-        // Four lamps per lower floor, around its edge
+        // No pillar on the cell under this spot or any cell around it (the body is wider than a cell)
+        private bool ClearOfPillars(Vector3 position)
+        {
+            var cells = PillarCells(0);
+            float start = -ArenaWidth / 2f;
+            int x = Mathf.FloorToInt(position.x - start), z = Mathf.FloorToInt(position.z - start);
+            for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+                if (cells.Contains(new Vector2Int(x + dx, z + dz))) return false;
+            // Off the floor is no good either
+            float wx = start + x + 0.5f, wz = start + z + 0.5f;
+            return Mathf.Sqrt(wx * wx + wz * wz) < ArenaLayouts.LayerRadius(MapType.StoneGarden, 0) - 1.5f;
+        }
+
+        // Eight lamps per lower floor, around its edge (wall middles and corners)
         private Vector3[] LampSpots(int floor)
         {
             if (ArenaLayouts.IsRound(CurrentMap))
             {
                 float r = ArenaLayouts.LayerRadius(CurrentMap, floor) - 0.6f;
-                return new[] { new Vector3(0f, 0f, r), new Vector3(r, 0f, 0f), new Vector3(0f, 0f, -r), new Vector3(-r, 0f, 0f) };
+                var ring = new Vector3[8];
+                for (int i = 0; i < ring.Length; i++)
+                {
+                    float a = i * Mathf.PI * 2f / ring.Length;
+                    ring[i] = new Vector3(Mathf.Sin(a) * r, 0f, Mathf.Cos(a) * r);
+                }
+                return ring;
             }
             float halfW = ArenaWidth * blockSize / 2f - 0.5f;
             float halfD = ArenaDepth * blockSize / 2f - 0.5f;
-            return new[] { new Vector3(0f, 0f, halfD), new Vector3(halfW, 0f, 0f), new Vector3(0f, 0f, -halfD), new Vector3(-halfW, 0f, 0f) };
+            float cornerW = halfW - 0.5f, cornerD = halfD - 0.5f; // corners tucked in a little
+            return new[]
+            {
+                new Vector3(0f, 0f, halfD), new Vector3(halfW, 0f, 0f), new Vector3(0f, 0f, -halfD), new Vector3(-halfW, 0f, 0f),
+                new Vector3(cornerW, 0f, cornerD), new Vector3(cornerW, 0f, -cornerD), new Vector3(-cornerW, 0f, -cornerD), new Vector3(-cornerW, 0f, cornerD),
+            };
         }
 
         // ===================== Round walls =====================
@@ -141,7 +206,7 @@ namespace Friendslop.Game
             if (texture != null)
             {
                 ringMat.mainTexture = texture;
-                ringMat.color = Color.white;
+                ringMat.color = wallTint;
             }
             float r0 = ArenaLayouts.LayerRadius(map, 0);
             float ringBottom = map == MapType.Funnel ? -blockHeight / 2f : bottom;

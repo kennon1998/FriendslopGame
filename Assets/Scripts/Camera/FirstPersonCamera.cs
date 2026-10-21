@@ -177,11 +177,15 @@ namespace Friendslop.Camera
             Cursor.visible = !capture;
         }
 
+        // Circles inside the arena just under the roof, looking down through the floors
         private void DoSpectatorOrbit()
         {
             float angle = Time.time * spectatorRotateSpeed * Mathf.Deg2Rad;
-            transform.position = new Vector3(Mathf.Cos(angle) * spectatorRadius, spectatorHeight, Mathf.Sin(angle) * spectatorRadius);
-            transform.LookAt(Vector3.zero);
+            var arena = ArenaManager.Instance;
+            float radius = arena != null ? arena.ArenaWidth * 0.35f : spectatorRadius;
+            float height = arena != null ? arena.RoofY - 1.5f : spectatorHeight;
+            transform.position = new Vector3(Mathf.Cos(angle) * radius, height, Mathf.Sin(angle) * radius);
+            transform.LookAt(arena != null ? new Vector3(0f, -arena.floorGap, 0f) : Vector3.zero);
         }
 
         private GUIStyle badgeIconStyle, badgeTextStyle, flashTitleStyle, flashSubStyle;

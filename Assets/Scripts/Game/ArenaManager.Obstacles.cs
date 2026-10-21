@@ -23,7 +23,7 @@ namespace Friendslop.Game
         public float sweepHeight = 0.45f;
         public float sweepThickness = 0.4f;
         public float sweepKnockback = 10f;
-        public float sweepLift = 5f;
+        public float sweepLift = 2f;
 
         [Header("Meteor Shower")]
         [Tooltip("Seconds between meteors at the start of a round / after meteorRampSeconds")]

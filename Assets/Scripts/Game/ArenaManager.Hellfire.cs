@@ -19,8 +19,8 @@ namespace Friendslop.Game
         public const float BurnSpeedMultiplier = 0.7f; // on fire: 30% slower
 
         [Header("Hellfire: fire jets")]
-        public float fireTopSeconds = 5f;
-        public float fireBottomSeconds = 3f;
+        public float fireTopSeconds = 3.2f;
+        public float fireBottomSeconds = 1.8f;
         public float fireWarnSeconds = 1f;
         public float fireBurnSeconds = 0.7f;
         [Tooltip("How many rows in from a firing wall the flames reach")]
@@ -477,27 +477,6 @@ namespace Friendslop.Game
                 yield return null;
             }
             Destroy(light.gameObject);
-        }
-
-        // ===================== Look =====================
-
-        private Material[] hellMaterials, hellMaterialsDark;
-
-        // Hellfire blocks: the round's textures, scorched red
-        private Material HellfireMaterial(int index, bool even)
-        {
-            var baseMats = GetMaterials();
-            if (hellMaterials == null || hellMaterials.Length != baseMats.Length)
-            {
-                hellMaterials = new Material[baseMats.Length];
-                hellMaterialsDark = new Material[baseMats.Length];
-                for (int i = 0; i < baseMats.Length; i++)
-                {
-                    hellMaterials[i] = new Material(baseMats[i]) { name = baseMats[i].name + "_hell", color = new Color(1f, 0.52f, 0.4f) };
-                    hellMaterialsDark[i] = new Material(baseMats[i]) { name = baseMats[i].name + "_hell_dark", color = new Color(0.85f, 0.42f, 0.33f) };
-                }
-            }
-            return even ? hellMaterials[index] : hellMaterialsDark[index];
         }
     }
 }

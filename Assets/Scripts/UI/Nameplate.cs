@@ -84,6 +84,7 @@ namespace Friendslop.UI
             {
                 nextNameCheck = Time.unscaledTime + 0.5f;
                 RefreshName();
+                text.color = PlayerColors.SwatchFor(clientId); // follows a color change in the lobby
             }
 
             var cam = UnityEngine.Camera.main;

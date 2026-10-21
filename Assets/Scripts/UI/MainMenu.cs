@@ -39,8 +39,35 @@ namespace Friendslop.UI
 
             GameSettings.ApplyAll();
             Audio.MusicPlayer.Ensure(); // calm loop: no game is running here
-            if (GetComponent<MenuBackdrop>() == null) gameObject.AddComponent<MenuBackdrop>();
+            if (GetComponent<MenuBackdrop>() == null) gameObject.AddComponent<MenuBackdrop>(); // shows if the picture is missing
+            BuildBackground();
             BuildTitle();
+        }
+
+        [Header("Background")]
+        [Tooltip("Picture in Resources behind the title (covers the orbiting arena)")]
+        public string backgroundResource = "MenuBackground";
+        public float backgroundAspect = 1536f / 1024f;
+
+        // Fills the screen and crops the overflow, on its own canvas under the title's
+        private void BuildBackground()
+        {
+            var texture = string.IsNullOrEmpty(backgroundResource) ? null : Resources.Load<Texture2D>(backgroundResource);
+            if (texture == null) return;
+
+            var canvasGo = new GameObject("BackgroundCanvas");
+            var canvas = canvasGo.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = -10;
+
+            var go = new GameObject("Background", typeof(RectTransform));
+            go.transform.SetParent(canvasGo.transform, false);
+            var image = go.AddComponent<UnityEngine.UI.RawImage>();
+            image.texture = texture;
+            image.raycastTarget = false;
+            var fitter = go.AddComponent<UnityEngine.UI.AspectRatioFitter>();
+            fitter.aspectMode = UnityEngine.UI.AspectRatioFitter.AspectMode.EnvelopeParent;
+            fitter.aspectRatio = backgroundAspect;
         }
 
         private void Update()

@@ -22,6 +22,16 @@ namespace Friendslop.Game
         public string tagline;
     }
 
+    // A map's color mood: multiplied over the block textures and the wall picture, and the color
+    // of every lamp, so the whole arena takes on the hue (Hellfire's scorched red, and so on)
+    public struct MapTheme
+    {
+        public Color block;   // light checker squares; the dark ones are this * 0.85
+        public Color wall;
+        public Color lamp;
+        public bool plainWalls; // drop the wall picture for flat wall color (Hellfire)
+    }
+
     // Stone Garden obstacle: an unbreakable square column of stone. x / z is the grid cell of its
     // lowest corner; size is 2 or 3 cells.
     public struct PillarCluster
@@ -47,6 +57,28 @@ namespace Friendslop.Game
             MapType.MeteorShower => new MapInfo { name = "Meteor Shower", tagline = "Look up" },
             MapType.Pinball => new MapInfo { name = "Pinball", tagline = "Boing" },
             _ => new MapInfo { name = "Classic", tagline = "The original box" },
+        };
+
+        public static MapTheme Theme(MapType map) => map switch
+        {
+            // Scorched red rock, dark ember walls, orange firelight
+            MapType.Hellfire => new MapTheme { block = new Color(1f, 0.52f, 0.4f), wall = new Color(0.3f, 0.09f, 0.06f), lamp = new Color(1f, 0.45f, 0.2f), plainWalls = true },
+            // Desert sand pit
+            MapType.Funnel => new MapTheme { block = new Color(1f, 0.84f, 0.58f), wall = new Color(1f, 0.8f, 0.55f), lamp = new Color(1f, 0.72f, 0.4f) },
+            // Mossy zen garden
+            MapType.StoneGarden => new MapTheme { block = new Color(0.74f, 1f, 0.68f), wall = new Color(0.7f, 0.95f, 0.7f), lamp = new Color(0.7f, 1f, 0.55f) },
+            // Cool sky high above the clouds
+            MapType.Bridges => new MapTheme { block = new Color(0.74f, 0.87f, 1f), wall = new Color(0.65f, 0.8f, 1f), lamp = new Color(0.6f, 0.8f, 1f) },
+            // Cheese yellow
+            MapType.SwissCheese => new MapTheme { block = new Color(1f, 0.93f, 0.48f), wall = new Color(1f, 0.9f, 0.45f), lamp = new Color(1f, 0.88f, 0.4f) },
+            // Soapy laundromat aqua
+            MapType.SpinCycle => new MapTheme { block = new Color(0.64f, 1f, 0.95f), wall = new Color(0.6f, 0.94f, 1f), lamp = new Color(0.5f, 1f, 1f) },
+            // Deep-space purple
+            MapType.MeteorShower => new MapTheme { block = new Color(0.8f, 0.64f, 1f), wall = new Color(0.55f, 0.4f, 0.9f), lamp = new Color(0.75f, 0.5f, 1f) },
+            // Neon arcade pink
+            MapType.Pinball => new MapTheme { block = new Color(1f, 0.64f, 0.9f), wall = new Color(1f, 0.5f, 0.85f), lamp = new Color(1f, 0.4f, 0.85f) },
+            // The original box: just a touch of warm afternoon sun
+            _ => new MapTheme { block = new Color(1f, 0.96f, 0.88f), wall = new Color(1f, 0.96f, 0.88f), lamp = new Color(1f, 0.88f, 0.7f) },
         };
 
         // Width (in 1m cells) of the square grid that holds the whole map
@@ -183,20 +215,36 @@ namespace Friendslop.Game
 
         // ===================== Stone Garden pillars =====================
 
-        // 8-12 clusters scattered anywhere in the circle (no mirroring, so every garden is
-        // different). Fairness rules still hold: the spawn ring (radius ~5) and the middle stay
-        // clear, there's a lane along the wall, and clusters never touch each other.
+        // 10-15 clusters of 1x1 to 3x3 scattered anywhere in the circle, middle included (no
+        // mirroring, so every garden is different). The first 2-3 are thrown near the middle so it
+        // isn't always open. Still a lane along the wall, and clusters never touch each other.
+        // Spawns dodge them instead (ArenaManager.SpawnPosition).
         public static List<PillarCluster> Pillars(int layer, int seed, int gridSize, float radius)
         {
             var rng = new System.Random(seed * 7919 + layer * 104729 + 17);
             var result = new List<PillarCluster>();
             var taken = new HashSet<Vector2Int>(); // cells occupied, including a one-cell margin
-            int want = 8 + rng.Next(5);     // 8 to 12
+            int want = 10 + rng.Next(6);     // 10 to 15
+            int nearMiddle = 2 + rng.Next(2); // 2 or 3 of them close to the center
+            float half = gridSize / 2f;
 
-            for (int attempt = 0; attempt < 600 && result.Count < want; attempt++)
+            for (int attempt = 0; attempt < 800 && result.Count < want; attempt++)
             {
-                int size = rng.Next(2) == 0 ? 2 : 3;
-                var c = new PillarCluster { x = rng.Next(gridSize - size + 1), z = rng.Next(gridSize - size + 1), size = size };
+                int roll = rng.Next(4);
+                int size = roll == 0 ? 1 : roll == 1 ? 3 : 2;
+                PillarCluster c;
+                if (result.Count < nearMiddle && attempt < 300)
+                {
+                    // Somewhere within ~5m of the middle
+                    double angle = rng.NextDouble() * System.Math.PI * 2.0, dist = rng.NextDouble() * 5.0;
+                    int cx = Mathf.FloorToInt(half + (float)(System.Math.Cos(angle) * dist) - size / 2f);
+                    int cz = Mathf.FloorToInt(half + (float)(System.Math.Sin(angle) * dist) - size / 2f);
+                    c = new PillarCluster { x = cx, z = cz, size = size };
+                }
+                else
+                {
+                    c = new PillarCluster { x = rng.Next(gridSize - size + 1), z = rng.Next(gridSize - size + 1), size = size };
+                }
                 if (!Fits(c, layer, gridSize, radius, taken)) continue;
                 result.Add(c);
                 for (int cx = c.x - 1; cx <= c.x + c.size; cx++)
@@ -216,9 +264,7 @@ namespace Friendslop.Game
                 if (taken.Contains(new Vector2Int(x, z))) return false;
                 float wx = start + x + 0.5f, wz = start + z + 0.5f;
                 float d = Mathf.Sqrt(wx * wx + wz * wz);
-                if (d > radius - 1.5f) return false;              // leave a lane along the wall
-                if (d < 2.5f) return false;                        // the middle stays open
-                if (layer == 0 && d > 3.5f && d < 6.5f) return false; // spawn ring on the top layer
+                if (d > radius - 1.5f) return false; // leave a lane along the wall
             }
             return true;
         }

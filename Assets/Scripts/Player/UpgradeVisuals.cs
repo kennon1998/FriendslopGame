@@ -119,6 +119,32 @@ namespace Friendslop.Player
 
             // The first-person shovel is rebuilt when the shovel type changes, so look it up every poll
             if (Level(UpgradeType.DigRadius) != oldRadius || BladesChanged()) ApplyBladeWidth();
+            ApplyToolTier();
+        }
+
+        // ===================== Tool tier (all Mining upgrades) =====================
+        // Minecraft-style: the blade goes wood, stone, iron, gold, diamond, netherite as you buy
+        // Dig Speed and Dig Radius. Only on the tool pack's shovel (it has a separate blade mesh).
+
+        private readonly Dictionary<Renderer, int> tierApplied = new();
+
+        private void ApplyToolTier()
+        {
+            int tier = ToolModels.TierFor(Level(UpgradeType.DigSpeed) + Level(UpgradeType.DigRadius));
+            foreach (var blade in FindBlades())
+                foreach (var r in blade.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r.name != ShovelMeshBuilder.BladeTipName) continue;
+                    if (tierApplied.TryGetValue(r, out int applied) && applied == tier) continue;
+                    r.sharedMaterial = ToolModels.TierMaterial(tier);
+                    tierApplied[r] = tier;
+                }
+            if (tierApplied.Count > 32) // rebuilt shovels leave destroyed renderers behind
+            {
+                var dead = new List<Renderer>();
+                foreach (var r in tierApplied.Keys) if (r == null) dead.Add(r);
+                foreach (var r in dead) tierApplied.Remove(r);
+            }
         }
 
         // ===================== Wider blade with a glowing edge (Dig Radius) =====================

@@ -37,6 +37,9 @@ namespace Friendslop.UI
         // non-power-of-two textures, so the loaded texture's own size can't be trusted.
         public float backgroundAspect = 1536f / 1024f;
         [Range(0f, 1f)] public float backgroundDim = 0.35f;
+        [Tooltip("Behind the player cards in the lobby (the name / join screen uses backgroundResource)")]
+        public string lobbyBackgroundResource = "LobbyBackground";
+        public float lobbyBackgroundAspect = 1672f / 941f;
 
         [Header("References")]
         public Network.NetworkSetup networkSetup;
@@ -59,8 +62,8 @@ namespace Friendslop.UI
             if (addressInput != null && addressInput.placeholder is TMP_Text placeholder)
                 placeholder.text = "Join code or IP address";
 
-            AddBackground(connectionPanel);
-            AddBackground(lobbyPanel);
+            AddBackground(connectionPanel, backgroundResource, backgroundAspect);
+            AddBackground(lobbyPanel, lobbyBackgroundResource, lobbyBackgroundAspect);
             CreateNameInput();
             PauseMenu.Ensure(); // Esc menu works from the first screen onward
             DeathScreen.Ensure();
@@ -68,6 +71,7 @@ namespace Friendslop.UI
             CoinHud.Ensure();
             Audio.MusicPlayer.Ensure();
             MapVoteUI.Ensure();
+            LobbyRoster.Ensure(); // the player cards with live cats, colors and ready
 
             // Coming back from a game (the scene was reloaded)
             if (!string.IsNullOrEmpty(Network.NetworkSetup.PendingMenuMessage))
@@ -84,13 +88,13 @@ namespace Friendslop.UI
 
         // ----- Menu background (cat art behind the name / join code screens) -----
 
-        private void AddBackground(GameObject panel)
+        private void AddBackground(GameObject panel, string resource, float aspect)
         {
-            if (panel == null || string.IsNullOrEmpty(backgroundResource)) return;
-            var texture = Resources.Load<Texture2D>(backgroundResource);
+            if (panel == null || string.IsNullOrEmpty(resource)) return;
+            var texture = Resources.Load<Texture2D>(resource);
             if (texture == null)
             {
-                Debug.LogWarning($"[Friendslop] Menu background '{backgroundResource}' not found in Resources");
+                Debug.LogWarning($"[Friendslop] Menu background '{resource}' not found in Resources");
                 return;
             }
 
@@ -103,7 +107,7 @@ namespace Friendslop.UI
             image.raycastTarget = false;
             var fitter = go.AddComponent<AspectRatioFitter>();
             fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-            fitter.aspectRatio = backgroundAspect;
+            fitter.aspectRatio = aspect;
 
             // Darken it a bit so the white text and inputs stay readable
             var dim = new GameObject("BackgroundDim", typeof(RectTransform));
@@ -197,16 +201,12 @@ namespace Friendslop.UI
             if (live && gameManager.CurrentState == Game.GameState.Starting)
                 OnCountdown(gameManager.Countdown);
 
-            // Lobby roster from the synced player list, so clients see it too
-            if (live && lobbyPanel != null && lobbyPanel.activeSelf && playerCountText != null)
+            // LobbyRoster draws the player cards and the Ready / Start buttons now; the scene's
+            // old player-list text and Start button stay hidden
+            if (lobbyPanel != null && lobbyPanel.activeSelf)
             {
-                var names = new System.Text.StringBuilder();
-                foreach (var p in gameManager.Players)
-                {
-                    if (names.Length > 0) names.Append(", ");
-                    names.Append(p.name.ToString());
-                }
-                playerCountText.text = $"Players ({gameManager.Players.Count}): {names}";
+                if (playerCountText != null && playerCountText.gameObject.activeSelf) playerCountText.gameObject.SetActive(false);
+                if (startGameButton != null && startGameButton.gameObject.activeSelf) startGameButton.gameObject.SetActive(false);
             }
 
             if (live && scoreText != null && NetworkManager.Singleton != null)
@@ -464,7 +464,7 @@ namespace Friendslop.UI
 
         // ----- Join code box (tan backing + copy button) -----
 
-        private static readonly Vector2 JoinCodePosition = new Vector2(0f, -150f);
+        private static readonly Vector2 JoinCodePosition = new Vector2(0f, 445f); // top of the screen, above the player cards
         private static readonly Color CodeBoxTan = new Color(0.82f, 0.71f, 0.55f, 0.95f);
         private static readonly Color CodeTextBrown = new Color(0.22f, 0.14f, 0.07f);
 
@@ -491,15 +491,28 @@ namespace Friendslop.UI
             joinCodeText.color = showBox ? CodeTextBrown : Color.white;
             joinCodeBox.gameObject.SetActive(showBox);
             copyCodeButton.gameObject.SetActive(showBox);
+
+            // Top-left corner, above the player cards: the tan box hugs the text, COPY sits right of it
+            Vector2 textSize = joinCodeText.GetPreferredValues(message);
+            var boxSize = new Vector2(textSize.x + 48f, textSize.y + 24f);
+            var center = new Vector2(JoinCodeMargin + boxSize.x / 2f, -JoinCodeMargin - boxSize.y / 2f);
+            PinTopLeft((RectTransform)joinCodeText.transform, center);
+            var boxRect = (RectTransform)joinCodeBox.transform;
+            boxRect.sizeDelta = boxSize;
+            PinTopLeft(boxRect, center);
             if (!showBox) return;
 
-            // Size the tan box to hug the text, then park the button just right of it
-            Vector2 textSize = joinCodeText.GetPreferredValues(message);
-            var boxRect = (RectTransform)joinCodeBox.transform;
-            boxRect.sizeDelta = new Vector2(textSize.x + 48f, textSize.y + 24f);
             var buttonRect = (RectTransform)copyCodeButton.transform;
-            buttonRect.anchoredPosition = JoinCodePosition + new Vector2(boxRect.sizeDelta.x / 2f + 16f + buttonRect.sizeDelta.x / 2f, 0f);
+            PinTopLeft(buttonRect, center + new Vector2(boxSize.x / 2f + 16f + buttonRect.sizeDelta.x / 2f, 0f));
             copyCodeLabel.text = "COPY";
+        }
+
+        private const float JoinCodeMargin = 24f;
+
+        private static void PinTopLeft(RectTransform rect, Vector2 center)
+        {
+            rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
+            rect.anchoredPosition = center;
         }
 
         private void CreateJoinCodeBox()

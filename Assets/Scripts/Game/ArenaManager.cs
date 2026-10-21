@@ -47,11 +47,11 @@ namespace Friendslop.Game
         public float wallTextureTileSize = 4f;
 
         [Header("Block Decay")]
-        // (Renamed at each change, 1-5s -> 2-6s -> 1.33-4s -> 0.89-2.67s, so old in-editor values don't stick)
+        // (Renamed at each change, 1-5s -> 2-6s -> 1.33-4s -> 0.89-2.67s -> 0.89-1.78s, so old in-editor values don't stick)
         [Tooltip("Seconds from first being stepped on until a top-floor block breaks")]
         public float topFloorDecayTime = 2f / 2.25f;
         [Tooltip("Seconds on the bottom floor; floors in between scale evenly")]
-        public float bottomFloorDecayTime = 6f / 2.25f;
+        public float bottomFloorDecaySeconds = 4f / 2.25f; // lower floors much closer to the top floor
 
         [Header("Power Ups (one orb per floor, each on its own timer)")]
         // (Renamed at each change, 6-18s -> 3-9s -> 2-6s, so old in-editor values don't stick)
@@ -227,7 +227,7 @@ namespace Friendslop.Game
         {
             if (floorCount <= 1) return topFloorDecayTime;
             float t = Mathf.Clamp01(LayerOf(blockPosition) / (float)(floorCount - 1));
-            return Mathf.Lerp(topFloorDecayTime, bottomFloorDecayTime, t);
+            return Mathf.Lerp(topFloorDecayTime, bottomFloorDecaySeconds, t);
         }
 
         private bool wasPlaying;
@@ -484,8 +484,7 @@ namespace Friendslop.Game
             var materials = GetMaterials();
             if (materials.Length == 0) return null;
             int index = (level.Value + LayerOf(position)) % materials.Length;
-            if (CurrentMap == MapType.Hellfire) return HellfireMaterial(index, IsEvenCell(position)); // scorched red
-            return IsEvenCell(position) ? materials[index] : blockMaterialsDark[index];
+            return ThemedMaterial(index, IsEvenCell(position)); // the map's hue (ArenaManager.Maps)
         }
 
         private Material[] blockMaterialsDark;
@@ -611,6 +610,8 @@ namespace Friendslop.Game
             deathZone.localScale = new Vector3(size, 1f, size);
         }
 
+        private Color wallTint = Color.white; // the map's hue over the wall picture
+
         private void BuildWalls()
         {
             if (wallRoot != null) return;
@@ -620,17 +621,19 @@ namespace Friendslop.Game
             var material = template != null ? new Material(template) : new Material(Shader.Find("Standard")) { color = new Color(0.82f, 0.82f, 0.85f) };
             var texture = string.IsNullOrEmpty(wallTextureResource) ? null : Resources.Load<Texture2D>(wallTextureResource);
             bool panorama = texture != null && wallTexturePanorama;
-            if (CurrentMap == MapType.Hellfire)
+            var theme = Theme; // the map's hue (ArenaManager.Maps)
+            wallTint = theme.wall;
+            if (theme.plainWalls)
             {
-                // Plain scorched walls instead of the picture
+                // Plain colored walls instead of the picture (Hellfire's scorched rock)
                 texture = null;
                 panorama = false;
-                material.color = new Color(0.3f, 0.09f, 0.06f);
+                material.color = theme.wall;
             }
             if (texture != null && !panorama)
             {
                 material.mainTexture = texture;
-                material.color = Color.white;
+                material.color = wallTint;
             }
 
             float halfW = ArenaWidth * blockSize / 2f;
@@ -669,15 +672,22 @@ namespace Friendslop.Game
             }
         }
 
-        [Header("Roof Light")]
-        [Tooltip("Height of the glowing roof above the top floor (floors are floorGap apart)")]
+        [Header("Roof")]
+        [Tooltip("Height of the roof above the top floor (floors are floorGap apart)")]
         public float roofHeightAboveTop = 10f;
+        [Tooltip("Color of the light from the hidden lamps under the roof")]
         public Color roofColor = new Color(1f, 0.96f, 0.88f);
-        [Tooltip("How bright the roof panel itself looks")]
-        public float roofGlow = 1.6f;
-        [Tooltip("Lamps hung under the roof that actually light the top floor")]
-        public float roofLightIntensity = 1.3f;
-        public float roofLightRange = 20f;
+        [Tooltip("Tint of the stone ceiling")]
+        public Color roofTint = new Color(0.55f, 0.52f, 0.5f);
+        [Tooltip("Hidden lamps under the roof that light the top floor")]
+        public float roofLightIntensity = 1.1f;
+        public float roofLightRange = 16f;
+        [Tooltip("Roof lamps per side (3 = a 3x3 grid)")]
+        public int roofLampsPerSide = 3;
+        public float roofThickness = 0.6f;
+
+        // Underside of the roof
+        public float RoofY => TopSurfaceY + roofHeightAboveTop;
 
         private void BuildRoof()
         {
@@ -685,40 +695,48 @@ namespace Friendslop.Game
             float y = TopSurfaceY + roofHeightAboveTop;
             float width = ArenaWidth * blockSize, depth = ArenaDepth * blockSize;
 
-            // Glowing panel facing down. One-sided, so the spectator camera above sees straight
-            // through it; no shadows, so it doesn't darken the arena or block the sun's shadows.
-            var panel = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            panel.name = "RoofLight";
-            Destroy(panel.GetComponent<Collider>());
-            panel.transform.SetParent(wallRoot, false);
-            panel.transform.position = new Vector3(0f, y, 0f);
-            panel.transform.rotation = Quaternion.Euler(-90f, 0f, 0f); // visible face points down
-            panel.transform.localScale = new Vector3(width, depth, 1f);
+            // A solid stone slab over the whole map, past the walls on every side, and its box
+            // collider keeps everyone in. No shadows, so the sun still lights the top floor.
+            float overhang = wallThickness + 0.5f;
+            var slab = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            slab.name = "Roof";
+            slab.transform.SetParent(wallRoot, false);
+            slab.transform.position = new Vector3(0f, y + roofThickness / 2f, 0f);
+            slab.transform.localScale = new Vector3(width + 2f * overhang, roofThickness, depth + 2f * overhang);
 
-            var glowTemplate = Resources.Load<Material>("Materials/GlowTemplate");
-            var mat = MaterialFactory.FromTemplate(glowTemplate);
-            mat.color = roofColor;
-            mat.EnableKeyword("_EMISSION");
-            mat.SetColor("_EmissionColor", roofColor * roofGlow);
-            var r = panel.GetComponent<Renderer>();
+            var mat = new Material(PillarMaterial()) { name = "Roof", color = roofTint }; // stone (ArenaManager.Maps)
+            mat.mainTextureScale = new Vector2(width / 2f, depth / 2f); // one copy of the texture per 2m
+            var r = slab.GetComponent<Renderer>();
             r.sharedMaterial = mat;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
-            // A solid lid so nobody escapes over the walls (thin, invisible)
-            var lid = new GameObject("RoofCollider").AddComponent<BoxCollider>();
-            lid.transform.SetParent(wallRoot, false);
-            lid.transform.position = new Vector3(0f, y + 0.25f, 0f);
-            lid.size = new Vector3(width, 0.5f, depth);
+            // Dark wooden beams across the underside, so it reads as a roof from below
+            var beamMat = MaterialFactory.Standard(new Color(0.3f, 0.2f, 0.12f), 0.15f);
+            int beams = Mathf.Max(2, Mathf.RoundToInt(depth / 4f));
+            for (int i = 0; i < beams; i++)
+            {
+                float z = (i + 0.5f) / beams * depth - depth / 2f;
+                var beam = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                beam.name = "RoofBeam";
+                Destroy(beam.GetComponent<Collider>());
+                beam.transform.SetParent(wallRoot, false);
+                beam.transform.position = new Vector3(0f, y - 0.25f, z);
+                beam.transform.localScale = new Vector3(width, 0.5f, 0.45f);
+                var br = beam.GetComponent<Renderer>();
+                br.sharedMaterial = beamMat;
+                br.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
 
-            // 2x2 lamps just under the roof light the top floor evenly
-            for (int ix = -1; ix <= 1; ix += 2)
-            for (int iz = -1; iz <= 1; iz += 2)
+            // A grid of hidden lamps just under the roof lights the top floor evenly
+            int n = Mathf.Max(1, roofLampsPerSide);
+            for (int ix = 0; ix < n; ix++)
+            for (int iz = 0; iz < n; iz++)
             {
                 var lamp = new GameObject("RoofLamp").AddComponent<Light>();
                 lamp.transform.SetParent(wallRoot, false);
-                lamp.transform.position = new Vector3(ix * width / 4f, y - 0.5f, iz * depth / 4f);
+                lamp.transform.position = new Vector3((ix + 0.5f) / n * width - width / 2f, y - 0.9f, (iz + 0.5f) / n * depth - depth / 2f);
                 lamp.type = LightType.Point;
-                lamp.color = roofColor;
+                lamp.color = CurrentMap == MapType.Classic ? roofColor : RoofLampColor;
                 lamp.intensity = roofLightIntensity;
                 lamp.range = roofLightRange;
                 lamp.shadows = LightShadows.None;
@@ -739,28 +757,17 @@ namespace Friendslop.Game
             var lightsRoot = new GameObject("FloorLights").transform;
             lightsRoot.SetParent(wallRoot, false);
 
-            var glowTemplate = Resources.Load<Material>("Materials/GlowTemplate");
-            var lampMat = MaterialFactory.FromTemplate(glowTemplate);
-            var lampColor = CurrentMap == MapType.Hellfire ? new Color(1f, 0.45f, 0.2f) : floorLightColor;
-            lampMat.color = lampColor;
-            lampMat.EnableKeyword("_EMISSION");
-            lampMat.SetColor("_EmissionColor", lampColor * 2.5f);
-
+            var lampColor = CurrentMap == MapType.Classic ? floorLightColor : Theme.lamp; // the map's hue
 
             for (int floor = 1; floor < floorCount; floor++)
             {
                 float y = -floor * floorGap + blockHeight / 2f + floorLightHeight;
-                foreach (var spot in LampSpots(floor)) // four lamps around the edge (ArenaManager.Maps)
+                foreach (var spot in LampSpots(floor)) // eight lamps around the edge (ArenaManager.Maps)
                 {
-                    var lamp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                    lamp.name = $"Lamp_Floor{floor + 1}";
-                    Destroy(lamp.GetComponent<Collider>());
+                    // Just the light: no visible bulb
+                    var lamp = new GameObject($"Lamp_Floor{floor + 1}");
                     lamp.transform.SetParent(lightsRoot, false);
                     lamp.transform.position = new Vector3(spot.x, y, spot.z);
-                    lamp.transform.localScale = Vector3.one * 0.35f;
-                    var r = lamp.GetComponent<Renderer>();
-                    r.sharedMaterial = lampMat;
-                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
                     var light = lamp.AddComponent<Light>();
                     light.type = LightType.Point;
@@ -895,7 +902,7 @@ namespace Friendslop.Game
             quad.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             quad.transform.localScale = new Vector3(width, height, 1f);
 
-            var mat = new Material(Shader.Find("Standard")) { mainTexture = texture, color = Color.white };
+            var mat = new Material(Shader.Find("Standard")) { mainTexture = texture, color = wallTint };
             mat.SetFloat("_Glossiness", 0f);
             mat.mainTextureScale = new Vector2(0.25f, 1f);
             mat.mainTextureOffset = new Vector2(0.25f * quarter, 0f);
