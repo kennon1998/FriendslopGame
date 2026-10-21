@@ -14,6 +14,7 @@ namespace Friendslop.Game
         Bat,
         SuperJump,
         LongShovel,
+        Blinded,      // Blind Toss only: never spawns as an orb
     }
 
     public struct PowerUpInfo
@@ -33,6 +34,14 @@ namespace Friendslop.Game
             PowerUpType.BlurBomb, PowerUpType.SlowTrap, PowerUpType.BigDig, PowerUpType.ScreenShake,
             PowerUpType.ReverseControls, PowerUpType.IceFloor, PowerUpType.SpeedBoost,
             PowerUpType.Bat, PowerUpType.SuperJump, PowerUpType.LongShovel,
+        };
+
+        // Everything that can show as an effect badge: the orbs plus ability-only effects
+        public static readonly PowerUpType[] Effects =
+        {
+            PowerUpType.BlurBomb, PowerUpType.SlowTrap, PowerUpType.BigDig, PowerUpType.ScreenShake,
+            PowerUpType.ReverseControls, PowerUpType.IceFloor, PowerUpType.SpeedBoost,
+            PowerUpType.Bat, PowerUpType.SuperJump, PowerUpType.LongShovel, PowerUpType.Blinded,
         };
 
         // Tuning values the effects read
@@ -60,6 +69,7 @@ namespace Friendslop.Game
             PowerUpType.Bat => new PowerUpInfo { name = "Bat", icon = "B", color = new Color(0.85f, 0.55f, 0.25f), duration = 8f, hitsOthers = false, description = "Click a cat to launch it" },
             PowerUpType.SuperJump => new PowerUpInfo { name = "Super Jump", icon = "^", color = new Color(0.7f, 1f, 0.2f), duration = 8f, hitsOthers = false, description = "Jump way higher" },
             PowerUpType.LongShovel => new PowerUpInfo { name = "Long Shovel", icon = "|", color = new Color(1f, 0.45f, 0.9f), duration = 6f, hitsOthers = false, description = "Dig anything you can see" },
+            PowerUpType.Blinded => new PowerUpInfo { name = "Blinded", icon = "@", color = new Color(0.36f, 0.23f, 0.12f), duration = 5f, hitsOthers = true, description = "Dirt in your eyes" },
             _ => new PowerUpInfo { name = type.ToString(), icon = "?", color = Color.white, duration = 3f },
         };
     }

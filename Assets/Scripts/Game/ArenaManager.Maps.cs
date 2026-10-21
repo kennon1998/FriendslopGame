@@ -98,6 +98,7 @@ namespace Friendslop.Game
             PlaceDeathZone();
             BuildHellfire(); // fire nozzles and spike balls (ArenaManager.Hellfire)
             BuildPillars();
+            BuildObstacles(); // sweepers, bumpers (ArenaManager.Obstacles)
         }
 
         // Where player `index` starts a round (NetworkSetup). Most maps: a ring of radius 5 around

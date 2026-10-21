@@ -511,7 +511,7 @@ namespace Friendslop.Game
                 new() { upgradeName = "Ghost Step", description = "For 8s, blocks you walk on don't start crumbling. Once per round", type = UpgradeType.GhostStep, category = UpgradeCategory.Utility, value = 8f, cost = 11, maxStacks = 1, icon = "o o" },
                 // Sabotage (one equipped at a time)
                 new() { upgradeName = "Earthquake", description = "Crack every block on your floor to 70% broken. Once per round", type = UpgradeType.Earthquake, category = UpgradeCategory.Sabotage, value = 0.7f, cost = 15, maxStacks = 1, icon = "/\\/" },
-                new() { upgradeName = "Blind Toss", description = "Throw dirt at the nearest cat: 5s of blurry eyes. Once per round", type = UpgradeType.BlindToss, category = UpgradeCategory.Sabotage, value = 5f, cost = 12, maxStacks = 1, icon = "@" },
+                new() { upgradeName = "Blind Toss", description = "Throw dirt at the nearest cat: 5s of total darkness. Once per round", type = UpgradeType.BlindToss, category = UpgradeCategory.Sabotage, value = 5f, cost = 12, maxStacks = 1, icon = "@" },
                 new() { upgradeName = "Ice Patch", description = "The 3x3 blocks around you turn to ice for 8s; everyone else slides. Once per round", type = UpgradeType.IcePatch, category = UpgradeCategory.Sabotage, value = 8f, cost = 13, maxStacks = 1, icon = "*" },
             };
         }

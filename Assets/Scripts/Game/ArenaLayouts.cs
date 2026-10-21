@@ -11,6 +11,9 @@ namespace Friendslop.Game
         Hellfire,
         Bridges,
         SwissCheese,
+        SpinCycle,
+        MeteorShower,
+        Pinball,
     }
 
     public struct MapInfo
@@ -31,7 +34,7 @@ namespace Friendslop.Game
     // answer; anything random takes a seed that the host picks and syncs (ArenaManager.Maps).
     public static class ArenaLayouts
     {
-        public static readonly MapType[] All = { MapType.Classic, MapType.Funnel, MapType.StoneGarden, MapType.Hellfire, MapType.Bridges, MapType.SwissCheese };
+        public static readonly MapType[] All = { MapType.Classic, MapType.Funnel, MapType.StoneGarden, MapType.Hellfire, MapType.Bridges, MapType.SwissCheese, MapType.SpinCycle, MapType.MeteorShower, MapType.Pinball };
 
         public static MapInfo Info(MapType map) => map switch
         {
@@ -40,6 +43,9 @@ namespace Friendslop.Game
             MapType.Hellfire => new MapInfo { name = "Hellfire Arena", tagline = "Floor is lava... literally" },
             MapType.Bridges => new MapInfo { name = "Bridges", tagline = "Cut them off" },
             MapType.SwissCheese => new MapInfo { name = "Swiss Cheese", tagline = "Mind the holes" },
+            MapType.SpinCycle => new MapInfo { name = "Spin Cycle", tagline = "Jump the sweepers" },
+            MapType.MeteorShower => new MapInfo { name = "Meteor Shower", tagline = "Look up" },
+            MapType.Pinball => new MapInfo { name = "Pinball", tagline = "Boing" },
             _ => new MapInfo { name = "Classic", tagline = "The original box" },
         };
 
@@ -51,6 +57,7 @@ namespace Friendslop.Game
             MapType.Hellfire => 20,
             MapType.Bridges => BridgesCore + 2, // room to shift each layer a block either way
             MapType.SwissCheese => 25,
+            MapType.SpinCycle or MapType.MeteorShower or MapType.Pinball => 22,
             _ => classicSize,
         };
 
@@ -151,6 +158,27 @@ namespace Friendslop.Game
                 h ^= h >> 15;
                 return (h & 0xFFFF) / 65536f >= SwissHoleChance;
             }
+        }
+
+        // ===================== Pinball bumpers =====================
+
+        // Where the bumpers stand on one layer, as world (x, z). 5 on the top layer, one more per
+        // layer down; at least 4m apart, off the walls, and clear of the top layer's spawn ring.
+        public static List<Vector2> Bumpers(int layer, int seed, int gridSize)
+        {
+            var rng = new System.Random(seed * 3571 + layer * 7727 + 5);
+            var result = new List<Vector2>();
+            float half = gridSize / 2f - 2f;
+            int want = 5 + layer;
+            for (int attempt = 0; attempt < 500 && result.Count < want; attempt++)
+            {
+                var p = new Vector2((float)(rng.NextDouble() * 2.0 - 1.0) * half, (float)(rng.NextDouble() * 2.0 - 1.0) * half);
+                if (layer == 0 && p.magnitude > 3.5f && p.magnitude < 6.5f) continue;
+                bool crowded = false;
+                foreach (var q in result) if ((q - p).sqrMagnitude < 16f) { crowded = true; break; }
+                if (!crowded) result.Add(p);
+            }
+            return result;
         }
 
         // ===================== Stone Garden pillars =====================

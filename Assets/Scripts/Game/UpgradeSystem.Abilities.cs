@@ -229,7 +229,7 @@ namespace Friendslop.Game
             Destroy(ball);
             if (target == null) yield break;
 
-            target.ApplyEffect(PowerUpType.BlurBomb, blindSeconds);
+            target.ApplyEffect(PowerUpType.Blinded, blindSeconds);
             Audio.SoundFx.PlayAt(Audio.Sound.DirtSplat, splat, 0.9f);
             if (target.IsOwner) Audio.SoundFx.Play2D(Audio.Sound.HitWarning, 0.7f);
 

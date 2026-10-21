@@ -162,10 +162,12 @@ namespace Friendslop.Game
             UpdateBlockDecay(playing);
 
             if (IsHellfire) AnimateSpikeBalls(); // every peer, from the shared clock
+            AnimateObstacles(); // Spin Cycle sweepers, Pinball bumpers (ArenaManager.Obstacles)
 
             if (!IsServer || !playing) return;
 
             if (IsHellfire && gameManager.DiggingAllowed) UpdateHellfireServer(); // ArenaManager.Hellfire
+            if (gameManager.DiggingAllowed) UpdateObstaclesServer(); // ArenaManager.Obstacles
 
             // Each floor runs independently: at most one orb per floor. An orb vanishes if nobody
             // grabs it in time; either way that floor's next one waits a fresh random delay.
@@ -552,7 +554,7 @@ namespace Friendslop.Game
         {
             brokenBlocks = 0;
             ClearDecay();
-            if (IsServer) ResetHazards(); // Hellfire timers start over
+            if (IsServer) { ResetHazards(); ResetObstacles(); } // Hellfire and obstacle timers start over
             foreach (var block in allBlocks)
             {
                 if (block != null)

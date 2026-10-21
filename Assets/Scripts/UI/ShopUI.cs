@@ -210,7 +210,7 @@ namespace Friendslop.UI
             bool room = ShopStage.Active;
             if (room)
             {
-                Fill(new Rect(0, oy + 668f * s, Screen.width, Screen.height), new Color(0.05f, 0.03f, 0.02f, 0.55f));
+                Fill(new Rect(0, oy + 590f * s, Screen.width, Screen.height), new Color(0.05f, 0.03f, 0.02f, 0.55f));
                 // Hung at the very top of the screen: the speech bubble never goes above y = 160
                 DrawSign();
             }
@@ -224,7 +224,7 @@ namespace Friendslop.UI
             DrawTimer(done);
             DrawWallet(wallet);
             DrawBubble(room);
-            DrawCards(offers, wallet, done, room ? 690f : 380f);
+            DrawCards(offers, wallet, done, room ? 612f : 300f);
             DrawFooter(done, room);
             PadNav.DrawHints(s);
         }
@@ -412,7 +412,7 @@ namespace Friendslop.UI
 
             // Smaller in the 3D room (the counter needs the top of the screen); bigger on the 2D screen
             bool room = ShopStage.Active;
-            float k = room ? 1f : 1.35f;
+            float k = room ? 1.28f : 1.6f;
             EnsureCardStyles(k);
             float w = CardW * k, h = CardH * k, gap = 24f * k;
             float total = offers.Length * w + (offers.Length - 1) * gap;
@@ -468,9 +468,13 @@ namespace Friendslop.UI
             GUI.DrawTexture(C(11, 120, CardW - 22, CardH - 133), fadeTex);
             GUI.color = Color.white;
 
-            // Header: name on the left, price on the right
-            GUI.color = ink;
-            GUI.Label(C(17, 12, CardW - 96, 28), item.upgradeName, item.upgradeName.Length > 13 ? cardNameSmall : cardName);
+            // Header: name on the left in white with a dark outline, price on the right
+            var nameStyle = item.upgradeName.Length > 13 ? cardNameSmall : cardName;
+            GUI.color = new Color(0f, 0f, 0f, 0.8f);
+            foreach (var o in new[] { new Vector2(-1.5f, 0f), new Vector2(1.5f, 0f), new Vector2(0f, -1.5f), new Vector2(0f, 1.5f) })
+                GUI.Label(C(17 + o.x, 12 + o.y, CardW - 96, 28), item.upgradeName, nameStyle);
+            GUI.color = Color.white;
+            GUI.Label(C(17, 12, CardW - 96, 28), item.upgradeName, nameStyle);
             // Price: white when you can afford it (dark outline so it reads on the pale card), red when not
             string priceText = maxed ? "-" : price.ToString();
             bool canAfford = affordable && !maxed;

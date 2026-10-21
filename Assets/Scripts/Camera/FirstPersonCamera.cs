@@ -101,15 +101,20 @@ namespace Friendslop.Camera
             }
 
             SetBlur(local.HasEffect(PowerUpType.BlurBomb));
+            blindLeft = local.EffectTimeLeft(PowerUpType.Blinded);
         }
 
-        // ----- Blur Bomb: shrink the rendered frame in steps and stretch it back up -----
+        // ----- Blur Bomb: shrink the rendered frame in steps, then grow it back in steps -----
 
         [Header("Blur Bomb")]
-        [Tooltip("Screen size divided by this = smallest blur step")]
-        public int blurDownscale = 12;
+        [Tooltip("Screen size divided by this = smallest blur step (bigger = blurrier)")]
+        public int blurShrink = 64;
 
         private bool blurActive;
+
+        // Blind Toss: seconds of black screen left (0 = can see)
+        private float blindLeft;
+        private bool Blind => blindLeft > 0f && !IsSpectating;
 
         private void SetBlur(bool on) => blurActive = on;
 
@@ -122,22 +127,40 @@ namespace Friendslop.Camera
                 return;
             }
 
-            // Halve repeatedly with bilinear filtering: smoother than one big jump
+            // Halve repeatedly with bilinear filtering down to a tiny frame...
             var current = source;
             int w = source.width, h = source.height;
-            int minW = Mathf.Max(16, source.width / blurDownscale);
+            int minW = Mathf.Max(8, source.width / blurShrink);
             var temps = new System.Collections.Generic.List<RenderTexture>();
             while (w / 2 >= minW)
             {
-                w /= 2; h = Mathf.Max(9, h / 2);
+                w /= 2; h = Mathf.Max(5, h / 2);
                 var next = RenderTexture.GetTemporary(w, h, 0, source.format);
                 next.filterMode = FilterMode.Bilinear;
                 Graphics.Blit(current, next);
                 temps.Add(next);
                 current = next;
             }
+            // ...then double back up step by step, so it reads as a thick smear instead of big pixels
+            for (int i = temps.Count - 2; i >= 0; i--)
+            {
+                var up = RenderTexture.GetTemporary(temps[i].width, temps[i].height, 0, source.format);
+                up.filterMode = FilterMode.Bilinear;
+                Graphics.Blit(current, up);
+                temps.Add(up);
+                current = up;
+            }
             Graphics.Blit(current, destination);
             foreach (var t in temps) RenderTexture.ReleaseTemporary(t);
+        }
+
+        // Pitch black, easing back in over the last half second
+        private void DrawBlindness()
+        {
+            float alpha = Mathf.Clamp01(blindLeft / 0.5f);
+            GUI.color = new Color(0f, 0f, 0f, alpha);
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+            GUI.color = Color.white;
         }
 
         private void UpdateCursor()
@@ -176,13 +199,16 @@ namespace Friendslop.Camera
                 GUI.color = Color.white;
             }
 
+            // Blind Toss: black over everything but your effect badges (so you know how long)
+            if (Blind) DrawBlindness();
+
             if (me != null && !IsSpectating)
             {
                 DrawEffectBadges(me);
                 DrawGrabFlash(me);
             }
 
-            if (Cursor.lockState == CursorLockMode.Locked && !IsSpectating)
+            if (Cursor.lockState == CursorLockMode.Locked && !IsSpectating && !Blind)
             {
                 float cx = Screen.width / 2f;
                 float cy = Screen.height / 2f;
@@ -220,7 +246,7 @@ namespace Friendslop.Camera
         {
             EnsureStyles();
             float y = Screen.height * 0.35f;
-            foreach (var type in PowerUps.All)
+            foreach (var type in PowerUps.Effects)
             {
                 float left = me.EffectTimeLeft(type);
                 if (left <= 0f) continue;
