@@ -19,6 +19,12 @@ namespace Friendslop.Game
             set => PlayerPrefs.SetFloat(Prefix + "EffectsVolume", Mathf.Clamp01(value));
         }
 
+        public static float MusicVolume
+        {
+            get => PlayerPrefs.GetFloat(Prefix + "MusicVolume", 0.7f);
+            set => PlayerPrefs.SetFloat(Prefix + "MusicVolume", Mathf.Clamp01(value));
+        }
+
         // Multiplies ShovelController.mouseSensitivity
         public static float MouseSensitivity
         {
@@ -103,7 +109,7 @@ namespace Friendslop.Game
         // Back to the defaults above (fullscreen is left as it is)
         public static void ResetToDefaults()
         {
-            foreach (var key in new[] { "MasterVolume", "EffectsVolume", "MouseSensitivity", "FieldOfView", "Quality", "VSync", "FrameLimit", "ShowFps", "Shadows" })
+            foreach (var key in new[] { "MasterVolume", "EffectsVolume", "MusicVolume", "MouseSensitivity", "FieldOfView", "Quality", "VSync", "FrameLimit", "ShowFps", "Shadows" })
                 PlayerPrefs.DeleteKey(Prefix + key);
             AudioListener.volume = MasterVolume;
             QualitySettings.SetQualityLevel(QualityLevel, true);

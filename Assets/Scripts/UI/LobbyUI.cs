@@ -66,6 +66,7 @@ namespace Friendslop.UI
             DeathScreen.Ensure();
             ShopUI.Ensure();
             CoinHud.Ensure();
+            Audio.MusicPlayer.Ensure();
 
             // Coming back from a game (the scene was reloaded)
             if (!string.IsNullOrEmpty(Network.NetworkSetup.PendingMenuMessage))

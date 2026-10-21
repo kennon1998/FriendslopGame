@@ -37,6 +37,13 @@ namespace Friendslop.Audio
         DirtSplat,
         IcePatch,
         GhostStep,
+        Footstep,           // soft thud per step (MovementSounds)
+        LandingThud,        // landing on a block after a jump or drop
+        EliminationFall,    // falling out of the arena: descending whoop
+        // Loops, played by MusicPlayer (not through Play2D / PlayAt)
+        Ambient,            // low wind and hum during rounds
+        BackgroundGameplay, // upbeat chiptune
+        BackgroundShop,     // calm loop for the lobby and the shop
     }
 
     // Every sound in the game, synthesized at startup (no audio files to import or license).
@@ -130,6 +137,9 @@ namespace Friendslop.Audio
             src.Play();
         }
 
+        // For MusicPlayer: the same synthesized, cached clip (loops are built seamless)
+        public static AudioClip Clip(Sound sound) => Instance.GetClip(sound);
+
         private AudioClip GetClip(Sound sound)
         {
             if (!clips.TryGetValue(sound, out var clip))
@@ -193,23 +203,45 @@ namespace Friendslop.Audio
                 case Sound.OrbVanish: // little pop down
                     return Tone(700f, 180f, 0.14f, Wave.Sine, 0.45f);
 
-                case Sound.BlockBreak: // crunchy burst
-                    return Mix(Noise(0.2f, 0.6f, lowpass: 0.25f), Tone(140f, 60f, 0.15f, Wave.Square, 0.25f));
+                case Sound.BlockBreak: // chunky crumble: low thud under a gravelly crackle and a dark dirt burst
+                    return Mix(Thud(130f, 45f, 0.22f, 0.75f), Crackle(0.32f, 0.55f, 0.006f, seed: 7),
+                        Noise(0.2f, 0.3f, lowpass: 0.1f), Noise(0.05f, 0.3f, lowpass: 0.45f));
 
-                case Sound.DigSwing: // short airy whoosh
-                    return Noise(0.12f, 0.35f, lowpass: 0.15f, attack: 0.4f);
+                case Sound.DigSwing: // weighty whoosh: noise swept bright then dark, with a little body underneath
+                    return Mix(NoiseSweep(0.24f, 0.55f, 0.03f, 0.35f, 0.04f), Tone(110f, 70f, 0.2f, Wave.Sine, 0.18f, expSweep: true));
 
-                case Sound.CountdownBeep:
-                    return Tone(660f, 660f, 0.15f, Wave.Square, 0.25f);
+                case Sound.CountdownBeep: // clean tick: a quick sine ping with a click on top
+                    return Mix(Pluck(1250f, 0.09f, 0f, 0.4f, decay: 45f), Noise(0.008f, 0.25f, lowpass: 0.9f));
 
-                case Sound.CountdownGo:
-                    return Mix(Tone(990f, 990f, 0.35f, Wave.Square, 0.25f), Tone(1320f, 1320f, 0.35f, Wave.Sine, 0.2f));
+                case Sound.CountdownGo: // go horn: two-note brass chord a fifth up, with vibrato
+                    return Mix(Brass(784f, 0.55f, 0f, 0.3f), Brass(1175f, 0.55f, 0f, 0.22f), Brass(1568f, 0.55f, 0f, 0.1f));
 
-                case Sound.RoundWin: // little fanfare
-                    return Mix(Note(523f, 0.15f, 0f), Note(659f, 0.15f, 0.12f), Note(784f, 0.15f, 0.24f), Note(1047f, 0.45f, 0.36f));
+                case Sound.RoundWin: // triumphant three-note fanfare: ta-ta-taaa, landing on a full chord
+                    return Mix(Brass(523f, 0.13f, 0f, 0.3f), Brass(659f, 0.13f, 0.14f, 0.3f),
+                        Brass(784f, 0.8f, 0.28f, 0.3f), Brass(523f, 0.8f, 0.28f, 0.15f), Brass(392f, 0.8f, 0.28f, 0.12f),
+                        Delay(Crackle(0.5f, 0.12f, 0.02f, seed: 3, bright: true), 0.28f)); // a sparkle of confetti
 
-                case Sound.CoinPickup: // B5 then E6, square-ish, bright
-                    return Mix(Tone(988f, 988f, 0.08f, Wave.Square, 0.18f), Delay(Tone(1319f, 1319f, 0.28f, Wave.Square, 0.18f), 0.07f));
+                case Sound.CoinPickup: // Mario-style: short B5 then a ringing E6, pulse wave
+                    return Mix(Chime(988f, 0.085f, 0f, 0.2f), Chime(1319f, 0.45f, 0.08f, 0.2f));
+
+                case Sound.Footstep: // short soft thud
+                    return Mix(Thud(95f, 60f, 0.08f, 0.5f), Noise(0.05f, 0.18f, lowpass: 0.08f));
+
+                case Sound.LandingThud: // heavier: deep thump, dirt and a few grains
+                    return Mix(Thud(85f, 38f, 0.24f, 0.85f), Noise(0.16f, 0.35f, lowpass: 0.06f), Crackle(0.12f, 0.2f, 0.004f, seed: 11));
+
+                case Sound.EliminationFall: // whooooop: long exponential slide down with a wobble and rushing air
+                    return Mix(Tone(950f, 140f, 1.3f, Wave.Triangle, 0.35f, vibratoHz: 6f, vibratoDepth: 0.03f, expSweep: true),
+                        NoiseSweep(1.3f, 0.25f, 0.02f, 0.12f, 0.02f));
+
+                case Sound.Ambient:
+                    return ProceduralMusic.Ambient(Rate);
+
+                case Sound.BackgroundGameplay:
+                    return ProceduralMusic.Gameplay(Rate);
+
+                case Sound.BackgroundShop:
+                    return ProceduralMusic.Shop(Rate);
 
                 case Sound.CoinLost: // little falling tinkle
                     return Mix(Note(1568f, 0.2f, 0f, 0.2f), Note(1175f, 0.2f, 0.08f, 0.18f), Note(880f, 0.3f, 0.16f, 0.16f));
@@ -224,9 +256,8 @@ namespace Friendslop.Audio
                 case Sound.ShopDenied: // low double buzz
                     return Mix(Tone(160f, 150f, 0.12f, Wave.Square, 0.2f), Delay(Tone(160f, 150f, 0.14f, Wave.Square, 0.2f), 0.15f));
 
-                case Sound.Woof: // two short barks: pitch drops fast through a little noise
-                    return Mix(Tone(520f, 230f, 0.13f, Wave.Saw, 0.3f), Noise(0.1f, 0.15f, lowpass: 0.3f),
-                        Delay(Mix(Tone(560f, 240f, 0.15f, Wave.Saw, 0.3f), Noise(0.1f, 0.15f, lowpass: 0.3f)), 0.2f));
+                case Sound.Woof: // "ruff ruff": two sharp barks, the second a little higher
+                    return Mix(Bark(1f, seed: 1), Delay(Bark(1.12f, seed: 2), 0.22f));
 
                 case Sound.Earthquake: // deep rolling rumble with cracks
                     return Mix(Tremolo(Mix(Noise(1.4f, 0.8f, lowpass: 0.015f, attack: 0.1f), Tone(45f, 30f, 1.4f, Wave.Sine, 0.6f)), 8f),
@@ -249,9 +280,10 @@ namespace Friendslop.Audio
 
         private enum Wave { Sine, Square, Saw, Triangle }
 
-        // Frequency sweep from f0 to f1 with a quick attack and exponential-ish decay
+        // Frequency sweep from f0 to f1 with a quick attack and exponential-ish decay.
+        // expSweep glides evenly in pitch (sounds natural for big drops) instead of in Hz.
         private static float[] Tone(float f0, float f1, float seconds, Wave wave, float gain,
-            float vibratoHz = 0f, float vibratoDepth = 0f)
+            float vibratoHz = 0f, float vibratoDepth = 0f, bool expSweep = false)
         {
             int n = Mathf.Max(1, (int)(seconds * Rate));
             var data = new float[n];
@@ -259,7 +291,7 @@ namespace Friendslop.Audio
             for (int i = 0; i < n; i++)
             {
                 float t = i / (float)n;
-                float f = Mathf.Lerp(f0, f1, t);
+                float f = expSweep ? f0 * Mathf.Pow(f1 / f0, t) : Mathf.Lerp(f0, f1, t);
                 if (vibratoHz > 0f) f *= 1f + Mathf.Sin(2f * Mathf.PI * vibratoHz * i / Rate) * vibratoDepth;
                 phase += f / Rate;
                 float p = (float)(phase - System.Math.Floor(phase));
@@ -303,6 +335,146 @@ namespace Friendslop.Audio
                 float white = (float)(rng.NextDouble() * 2.0 - 1.0);
                 y += (white - y) * lowpass;
                 data[i] = y * Envelope(t, attack) * gain * (lowpass < 0.2f ? 3f : 1f);
+            }
+            return data;
+        }
+
+        // Kick-drum style thump: sine whose pitch drops fast, hard attack, quick decay
+        private static float[] Thud(float f0, float f1, float seconds, float gain)
+        {
+            int n = Mathf.Max(1, (int)(seconds * Rate));
+            var data = new float[n];
+            double phase = 0;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)n;
+                float f = f1 + (f0 - f1) * Mathf.Exp(-t * 6f);
+                phase += f / Rate;
+                float env = Mathf.Min(1f, i / (Rate * 0.002f)) * Mathf.Exp(-t * 5f) * (1f - t);
+                data[i] = Mathf.Sin(2f * Mathf.PI * (float)phase) * env * gain;
+            }
+            return data;
+        }
+
+        // Gravel / crumbling: sparse little clicks of filtered noise that thin out over time.
+        // density = chance per sample of a new grain at the start.
+        private static float[] Crackle(float seconds, float gain, float density, int seed, bool bright = false)
+        {
+            int n = Mathf.Max(1, (int)(seconds * Rate));
+            var data = new float[n];
+            var rng = new System.Random(seed);
+            float grain = 0f, y = 0f;
+            float lowpass = bright ? 0.8f : 0.35f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)n;
+                if (rng.NextDouble() < density * (1f - t)) grain = 0.4f + (float)rng.NextDouble() * 0.6f;
+                grain *= 0.993f; // each grain rings for ~3ms
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                y += (white - y) * lowpass;
+                data[i] = y * grain * gain;
+            }
+            return data;
+        }
+
+        // Noise through a filter that opens from lp0 to lpPeak (at 35%) and closes to lp1: a whoosh
+        private static float[] NoiseSweep(float seconds, float gain, float lp0, float lpPeak, float lp1)
+        {
+            int n = Mathf.Max(1, (int)(seconds * Rate));
+            var data = new float[n];
+            var rng = new System.Random(n + 17);
+            float y = 0f, y2 = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)n;
+                float lp = t < 0.35f ? Mathf.Lerp(lp0, lpPeak, t / 0.35f) : Mathf.Lerp(lpPeak, lp1, (t - 0.35f) / 0.65f);
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                y += (white - y) * lp;
+                y2 += (y - y2) * lp; // two poles: a smoother, airier band
+                float env = Mathf.Sin(Mathf.PI * Mathf.Pow(t, 0.7f)); // swells in, fades out
+                data[i] = y2 * env * gain * (2f / Mathf.Max(0.05f, Mathf.Sqrt(lp)));
+            }
+            return data;
+        }
+
+        // A single sine ping with exponential decay, starting after `start` seconds
+        private static float[] Pluck(float freq, float seconds, float start, float gain, float decay = 12f)
+        {
+            int offset = (int)(start * Rate);
+            int n = (int)(seconds * Rate);
+            var data = new float[offset + n];
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float env = Mathf.Exp(-t * decay) * Mathf.Min(1f, t * 1000f);
+                data[offset + i] = Mathf.Sin(2f * Mathf.PI * freq * t) * env * gain;
+            }
+            return data;
+        }
+
+        // Coin chime: 25% pulse wave (the classic NES sound), bright attack, ringing decay
+        private static float[] Chime(float freq, float seconds, float start, float gain)
+        {
+            int offset = (int)(start * Rate);
+            int n = (int)(seconds * Rate);
+            var data = new float[offset + n];
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float p = freq * t % 1f;
+                float pulse = p < 0.25f ? 1f : -0.33f;
+                float env = Mathf.Min(1f, t * 800f) * (0.35f + 0.65f * Mathf.Exp(-t * 18f)) * (1f - i / (float)n);
+                data[offset + i] = pulse * env * gain;
+            }
+            return data;
+        }
+
+        // Brassy note: saw + square through a filter that opens on the attack, vibrato once it settles
+        private static float[] Brass(float freq, float seconds, float start, float gain)
+        {
+            int offset = (int)(start * Rate);
+            int n = (int)(seconds * Rate);
+            var data = new float[offset + n];
+            double phase = 0;
+            float y = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float f = freq * (1f + (t > 0.12f ? Mathf.Sin(2f * Mathf.PI * 5.5f * t) * 0.012f : 0f));
+                phase += f / Rate;
+                float p = (float)(phase - System.Math.Floor(phase));
+                float raw = (2f * p - 1f) * 0.6f + (p < 0.5f ? 0.4f : -0.4f);
+                float cutoff = 0.16f + 0.3f * Mathf.Exp(-t * 10f); // bright "blat" then mellower
+                y += (raw - y) * cutoff;
+                float env = Mathf.Min(1f, t / 0.015f) * (0.75f + 0.25f * Mathf.Exp(-t * 6f)) * Mathf.Min(1f, (n - i) / (Rate * 0.06f));
+                data[offset + i] = y * env * gain;
+            }
+            return data;
+        }
+
+        // One dog bark: hard attack, pitch jumps up then bends down, buzzy source with breath noise,
+        // filtered so it reads as a voice rather than a beep
+        private static float[] Bark(float pitch, int seed)
+        {
+            int n = (int)(0.17f * Rate);
+            var data = new float[n];
+            var rng = new System.Random(seed);
+            double phase = 0;
+            float y = 0f, y2 = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float f = (t < 0.025f ? Mathf.Lerp(330f, 640f, t / 0.025f) : Mathf.Lerp(640f, 240f, Mathf.Sqrt((t - 0.025f) / 0.145f))) * pitch;
+                phase += f / Rate;
+                float p = (float)(phase - System.Math.Floor(phase));
+                float voice = 2f * p - 1f;
+                float breath = (float)(rng.NextDouble() * 2.0 - 1.0);
+                float src = voice * 0.8f + breath * (0.25f + 0.5f * Mathf.Exp(-t * 40f)); // a rough burst at the start
+                y += (src - y) * 0.35f;
+                y2 += (y - y2) * 0.5f;
+                float growl = 1f - 0.25f * (0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * 55f * t));
+                float env = Mathf.Min(1f, t / 0.004f) * Mathf.Exp(-t * 14f);
+                data[i] = Mathf.Clamp(y2 * env * growl * 1.4f, -0.9f, 0.9f) * 0.55f;
             }
             return data;
         }

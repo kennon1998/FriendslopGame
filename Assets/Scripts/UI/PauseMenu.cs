@@ -157,6 +157,7 @@ namespace Friendslop.UI
             Section(ref ly, leftX, colW, s, "SOUND");
             GameSettings.MasterVolume = Slider(ref ly, leftX, colW, rowH, s, "Master volume", GameSettings.MasterVolume, 0f, 1f, $"{GameSettings.MasterVolume * 100f:0}%");
             GameSettings.EffectsVolume = Slider(ref ly, leftX, colW, rowH, s, "Effects volume", GameSettings.EffectsVolume, 0f, 1f, $"{GameSettings.EffectsVolume * 100f:0}%");
+            GameSettings.MusicVolume = Slider(ref ly, leftX, colW, rowH, s, "Music volume", GameSettings.MusicVolume, 0f, 1f, $"{GameSettings.MusicVolume * 100f:0}%");
             ly += 16f * s;
             Section(ref ly, leftX, colW, s, "CONTROLS");
             GameSettings.MouseSensitivity = Slider(ref ly, leftX, colW, rowH, s, "Mouse sensitivity", GameSettings.MouseSensitivity, 0.1f, 3f, $"{GameSettings.MouseSensitivity:0.00}x");

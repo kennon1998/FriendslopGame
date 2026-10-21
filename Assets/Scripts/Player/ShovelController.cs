@@ -101,6 +101,8 @@ namespace Friendslop.Player
                 bounceCombine = PhysicsMaterialCombine.Minimum,
             };
 
+            if (GetComponent<MovementSounds>() == null) gameObject.AddComponent<MovementSounds>(); // steps, landings, falling out
+
             modelGen = GetComponent<ShovelModelGenerator>();
             if (modelGen != null && shovelType != null)
             {
