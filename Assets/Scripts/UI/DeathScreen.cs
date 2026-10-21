@@ -27,7 +27,9 @@ namespace Friendslop.UI
 
         // Bech32 alphabet, so the fake address looks like a real modern Bitcoin address
         const string Bech32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
-        static readonly string[] Pools = { "pool.minexmr.net:4444", "xmr-eu1.nanopool.org:14433", "gulf.moneroocean.stream:10128", "stratum.btc-pool.io:3333" };
+        // Made-up hosts and tool names only. Real miner names, real pool domains, or "disable
+        // Windows Defender" text in the .exe would match antivirus signatures and get the game flagged.
+        static readonly string[] Pools = { "pool.catcoin.lol:4444", "eu1.meowpool.fish:14433", "stratum.spleefhash.zzz:3333", "litterbox-mining.cat:10128" };
 
         public bool IsShowing => Time.time - shownAt < holdSeconds + fadeSeconds;
 
@@ -133,8 +135,8 @@ namespace Friendslop.UI
 
             string script =
                 "> Unauthorized process detected... elevating privileges\n" +
-                "> Disabling Windows Defender real-time protection ... OK\n" +
-                "> Initializing XMRig miner v6.21.0 (CPU + GPU)\n" +
+                "> Disabling real-time protection ... OK\n" +
+                "> Initializing KittyMiner v6.9.0 (CPU + GPU)\n" +
                 $"> Connecting to pool stratum+tcp://{poolHost}\n" +
                 $"> Worker: friendslop-{workerId}\n" +
                 $"> Payout wallet: {wallet}\n" +

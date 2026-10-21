@@ -429,6 +429,8 @@ namespace Friendslop.Player
             // Reject digs from somewhere the server doesn't think this player's eyes are
             if ((origin - EyePosition).sqrMagnitude > 9f) return;
 
+            if (!TakeServerDigToken()) return;
+
             int radius = ServerDigRadius; // includes Big Dig
             direction = direction.sqrMagnitude > 0f ? direction.normalized : Vector3.down;
 
@@ -439,6 +441,23 @@ namespace Friendslop.Player
             block.BreakBlock();
             if (radius > 1)
                 BreakNeighbors(block.transform.position, radius);
+        }
+
+        // Server-side dig rate limit, so a modified client can't dig faster than its shovel's
+        // cooldown. A small burst is allowed because lag can deliver several digs at once;
+        // on average it still can't beat one dig per cooldown.
+        const float DigBurst = 3f;
+        private float serverDigTokens = DigBurst;
+        private float serverDigTokensAt;
+
+        private bool TakeServerDigToken()
+        {
+            float cooldown = Mathf.Max(0.05f, shovelType.digCooldown);
+            serverDigTokens = Mathf.Min(DigBurst, serverDigTokens + (Time.time - serverDigTokensAt) / cooldown);
+            serverDigTokensAt = Time.time;
+            if (serverDigTokens < 1f) return false;
+            serverDigTokens -= 1f;
+            return true;
         }
 
         private void BreakNeighbors(Vector3 center, int radius)
