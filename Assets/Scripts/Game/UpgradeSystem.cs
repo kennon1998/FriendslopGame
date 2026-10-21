@@ -66,7 +66,7 @@ namespace Friendslop.Game
     {
         public ulong clientId;
         public int coins;
-        public int roundPickups; // coins picked up this round (shop summary)
+        public int roundPickups; // coins mined this round (shop summary)
         public int roundBonus;   // catch-up coins from this round
         public bool shopDone;
         public bool Equals(Wallet other) =>
@@ -508,7 +508,6 @@ namespace Friendslop.Game
                 new() { upgradeName = "Dig Radius", description = "Each dig breaks 1 more block, in the direction you face", type = UpgradeType.DigRadius, category = UpgradeCategory.Mining, value = 1f, cost = 9, costPerStack = 3, maxStacks = 3, icon = "[ ]" },
                 // Utility
                 new() { upgradeName = "Block Decay Immunity", description = "Blocks you step on take 2.5x as long to crumble", type = UpgradeType.DecayResist, category = UpgradeCategory.Utility, value = 1.5f, cost = 7, maxStacks = 3, icon = "#" },
-                new() { upgradeName = "Coin Magnet", description = "Grab coins from 5 blocks away", type = UpgradeType.CoinMagnet, category = UpgradeCategory.Utility, value = 5f, cost = 9, maxStacks = 1, icon = "U" },
                 new() { upgradeName = "Ghost Step", description = "For 8s, blocks you walk on don't start crumbling. Once per round", type = UpgradeType.GhostStep, category = UpgradeCategory.Utility, value = 8f, cost = 11, maxStacks = 1, icon = "o o" },
                 // Sabotage (one equipped at a time)
                 new() { upgradeName = "Earthquake", description = "Crack every block on your floor to 70% broken. Once per round", type = UpgradeType.Earthquake, category = UpgradeCategory.Sabotage, value = 0.7f, cost = 15, maxStacks = 1, icon = "/\\/" },

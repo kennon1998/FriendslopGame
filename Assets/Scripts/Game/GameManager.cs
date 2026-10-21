@@ -353,7 +353,7 @@ namespace Friendslop.Game
 
             arenaManager?.SetLevel(roundNumber.Value - 1); // block texture rotates each round
             arenaManager?.ResetArena();
-            arenaManager?.SpawnCoins();
+            // No coins lying around any more: they only come from mining and the catch-up bonus
             networkSetup?.RespawnAllPlayers();
             Upgrades?.OnRoundStarting(); // abilities recharge, round coin tallies reset
 

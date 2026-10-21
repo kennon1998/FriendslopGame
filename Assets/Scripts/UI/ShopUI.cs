@@ -254,8 +254,8 @@ namespace Friendslop.UI
             GUI.Label(R(1544, 46, 330, 64), wallet.coins.ToString(), bigStyle);
             GUI.color = new Color(1f, 1f, 1f, 0.75f);
             string summary = wallet.roundBonus > 0
-                ? $"+{wallet.roundPickups} found, +{wallet.roundBonus} catch-up bonus"
-                : $"+{wallet.roundPickups} found this round";
+                ? $"+{wallet.roundPickups} mined, +{wallet.roundBonus} catch-up bonus"
+                : $"+{wallet.roundPickups} mined this round";
             GUI.Label(R(1450, 108, 430, 32), summary, smallStyle);
             GUI.color = Color.white;
         }
