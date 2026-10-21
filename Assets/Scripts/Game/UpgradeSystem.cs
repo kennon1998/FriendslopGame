@@ -37,12 +37,17 @@ namespace Friendslop.Game
         [Tooltip("Strength per stack (unit depends on the upgrade, see its accessor)")]
         public float value;
         public int cost = 4;
+        [Tooltip("Each stack you already own adds this much to the next one's price")]
+        public int costPerStack = 2;
         [Tooltip("1 = one-time buy")]
         public int maxStacks = 5;
         [Tooltip("Short text icon on the shop card")]
         public string icon = "?";
 
         public bool IsSabotage => category == UpgradeCategory.Sabotage;
+
+        // Price of the next stack when you already own `owned`
+        public int PriceAt(int owned) => cost + costPerStack * Mathf.Max(0, owned);
     }
 
     // One upgrade a player owns. Synced to everyone: the owner moves with it, others draw it.
@@ -81,13 +86,12 @@ namespace Friendslop.Game
         public int minOffers = 3;
         public int maxOffers = 4;
 
+        // No cap on saved-up coins. (Bonus fields renamed when lowered from 10/2 so old scene values can't stick)
         [Header("Coins")]
-        [Tooltip("Unspent coins can't go above this, so players spend instead of hoarding")]
-        public int maxCoins = 25;
         [Tooltip("Catch-up bonus for the first cat out each round...")]
-        public int firstOutBonus = 10;
+        public int firstOutBonusCoins = 6;
         [Tooltip("...sliding down to this for the last one out before the winner (the winner gets none)")]
-        public int lastOutBonus = 2;
+        public int lastOutBonusCoins = 1;
 
         [Header("Limits")]
         [Tooltip("Dig radius cap including Dig Radius stacks (4 = 7x7 crater)")]
@@ -108,7 +112,7 @@ namespace Friendslop.Game
         // Local player only: drive the HUD pops, sounds and the shopkeeper's lines
         public event System.Action OnShopOpened;
         public event System.Action<int, bool, string> OnPurchaseResult; // item index, ok, reason
-        public event System.Action<int, int, bool> OnCoinsAwarded;      // gained, offered, isBonus
+        public event System.Action<int, bool> OnCoinsAwarded;           // amount, isBonus
 
         private void Awake()
         {
@@ -249,19 +253,16 @@ namespace Friendslop.Game
             return wallets.Count - 1;
         }
 
-        // Returns how many coins actually fit under the cap
-        public int AddCoins(ulong clientId, int amount, bool isBonus)
+        public void AddCoins(ulong clientId, int amount, bool isBonus)
         {
-            if (!IsServer || amount <= 0) return 0;
+            if (!IsServer || amount <= 0) return;
             int i = EnsureWallet(clientId);
             var w = wallets[i];
-            int gained = Mathf.Clamp(maxCoins - w.coins, 0, amount);
-            w.coins += gained;
-            if (isBonus) w.roundBonus += gained;
-            else w.roundPickups += gained;
+            w.coins += amount;
+            if (isBonus) w.roundBonus += amount;
+            else w.roundPickups += amount;
             wallets[i] = w;
-            CoinsAwardedClientRpc(gained, amount, isBonus, To(clientId));
-            return gained;
+            CoinsAwardedClientRpc(amount, isBonus, To(clientId));
         }
 
         // Catch-up: the earlier you're out, the more you get. outIndex 0 = first out this round.
@@ -270,9 +271,9 @@ namespace Friendslop.Game
             if (!IsServer) return;
             int losers = playersAtStart - 1; // everyone except the winner
             float t = losers <= 1 ? 0f : Mathf.Clamp01(outIndex / (float)(losers - 1));
-            int bonus = Mathf.RoundToInt(Mathf.Lerp(firstOutBonus, lastOutBonus, t));
-            int gained = AddCoins(clientId, bonus, isBonus: true);
-            Debug.Log($"[Friendslop] {Game?.NameOf(clientId)} out #{outIndex + 1}: +{gained} catch-up coins");
+            int bonus = Mathf.RoundToInt(Mathf.Lerp(firstOutBonusCoins, lastOutBonusCoins, t));
+            AddCoins(clientId, bonus, isBonus: true);
+            Debug.Log($"[Friendslop] {Game?.NameOf(clientId)} out #{outIndex + 1}: +{bonus} catch-up coins");
         }
 
         // ===================== Server: match / round lifecycle =====================
@@ -398,9 +399,10 @@ namespace Friendslop.Game
             var item = shopItems[itemIndex];
             int level = GetUpgradeLevel(clientId, item.type);
             if (level >= item.maxStacks) return "Already maxed out";
-            if (wallet.coins < item.cost) return "Not enough coins";
+            int price = item.PriceAt(level);
+            if (wallet.coins < price) return "Not enough coins";
 
-            wallet.coins -= item.cost;
+            wallet.coins -= price;
             wallets[w] = wallet;
 
             // One sabotage tool at a time: a new one replaces the old
@@ -426,7 +428,7 @@ namespace Friendslop.Game
                 stacks.Add(new UpgradeStack { clientId = clientId, type = (int)item.type, stacks = 1 });
             }
 
-            Debug.Log($"[Friendslop] {Game.NameOf(clientId)} bought {item.upgradeName} (level {level + 1}) for {item.cost}, {wallet.coins} left");
+            Debug.Log($"[Friendslop] {Game.NameOf(clientId)} bought {item.upgradeName} (level {level + 1}) for {price}, {wallet.coins} left");
             return null;
         }
 
@@ -464,11 +466,11 @@ namespace Friendslop.Game
         }
 
         [ClientRpc]
-        private void CoinsAwardedClientRpc(int gained, int offered, bool isBonus, ClientRpcParams rpcParams = default)
+        private void CoinsAwardedClientRpc(int amount, bool isBonus, ClientRpcParams rpcParams = default)
         {
             if (isBonus) Audio.SoundFx.Play2D(Audio.Sound.CoinBonus, 0.7f);
-            else Audio.SoundFx.Play2D(Audio.Sound.CoinPickup, gained > 0 ? 0.6f : 0.3f, Random.Range(0.97f, 1.06f));
-            OnCoinsAwarded?.Invoke(gained, offered, isBonus);
+            else Audio.SoundFx.Play2D(Audio.Sound.CoinPickup, 0.6f, Random.Range(0.97f, 1.06f));
+            OnCoinsAwarded?.Invoke(amount, isBonus);
         }
 
         // ===================== Data =====================
@@ -480,20 +482,20 @@ namespace Friendslop.Game
             shopItems = new List<SpleefUpgrade>
             {
                 // Movement
-                new() { upgradeName = "Jump Height", description = "Jump 15% higher", type = UpgradeType.JumpHeight, category = UpgradeCategory.Movement, value = 0.15f, cost = 4, maxStacks = 5, icon = "^" },
-                new() { upgradeName = "Move Speed", description = "Run 10% faster", type = UpgradeType.MoveSpeed, category = UpgradeCategory.Movement, value = 0.1f, cost = 4, maxStacks = 5, icon = ">>" },
-                new() { upgradeName = "Feather Fall", description = "Float down gently and land without the bump", type = UpgradeType.FeatherFall, category = UpgradeCategory.Movement, value = 6f, cost = 3, maxStacks = 1, icon = "v" },
+                new() { upgradeName = "Jump Height", description = "Jump 15% higher", type = UpgradeType.JumpHeight, category = UpgradeCategory.Movement, value = 0.15f, cost = 6, maxStacks = 5, icon = "^" },
+                new() { upgradeName = "Move Speed", description = "Run 10% faster", type = UpgradeType.MoveSpeed, category = UpgradeCategory.Movement, value = 0.1f, cost = 6, maxStacks = 5, icon = ">>" },
+                new() { upgradeName = "Feather Fall", description = "Float down gently and land without the bump", type = UpgradeType.FeatherFall, category = UpgradeCategory.Movement, value = 6f, cost = 5, maxStacks = 1, icon = "v" },
                 // Mining
-                new() { upgradeName = "Dig Speed", description = "Dig 20% faster", type = UpgradeType.DigSpeed, category = UpgradeCategory.Mining, value = 0.2f, cost = 5, maxStacks = 5, icon = "!" },
-                new() { upgradeName = "Dig Radius", description = "Dig 1 more block out in every direction", type = UpgradeType.DigRadius, category = UpgradeCategory.Mining, value = 1f, cost = 5, maxStacks = 3, icon = "[ ]" },
+                new() { upgradeName = "Dig Speed", description = "Dig 20% faster", type = UpgradeType.DigSpeed, category = UpgradeCategory.Mining, value = 0.2f, cost = 7, maxStacks = 5, icon = "!" },
+                new() { upgradeName = "Dig Radius", description = "Dig 1 more block out in every direction", type = UpgradeType.DigRadius, category = UpgradeCategory.Mining, value = 1f, cost = 9, costPerStack = 3, maxStacks = 3, icon = "[ ]" },
                 // Utility
-                new() { upgradeName = "Block Decay Immunity", description = "Blocks you step on crumble 50% slower", type = UpgradeType.DecayResist, category = UpgradeCategory.Utility, value = 1f, cost = 5, maxStacks = 3, icon = "#" },
-                new() { upgradeName = "Coin Magnet", description = "Grab coins from 3 blocks away", type = UpgradeType.CoinMagnet, category = UpgradeCategory.Utility, value = 3f, cost = 6, maxStacks = 1, icon = "U" },
-                new() { upgradeName = "Ghost Step", description = "For 5s, blocks you walk on don't start crumbling. Once per round", type = UpgradeType.GhostStep, category = UpgradeCategory.Utility, value = 5f, cost = 8, maxStacks = 1, icon = "o o" },
+                new() { upgradeName = "Block Decay Immunity", description = "Blocks you step on crumble 50% slower", type = UpgradeType.DecayResist, category = UpgradeCategory.Utility, value = 1f, cost = 7, maxStacks = 3, icon = "#" },
+                new() { upgradeName = "Coin Magnet", description = "Grab coins from 3 blocks away", type = UpgradeType.CoinMagnet, category = UpgradeCategory.Utility, value = 3f, cost = 9, maxStacks = 1, icon = "U" },
+                new() { upgradeName = "Ghost Step", description = "For 5s, blocks you walk on don't start crumbling. Once per round", type = UpgradeType.GhostStep, category = UpgradeCategory.Utility, value = 5f, cost = 11, maxStacks = 1, icon = "o o" },
                 // Sabotage (one equipped at a time)
-                new() { upgradeName = "Earthquake", description = "Crack every block on your floor to half broken. Once per round", type = UpgradeType.Earthquake, category = UpgradeCategory.Sabotage, value = 0.5f, cost = 10, maxStacks = 1, icon = "/\\/" },
-                new() { upgradeName = "Blind Toss", description = "Throw dirt at the nearest cat: 3s of blurry eyes. Once per round", type = UpgradeType.BlindToss, category = UpgradeCategory.Sabotage, value = 3f, cost = 8, maxStacks = 1, icon = "@" },
-                new() { upgradeName = "Ice Patch", description = "The 3x3 blocks around you turn to ice for 5s; everyone else slides. Once per round", type = UpgradeType.IcePatch, category = UpgradeCategory.Sabotage, value = 5f, cost = 9, maxStacks = 1, icon = "*" },
+                new() { upgradeName = "Earthquake", description = "Crack every block on your floor to half broken. Once per round", type = UpgradeType.Earthquake, category = UpgradeCategory.Sabotage, value = 0.5f, cost = 15, maxStacks = 1, icon = "/\\/" },
+                new() { upgradeName = "Blind Toss", description = "Throw dirt at the nearest cat: 3s of blurry eyes. Once per round", type = UpgradeType.BlindToss, category = UpgradeCategory.Sabotage, value = 3f, cost = 12, maxStacks = 1, icon = "@" },
+                new() { upgradeName = "Ice Patch", description = "The 3x3 blocks around you turn to ice for 5s; everyone else slides. Once per round", type = UpgradeType.IcePatch, category = UpgradeCategory.Sabotage, value = 5f, cost = 13, maxStacks = 1, icon = "*" },
             };
         }
     }

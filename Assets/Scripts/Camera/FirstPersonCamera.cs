@@ -38,6 +38,16 @@ namespace Friendslop.Camera
             UpdateCursor();
 
             if (cam == null) cam = GetComponent<UnityEngine.Camera>();
+
+            // Between rounds the 3D shop room has the camera
+            if (Friendslop.UI.ShopStage.Active)
+            {
+                IsSpectating = true; // no crosshair or effect badges in the shop
+                SetBlur(false);
+                Friendslop.UI.ShopStage.Current.ApplyCamera(transform, cam);
+                return;
+            }
+
             if (cam != null) cam.fieldOfView = GameSettings.FieldOfView;
 
             var local = ShovelController.Local;

@@ -66,6 +66,7 @@ namespace Friendslop.UI
         private GameState lastState;
         private bool doneClicked;
         private float buyBusyUntil;
+        private int[] shownOffers;
 
         private string line = "";
         private float lineAt;
@@ -93,6 +94,18 @@ namespace Friendslop.UI
                 if (state == GameState.Shop) OnShopOpened();
                 lastState = state;
             }
+
+            // The 3D shop room (if the art packs are set up), showing this machine's offers
+            var stage = ShopStage.Ensure();
+            if (IsOpen && stage.Available)
+            {
+                if (!ShopStage.Active || shownOffers != upgrades.LocalOffers)
+                {
+                    shownOffers = upgrades.LocalOffers;
+                    stage.Show(shownOffers);
+                }
+            }
+            else if (ShopStage.Active) stage.Hide();
 
             if (IsOpen && Time.unscaledTime - lineAt > idleLineSeconds + line.Length / typeSpeed)
                 Say(Pick(IdleLines));
@@ -124,6 +137,7 @@ namespace Friendslop.UI
                 var item = itemIndex >= 0 && itemIndex < upgrades.shopItems.Count ? upgrades.shopItems[itemIndex] : null;
                 Say(Pick(item != null && item.IsSabotage ? SabotageLines : BuyLines));
                 happyAt = Time.unscaledTime;
+                if (ShopStage.Active) ShopStage.Current.Celebrate(itemIndex);
                 if (Random.value < 0.5f) Audio.SoundFx.Play2D(Audio.Sound.Woof, 0.5f, Random.Range(1f, 1.15f));
             }
             else
@@ -163,15 +177,25 @@ namespace Friendslop.UI
             bool done = doneClicked || wallet.shopDone;
             var offers = upgrades.LocalOffers;
 
-            DrawWall();
-            DrawSign();
+            // 3D room: the scene is the backdrop and the cards sit along the bottom.
+            // Otherwise the 2D pixel-art shop (asset packs not set up).
+            bool room = ShopStage.Active;
+            if (room)
+            {
+                Fill(new Rect(0, oy + 690f * s, Screen.width, Screen.height), new Color(0.05f, 0.03f, 0.02f, 0.55f));
+            }
+            else
+            {
+                DrawWall();
+                DrawSign();
+                DrawDog();
+                DrawCounter(offers);
+            }
             DrawTimer(done);
             DrawWallet(wallet);
-            DrawDog();
-            DrawBubble();
-            DrawCounter(offers);
-            DrawCards(offers, wallet, done);
-            DrawFooter(done);
+            DrawBubble(room);
+            DrawCards(offers, wallet, done, room ? 712f : 400f);
+            DrawFooter(done, room);
         }
 
         private void Fill(Rect r, Color c)
@@ -227,7 +251,7 @@ namespace Friendslop.UI
             Rounded(box, new Color(0f, 0f, 0f, 0.45f));
             GUI.DrawTexture(R(1474, 50, 56, 56), coinIcon);
             GUI.color = new Color(1f, 0.85f, 0.3f);
-            GUI.Label(R(1544, 46, 330, 64), $"{wallet.coins} / {upgrades.maxCoins}", bigStyle);
+            GUI.Label(R(1544, 46, 330, 64), wallet.coins.ToString(), bigStyle);
             GUI.color = new Color(1f, 1f, 1f, 0.75f);
             string summary = wallet.roundBonus > 0
                 ? $"+{wallet.roundPickups} found, +{wallet.roundBonus} catch-up bonus"
@@ -268,12 +292,21 @@ namespace Friendslop.UI
             }
         }
 
-        private void DrawBubble()
+        private void DrawBubble(bool room)
         {
             var bubble = R(1110, 150, 560, 116);
+            var tail = R(1092, 192, 34, 34);
+            // In the 3D room, float it up and to the right of Barkley's head
+            var head = room ? ShopStage.Current.DogHeadOnScreen() : null;
+            if (head.HasValue)
+            {
+                float bx = Mathf.Clamp(head.Value.x + 90f * s, 10f, Screen.width - 570f * s);
+                float by = Mathf.Clamp(head.Value.y - 190f * s, 160f * s, Screen.height - 400f * s);
+                bubble = new Rect(bx, by, 560f * s, 116f * s);
+                tail = new Rect(bx - 12f * s, by + bubble.height - 34f * s, 34f * s, 34f * s);
+            }
             // Tail: a white diamond poking toward Barkley
             var matrix = GUI.matrix;
-            var tail = R(1092, 192, 34, 34);
             GUIUtility.RotateAroundPivot(45f, tail.center);
             Fill(tail, Color.white);
             GUI.matrix = matrix;
@@ -327,42 +360,44 @@ namespace Friendslop.UI
             _ => Color.gray,
         };
 
-        private void DrawCards(int[] offers, Wallet wallet, bool done)
+        private void DrawCards(int[] offers, Wallet wallet, bool done, float top)
         {
             if (offers.Length == 0)
             {
-                GUI.Label(R(0, 520, 1920, 60), "Barkley has nothing for you this time. You'll be in the next round!", labelStyle);
+                GUI.Label(R(0, top + 100, 1920, 60), "Barkley has nothing for you this time. You'll be in the next round!", labelStyle);
                 return;
             }
 
-            const float w = 390f, h = 410f, gap = 34f;
+            const float w = 340f, h = 300f, gap = 26f;
             float total = offers.Length * w + (offers.Length - 1) * gap;
-            float x = (1920f - total) / 2f;
+            float x = (1920f - total) / 2f - (ShopStage.Active ? 110f : 0f); // leave room for the Done button
             var sabotage = upgrades.GetSabotage(Me);
+            int hovered = -1;
 
             for (int slot = 0; slot < offers.Length; slot++, x += w + gap)
             {
                 var item = ItemAt(offers[slot]);
                 if (item == null) continue;
                 int level = upgrades.GetUpgradeLevel(Me, item.type);
+                int price = item.PriceAt(level);
                 bool maxed = level >= item.maxStacks;
                 Color cat = CategoryColor(item.category);
 
-                var card = R(x, 392, w, h);
+                var card = R(x, top, w, h);
+                if (card.Contains(Event.current.mousePosition)) hovered = slot;
+                bool lift = hovered == slot;
+                if (lift) card.y -= 8f * s;
                 Rounded(new Rect(card.x + 8f * s, card.y + 8f * s, card.width, card.height), new Color(0f, 0f, 0f, 0.3f));
-                Rounded(card, new Color(0.97f, 0.93f, 0.84f));
-                Fill(R(x, 392 + 16, w, 40), cat);
+                Rounded(card, lift ? new Color(1f, 0.98f, 0.9f) : new Color(0.97f, 0.93f, 0.84f));
+                float y0 = card.y / s - oy / s; // card top in layout units (follows the hover lift)
+                Fill(R(x, y0 + 14, w, 36), cat);
                 GUI.color = new Color(0.1f, 0.06f, 0.03f);
-                GUI.Label(R(x, 392 + 16, w, 40), item.category.ToString().ToUpperInvariant(), cardSmall);
-
-                // Icon
-                Rounded(R(x + w / 2f - 46f, 392 + 70, 92, 80), cat);
-                GUI.Label(R(x + w / 2f - 46f, 392 + 70, 92, 80), item.icon, glyphStyle);
+                GUI.Label(R(x, y0 + 14, w, 36), $"{item.icon}   {item.category.ToString().ToUpperInvariant()}", cardSmall);
 
                 GUI.color = new Color(0.12f, 0.08f, 0.05f);
-                GUI.Label(R(x + 16, 392 + 158, w - 32, 44), item.upgradeName, cardTitle);
+                GUI.Label(R(x + 12, y0 + 56, w - 24, 42), item.upgradeName, cardTitle);
                 GUI.color = new Color(0.25f, 0.18f, 0.12f);
-                GUI.Label(R(x + 22, 392 + 200, w - 44, 84), item.description, cardText);
+                GUI.Label(R(x + 18, y0 + 98, w - 36, 80), item.description, cardText);
 
                 // Stacks you already have
                 string stackText;
@@ -375,23 +410,24 @@ namespace Friendslop.UI
                 var key = Player.AbilityInput.KeyFor(item.type);
                 if (key != KeyCode.None) stackText += $"   -   key {key}";
                 GUI.color = new Color(0.35f, 0.25f, 0.15f);
-                GUI.Label(R(x + 16, 392 + 284, w - 32, 30), stackText, cardSmall);
+                GUI.Label(R(x + 12, y0 + 182, w - 24, 28), stackText, cardSmall);
                 GUI.color = Color.white;
 
-                // Price and buy button
-                GUI.DrawTexture(R(x + 26, 392 + 330, 44, 44), coinIcon);
+                // Price (climbs with each stack you own) and buy button
+                GUI.DrawTexture(R(x + 20, y0 + 226, 44, 44), coinIcon);
                 GUI.color = new Color(0.45f, 0.3f, 0.05f);
-                GUI.Label(R(x + 76, 392 + 326, 80, 52), item.cost.ToString(), cardTitle);
+                GUI.Label(R(x + 66, y0 + 222, 70, 52), maxed ? "-" : price.ToString(), cardTitle);
                 GUI.color = Color.white;
 
                 string label = maxed ? (item.IsSabotage ? "EQUIPPED" : item.maxStacks == 1 ? "OWNED" : "MAXED")
                     : done ? "DONE"
-                    : wallet.coins < item.cost ? $"NEED {item.cost - wallet.coins} MORE"
+                    : wallet.coins < price ? $"NEED {price - wallet.coins} MORE"
                     : "BUY";
                 bool canBuy = label == "BUY" && Time.unscaledTime >= buyBusyUntil;
+                if (ShopStage.Active) ShopStage.Current.SetAvailable(slot, !maxed && wallet.coins >= price);
                 GUI.enabled = canBuy;
                 GUI.backgroundColor = canBuy ? new Color(0.35f, 0.85f, 0.4f) : new Color(0.6f, 0.6f, 0.6f);
-                if (GUI.Button(R(x + 160, 392 + 328, w - 186, 54), label, buttonStyle))
+                if (GUI.Button(R(x + 140, y0 + 222, w - 160, 54), label, buttonStyle))
                 {
                     buyBusyUntil = Time.unscaledTime + 0.6f; // until the server answers
                     upgrades.BuyServerRpc(slot);
@@ -399,9 +435,12 @@ namespace Friendslop.UI
                 GUI.enabled = true;
                 GUI.backgroundColor = Color.white;
             }
+
+            // Lifts the matching item on the 3D counter
+            if (ShopStage.Active && Event.current.type == EventType.Repaint) ShopStage.Current.SetHovered(hovered);
         }
 
-        private void DrawFooter(bool done)
+        private void DrawFooter(bool done, bool room)
         {
             // What you're carrying into the next round
             var owned = new System.Text.StringBuilder();
@@ -413,13 +452,15 @@ namespace Friendslop.UI
                 owned.Append(item.maxStacks > 1 ? $"{item.upgradeName} x{level}" : item.upgradeName);
             }
             GUI.color = new Color(1f, 1f, 1f, 0.8f);
-            GUI.Label(R(0, 830, 1920, 34), owned.Length > 0 ? $"Your upgrades:   {owned}" : "No upgrades yet. Coins on high floors are worth the risk!", smallStyle);
+            GUI.Label(R(0, room ? 1028 : 760, 1920, 34), owned.Length > 0 ? $"Your upgrades:   {owned}" : "No upgrades yet. Coins on high floors are worth the risk!", smallStyle);
             GUI.color = Color.white;
 
+            // 3D room: Done sits to the right of the cards; 2D: centered underneath
+            var doneRect = room ? R(1640, 760, 250, 200) : R(740, 900, 440, 86);
             if (!done)
             {
                 GUI.backgroundColor = new Color(1f, 0.8f, 0.3f);
-                if (GUI.Button(R(740, 900, 440, 86), "DONE SHOPPING", buttonStyle))
+                if (GUI.Button(doneRect, room ? "DONE\nSHOPPING" : "DONE SHOPPING", buttonStyle))
                 {
                     doneClicked = true;
                     upgrades.DoneShoppingServerRpc();
@@ -431,7 +472,8 @@ namespace Friendslop.UI
             else
             {
                 int ready = upgrades.ShoppersDoneCount(out int total);
-                GUI.Label(R(0, 910, 1920, 60), ready >= total ? "Everyone's ready! Here we go..." : $"Waiting for the others...  ({ready}/{total} ready)", labelStyle);
+                string waiting = ready >= total ? "Everyone's ready!\nHere we go..." : $"Waiting for the others...\n({ready}/{total} ready)";
+                GUI.Label(room ? doneRect : R(0, 910, 1920, 60), room ? waiting : waiting.Replace("\n", "  "), labelStyle);
             }
         }
 

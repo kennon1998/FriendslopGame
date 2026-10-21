@@ -20,8 +20,9 @@ namespace Friendslop.Game
     {
         [Header("Coins")]
         [Tooltip("Coins on the top floor each round; floors below scale evenly down to the bottom count")]
-        public int coinsTopFloor = 15;
-        public int coinsBottomFloor = 5;
+        // (Renamed when lowered from 15/5 so old scene values can't stick)
+        public int coinsOnTopFloor = 8;
+        public int coinsOnBottomFloor = 3;
         [Tooltip("How close (body center to coin) counts as touching it")]
         public float coinTouchRadius = 0.8f;
         [Tooltip("Coin center height above the block's top face")]
@@ -49,9 +50,9 @@ namespace Friendslop.Game
 
         public int CoinsOnFloor(int floor)
         {
-            if (floorCount <= 1) return coinsTopFloor;
+            if (floorCount <= 1) return coinsOnTopFloor;
             float t = Mathf.Clamp01(floor / (float)(floorCount - 1));
-            return Mathf.RoundToInt(Mathf.Lerp(coinsTopFloor, coinsBottomFloor, t));
+            return Mathf.RoundToInt(Mathf.Lerp(coinsOnTopFloor, coinsOnBottomFloor, t));
         }
 
         // ===================== Server =====================

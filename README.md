@@ -16,20 +16,22 @@ A multiplayer spleef game where every player IS a different type of shovel. Brea
 5. **Spork** - The forbidden shovel. Chaotic energy.
 
 ## Coins and the Shop (catch-up mechanic)
-- **Coins** sit on blocks on every floor each round: 15 on the top floor down to 5 on the bottom, so the riskier floors pay more. Walk over one to grab it. If its block breaks, the coin falls and is lost.
-- **Catch-up bonus**: getting knocked out pays bonus coins. The first one out gets 10, sliding down to 2 for the last one out before the winner. The winner gets no bonus.
-- **Wallet cap**: you can hold at most 25 unspent coins, so spend them.
-- **Shop**: after every round except the final one, everyone shops at Barkley's Dig Depot. Barkley is the dog shopkeeper; he's just for flavor. Each player gets 3 or 4 random offers. The next round starts 3 seconds after everyone presses Done, or when the 15 second timer runs out.
+- **Coins** sit on blocks on every floor each round: 8 on the top floor down to 3 on the bottom, so the riskier floors pay more. Walk over one to grab it. If its block breaks, the coin falls and is lost.
+- **Catch-up bonus**: getting knocked out pays bonus coins. The first one out gets 6, sliding down to 1 for the last one out before the winner. The winner gets no bonus.
+- **No coin cap**: save up as many as you like.
+- **Shop**: after every round except the final one, everyone shops at Barkley's Dig Depot, a 3D cafe built from the Mnostva interior pack, with Barkley (the RSG German Shepherd) behind the counter. He's just for flavor. If the art packs are missing, a 2D pixel-art shop is used instead. Each player gets 3 or 4 random offers. The next round starts 3 seconds after everyone presses Done, or when the 20 second timer runs out.
 - Upgrades reset when a new match starts.
 
 ## Shop Upgrades (UpgradeSystem.PopulateDefaultUpgrades)
-Cost in coins, then the stack limit.
-- **Movement** (Blue): Jump Height +15% (4, max 5), Move Speed +10% (4, max 5), Feather Fall: gentle fall, no landing bump (3, one-time)
-- **Mining** (Gold): Dig Speed +20% (5, max 5), Dig Radius +1 block (5, max 3)
-- **Utility** (Green): Block Decay Immunity: blocks you step on crumble 50% slower (5, max 3), Coin Magnet: 3 block reach (6, one-time), Ghost Step [G]: blocks you walk on don't start crumbling for 5s, once per round (8, one-time)
-- **Sabotage** (Red): one tool at a time (buying another replaces it), each usable once per round. Earthquake [Q]: every block on your floor cracks to 50% (10). Blind Toss [E]: dirt in the nearest cat's eyes, 3s blur (8). Ice Patch [R]: the 3x3 blocks under you turn to ice for 5s and everyone else slides (9)
+Base cost in coins (each stack you already own adds +2, or +3 for Dig Radius), then the stack limit.
+- **Movement** (Blue): Jump Height +15% (6, max 5), Move Speed +10% (6, max 5), Feather Fall: gentle fall, no landing bump (5, one-time)
+- **Mining** (Gold): Dig Speed +20% (7, max 5), Dig Radius +1 block (9, max 3)
+- **Utility** (Green): Block Decay Immunity: blocks you step on crumble 50% slower (7, max 3), Coin Magnet: 3 block reach (9, one-time), Ghost Step [G]: blocks you walk on don't start crumbling for 5s, once per round (11, one-time)
+- **Sabotage** (Red): one tool at a time (buying another replaces it), each usable once per round. Earthquake [Q]: every block on your floor cracks to 50% (15). Blind Toss [E]: dirt in the nearest cat's eyes, 3s blur (12). Ice Patch [R]: the 3x3 blocks under you turn to ice for 5s and everyone else slides (13)
 
-You can tell upgrades apart at a glance: Dig Radius makes the blade wider, Move Speed adds motion lines, Jump Height adds spring legs, and a sabotage tool shows as a badge over your head.
+You can tell upgrades apart at a glance: Dig Radius widens the blade and gives it a glowing gold edge, Dig Speed throws embers off the shovel, Move Speed leaves glowing foot trails, Jump Height adds metal coil-spring legs, Feather Fall adds feather wings that flap when you fall, Coin Magnet puts a magnet in orbit around your head, Decay Immunity shows a blue shield ring under your feet, and a sabotage tool floats over your head as a lit badge.
+
+The 3D shop points at the downloaded packs through `Resources/ShopAssets.asset`. It's created automatically when the editor loads; to recreate it, use **Friendslop > Rebuild Shop Assets**.
 
 ## Setup in Unity
 

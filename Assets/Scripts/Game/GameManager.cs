@@ -43,8 +43,8 @@ namespace Friendslop.Game
         public float roundOverDelay = 2f;
 
         [Header("Shop (between rounds)")]
-        [Tooltip("The shop closes by itself after this long")]
-        public float shopSeconds = 15f;
+        [Tooltip("The shop closes by itself after this long")] // (renamed from shopSeconds=15 when it went to 20)
+        public float shopDurationSeconds = 20f;
         [Tooltip("Once everyone has confirmed, the next round starts this much later")]
         public float shopReadyDelay = 3f;
 
@@ -453,7 +453,7 @@ namespace Friendslop.Game
                 StartRound();
                 return;
             }
-            shopEndsAt.Value = NetworkManager.ServerTime.Time + shopSeconds;
+            shopEndsAt.Value = NetworkManager.ServerTime.Time + shopDurationSeconds;
             gameState.Value = GameState.Shop;
             Upgrades.OpenShop();
         }

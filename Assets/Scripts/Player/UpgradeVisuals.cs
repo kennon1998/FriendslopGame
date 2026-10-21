@@ -2,28 +2,27 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Friendslop.Game;
+using static Friendslop.Player.UpgradeFx;
 
 namespace Friendslop.Player
 {
-    // What a cat bought, readable at a glance on every peer: wider shovel blade (Dig Radius),
-    // motion lines (Move Speed), springy legs (Jump Height), a floating badge for the sabotage
-    // tool they carry, and a pale aura while Ghost Step is on. Purely cosmetic and local.
+    // What a cat bought, readable at a glance on every peer. Purely cosmetic and local.
+    //   Dig Radius: wider blade with a glowing gold edge      Dig Speed: embers off the shovel
+    //   Move Speed: glowing foot trails and streaks           Jump Height: metal coil-spring legs
+    //   Feather Fall: feather wings that flap when falling    Coin Magnet: a magnet orbiting the head
+    //   Decay Immunity: a blue shield ring under the feet     Sabotage: a lit badge over the head
+    //   Ghost Step (active): pale aura and drifting wisps
     public class UpgradeVisuals : MonoBehaviour
     {
         [Header("Blade")]
         [Tooltip("Extra blade width per Dig Radius stack (0.35 = 35% wider)")]
         public float bladeWidthPerStack = 0.35f;
 
-        [Header("Speed Lines")]
-        public float linesPerSecond = 10f;
-        public float extraLinesPerStack = 6f;
-        public float lineLifetime = 0.3f;
-        [Tooltip("Only while moving at least this fast (m/s)")]
-        public float minSpeedForLines = 2f;
+        [Header("Speed")]
+        public float minSpeedForTrails = 2f;
 
         [Header("Springs")]
         public float springHeight = 0.32f;
-        public float springRadius = 0.07f;
 
         [Header("Sabotage Badge")]
         public float badgeHeightAboveHead = 1.15f;
@@ -31,16 +30,27 @@ namespace Friendslop.Player
         private ShovelController shovel;
         private ShovelModelGenerator modelGen;
         private float nextPoll;
-
-        private int digRadiusStacks, moveSpeedStacks, jumpStacks;
+        private readonly Dictionary<UpgradeType, int> levels = new();
         private UpgradeType? sabotage;
         private bool sabotageUsed;
+
+        private Vector3 lastPosition;
+        private Vector3 velocity; // from movement, so it works for other players' kinematic bodies too
+
+        private int Level(UpgradeType type) => levels.TryGetValue(type, out int l) ? l : 0;
 
         private void Awake()
         {
             shovel = GetComponent<ShovelController>();
             modelGen = GetComponent<ShovelModelGenerator>();
             lastPosition = transform.position;
+        }
+
+        private void OnDestroy()
+        {
+            // These live in world space, not under the player
+            foreach (var line in lines) if (line.renderer != null) Destroy(line.renderer.gameObject);
+            if (badge != null) Destroy(badge.gameObject);
         }
 
         // Your own cat seen from inside (first person): skip things that would float in your face
@@ -55,12 +65,6 @@ namespace Friendslop.Player
             }
         }
 
-        private void OnDestroy()
-        {
-            foreach (var line in lines) if (line.renderer != null) Destroy(line.renderer.gameObject);
-            if (badge != null) Destroy(badge.gameObject);
-        }
-
         private void LateUpdate()
         {
             if (shovel == null || !shovel.IsSpawned) return;
@@ -72,22 +76,35 @@ namespace Friendslop.Player
                 Poll();
             }
 
-            UpdateSpeedLines();
-            UpdateSprings();
-            UpdateBadge();
-            UpdateGhostAura();
-        }
+            Vector3 moved = transform.position - lastPosition;
+            lastPosition = transform.position;
+            if (moved.sqrMagnitude > 9f) velocity = Vector3.zero; // a respawn teleport, not real movement
+            else velocity = Vector3.Lerp(velocity, moved / Mathf.Max(Time.deltaTime, 0.0001f), 0.5f);
 
-        private Vector3 lastPosition;
-        private Vector3 velocity; // from movement, so it works for other players' kinematic bodies too
+            bool fpSelf = FirstPersonSelf;
+            UpdateSpeed(fpSelf);
+            UpdateSprings();
+            UpdateWings(fpSelf);
+            UpdateMagnet(fpSelf);
+            UpdateEmbers(fpSelf);
+            UpdateShieldRing();
+            UpdateBadge(fpSelf);
+            UpdateGhost(fpSelf);
+            UpdateBladeEdges();
+        }
 
         private void Poll()
         {
             var upgrades = UpgradeSystem.Instance;
             ulong id = shovel.OwnerClientId;
-            int newRadius = upgrades != null ? upgrades.GetUpgradeLevel(id, UpgradeType.DigRadius) : 0;
-            moveSpeedStacks = upgrades != null ? upgrades.GetUpgradeLevel(id, UpgradeType.MoveSpeed) : 0;
-            jumpStacks = upgrades != null ? upgrades.GetUpgradeLevel(id, UpgradeType.JumpHeight) : 0;
+            int oldRadius = Level(UpgradeType.DigRadius), oldJump = Level(UpgradeType.JumpHeight);
+            levels.Clear();
+            if (upgrades != null)
+                foreach (UpgradeType type in System.Enum.GetValues(typeof(UpgradeType)))
+                {
+                    int l = upgrades.GetUpgradeLevel(id, type);
+                    if (l > 0) levels[type] = l;
+                }
 
             var tool = upgrades != null ? upgrades.GetSabotage(id) : null;
             UpgradeType? newSabotage = tool != null ? tool.type : (UpgradeType?)null;
@@ -98,17 +115,16 @@ namespace Friendslop.Player
                 RebuildBadge();
             }
 
+            if (Level(UpgradeType.JumpHeight) != oldJump) RebuildSprings();
+
             // The first-person shovel is rebuilt when the shovel type changes, so look it up every poll
-            if (newRadius != digRadiusStacks || BladesChanged())
-            {
-                digRadiusStacks = newRadius;
-                ApplyBladeWidth();
-            }
+            if (Level(UpgradeType.DigRadius) != oldRadius || BladesChanged()) ApplyBladeWidth();
         }
 
-        // ===================== Wider blade (Dig Radius) =====================
+        // ===================== Wider blade with a glowing edge (Dig Radius) =====================
 
         private readonly Dictionary<Transform, Vector3> bladeBaseScale = new();
+        private readonly List<Renderer> bladeEdges = new();
         private int lastBladeCount = -1;
 
         private List<Transform> FindBlades()
@@ -139,81 +155,114 @@ namespace Friendslop.Player
         {
             var blades = FindBlades();
             lastBladeCount = blades.Count;
-            float widen = 1f + bladeWidthPerStack * digRadiusStacks;
+            int stacks = Level(UpgradeType.DigRadius);
+            float widen = 1f + bladeWidthPerStack * stacks;
+            bladeEdges.RemoveAll(r => r == null);
             foreach (var blade in blades)
             {
                 if (!bladeBaseScale.TryGetValue(blade, out var baseScale))
                 {
                     baseScale = blade.localScale;
                     bladeBaseScale[blade] = baseScale;
+                    AddBladeEdge(blade);
                 }
                 blade.localScale = new Vector3(baseScale.x * widen, baseScale.y, baseScale.z);
             }
         }
 
-        // ===================== Motion lines (Move Speed) =====================
+        // A thin gold strip along the cutting edge, sized from the blade's own parts
+        private void AddBladeEdge(Transform blade)
+        {
+            var parts = blade.GetComponentsInChildren<Renderer>();
+            if (parts.Length == 0) return;
+            var b = new Bounds(blade.InverseTransformPoint(parts[0].bounds.center), Vector3.zero);
+            foreach (var r in parts)
+            {
+                b.Encapsulate(blade.InverseTransformPoint(r.bounds.min));
+                b.Encapsulate(blade.InverseTransformPoint(r.bounds.max));
+            }
+            var edge = Part(blade, PrimitiveType.Cube, new Color(1f, 0.8f, 0.25f), Look.Glow,
+                new Vector3(b.center.x, b.center.y, b.max.z), Vector3.zero,
+                new Vector3(Mathf.Max(0.02f, b.size.x * 1.02f), Mathf.Max(0.01f, b.size.y * 1.3f), 0.025f));
+            edge.name = "BladeEdge";
+            bladeEdges.Add(edge.GetComponent<Renderer>());
+        }
+
+        private void UpdateBladeEdges()
+        {
+            bool show = Level(UpgradeType.DigRadius) > 0;
+            foreach (var r in bladeEdges) if (r != null) r.enabled = show;
+        }
+
+        // ===================== Foot trails and streaks (Move Speed) =====================
+
+        private readonly List<TrailRenderer> trails = new();
 
         private class Line
         {
             public LineRenderer renderer;
             public float bornAt;
-            public Vector3 start;
-            public Vector3 dir;
+            public Vector3 start, dir;
         }
         private readonly List<Line> lines = new();
         private float lineBudget;
-        private static Material lineMaterial;
+        private const float LineLifetime = 0.3f;
 
-        private static Material LineMaterial
+        private void UpdateSpeed(bool fpSelf)
         {
-            get
-            {
-                // Sprites/Default is always included in builds and blends vertex color + alpha
-                if (lineMaterial == null) lineMaterial = new Material(Shader.Find("Sprites/Default"));
-                return lineMaterial;
-            }
-        }
-
-        private void UpdateSpeedLines()
-        {
-            float dt = Mathf.Max(Time.deltaTime, 0.0001f);
-            Vector3 moved = transform.position - lastPosition;
-            lastPosition = transform.position;
-            if (moved.sqrMagnitude > 9f) velocity = Vector3.zero; // a respawn teleport, not real movement
-            else velocity = Vector3.Lerp(velocity, moved / dt, 0.5f);
-
+            int stacks = Level(UpgradeType.MoveSpeed);
             Vector3 flat = new Vector3(velocity.x, 0f, velocity.z);
-            bool emit = moveSpeedStacks > 0 && flat.magnitude > minSpeedForLines && !FirstPersonSelf;
+            bool moving = stacks > 0 && flat.magnitude > minSpeedForTrails;
 
-            if (emit)
+            if (stacks > 0 && trails.Count == 0)
             {
-                lineBudget += (linesPerSecond + extraLinesPerStack * moveSpeedStacks) * Time.deltaTime;
-                while (lineBudget >= 1f)
-                {
-                    lineBudget -= 1f;
-                    SpawnLine(flat.normalized);
-                }
+                trails.Add(CreateTrail(new Vector3(-0.15f, 0.08f, -0.1f)));
+                trails.Add(CreateTrail(new Vector3(0.15f, 0.08f, -0.1f)));
+            }
+            foreach (var t in trails)
+            {
+                t.emitting = moving;
+                t.time = 0.2f + 0.05f * stacks;
+                t.widthMultiplier = 0.08f + 0.02f * stacks;
+            }
+
+            // Streaks rushing past (not in your own first-person view)
+            if (moving && !fpSelf)
+            {
+                lineBudget += (8f + 5f * stacks) * Time.deltaTime;
+                while (lineBudget >= 1f) { lineBudget -= 1f; SpawnLine(flat.normalized); }
             }
             else lineBudget = 0f;
 
-            for (int i = lines.Count - 1; i >= 0; i--)
+            foreach (var line in lines)
             {
-                var line = lines[i];
-                float age = (Time.time - line.bornAt) / lineLifetime;
-                if (age >= 1f || line.renderer == null)
-                {
-                    if (line.renderer != null) line.renderer.gameObject.SetActive(false);
-                    continue;
-                }
-                // Streams backwards and thins out
+                if (line.renderer == null || !line.renderer.gameObject.activeSelf) continue;
+                float age = (Time.time - line.bornAt) / LineLifetime;
+                if (age >= 1f) { line.renderer.gameObject.SetActive(false); continue; }
                 Vector3 head = line.start - line.dir * (age * 0.6f);
-                float length = Mathf.Lerp(0.55f, 0.15f, age);
                 line.renderer.SetPosition(0, head);
-                line.renderer.SetPosition(1, head - line.dir * length);
-                var c = new Color(1f, 1f, 1f, 0.75f * (1f - age));
-                line.renderer.startColor = c;
-                line.renderer.endColor = new Color(1f, 1f, 1f, 0f);
+                line.renderer.SetPosition(1, head - line.dir * Mathf.Lerp(0.55f, 0.15f, age));
+                line.renderer.startColor = new Color(0.75f, 0.95f, 1f, 0.8f * (1f - age));
+                line.renderer.endColor = new Color(0.4f, 0.8f, 1f, 0f);
             }
+        }
+
+        private TrailRenderer CreateTrail(Vector3 localPos)
+        {
+            var go = new GameObject("SpeedTrail");
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = localPos;
+            var t = go.AddComponent<TrailRenderer>();
+            t.sharedMaterial = ParticleMaterial;
+            t.minVertexDistance = 0.05f;
+            t.shadowCastingMode = ShadowCastingMode.Off;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(new Color(0.6f, 0.95f, 1f), 0f), new GradientColorKey(new Color(0.2f, 0.5f, 1f), 1f) },
+                      new[] { new GradientAlphaKey(0.85f, 0f), new GradientAlphaKey(0f, 1f) });
+            t.colorGradient = g;
+            t.widthCurve = AnimationCurve.Linear(0f, 1f, 1f, 0f);
+            t.emitting = false;
+            return t;
         }
 
         private void SpawnLine(Vector3 dir)
@@ -225,20 +274,18 @@ namespace Friendslop.Player
             {
                 var go = new GameObject("SpeedLine");
                 var r = go.AddComponent<LineRenderer>();
-                r.sharedMaterial = LineMaterial;
+                r.sharedMaterial = ParticleMaterial;
                 r.positionCount = 2;
                 r.useWorldSpace = true;
-                r.widthMultiplier = 0.025f;
+                r.widthMultiplier = 0.03f;
                 r.shadowCastingMode = ShadowCastingMode.Off;
                 r.receiveShadows = false;
                 line = new Line { renderer = r };
                 lines.Add(line);
             }
 
-            // Somewhere around the body, behind the direction of travel
             Vector3 side = Vector3.Cross(Vector3.up, dir);
-            Vector3 offset = side * Random.Range(-0.4f, 0.4f) + Vector3.up * Random.Range(0.15f, 1.1f) - dir * 0.2f;
-            line.start = transform.position + offset;
+            line.start = transform.position + side * Random.Range(-0.4f, 0.4f) + Vector3.up * Random.Range(0.15f, 1.1f) - dir * 0.2f;
             line.dir = dir;
             line.bornAt = Time.time;
             line.renderer.gameObject.SetActive(true);
@@ -246,72 +293,160 @@ namespace Friendslop.Player
             line.renderer.SetPosition(1, line.start - dir * 0.55f);
         }
 
-        // ===================== Spring legs (Jump Height) =====================
+        // ===================== Coil-spring legs (Jump Height) =====================
 
-        private readonly List<LineRenderer> springs = new();
-        private float springSquash = 1f;
-        private float springSquashVelocity;
+        private readonly List<Transform> springs = new();
+        private float springSquash = 1f, springSquashVelocity;
         private bool wasAirborne;
+
+        private void RebuildSprings()
+        {
+            foreach (var s in springs) if (s != null) Destroy(s.gameObject);
+            springs.Clear();
+            int stacks = Level(UpgradeType.JumpHeight);
+            if (stacks <= 0) return;
+
+            int coils = 3 + stacks; // more stacks, more coils
+            float wire = 0.012f + 0.002f * stacks;
+            var color = Color.Lerp(new Color(0.8f, 0.82f, 0.88f), new Color(1f, 0.8f, 0.3f), (stacks - 1) / 4f); // steel to gold
+            foreach (var pos in new[] { new Vector3(-0.1f, 0f, 0.16f), new Vector3(0.1f, 0f, 0.16f), new Vector3(-0.1f, 0f, -0.16f), new Vector3(0.1f, 0f, -0.16f) })
+                springs.Add(CoilObject(transform, pos, coils, springHeight, 0.05f, wire, color).transform);
+        }
 
         private void UpdateSprings()
         {
-            bool want = jumpStacks > 0;
-            if (want && springs.Count == 0)
-            {
-                // Two coils under the hips, front and back
-                springs.Add(CreateSpring(new Vector3(0f, 0f, 0.18f)));
-                springs.Add(CreateSpring(new Vector3(0f, 0f, -0.18f)));
-            }
-            foreach (var s in springs) s.gameObject.SetActive(want);
-            if (!want) return;
-
+            if (springs.Count == 0) return;
             // Stretch going up, squash on landing, settle with a boing
-            bool rising = velocity.y > 1f;
-            float target = rising ? 1.35f : velocity.y < -1f ? 1.15f : 1f;
+            float target = velocity.y > 1f ? 1.35f : velocity.y < -1f ? 1.15f : 1f;
             if (wasAirborne && Mathf.Abs(velocity.y) < 0.5f) springSquash = 0.55f; // just landed
             wasAirborne = Mathf.Abs(velocity.y) > 1f;
             springSquash = Mathf.SmoothDamp(springSquash, target, ref springSquashVelocity, 0.08f);
-            bool walking = new Vector3(velocity.x, 0f, velocity.z).sqrMagnitude > 0.25f;
-            if (walking && Mathf.Abs(velocity.y) < 0.3f)
-                springSquash += Mathf.Sin(Time.time * 18f) * 0.02f; // bouncy walk
-
-            int coils = 3 + jumpStacks; // more stacks, more coils
-            float height = springHeight * (1f + 0.08f * jumpStacks) * springSquash;
-            foreach (var s in springs) SetHelix(s, coils, height);
+            float walk = new Vector3(velocity.x, 0f, velocity.z).sqrMagnitude > 0.25f && Mathf.Abs(velocity.y) < 0.3f
+                ? Mathf.Sin(Time.time * 18f) * 0.06f : 0f; // bouncy walk
+            foreach (var s in springs)
+                if (s != null) s.localScale = new Vector3(1f, springSquash + walk, 1f);
         }
 
-        private LineRenderer CreateSpring(Vector3 localPos)
-        {
-            var go = new GameObject("SpringLeg");
-            go.transform.SetParent(transform, false);
-            go.transform.localPosition = localPos;
-            var r = go.AddComponent<LineRenderer>();
-            r.sharedMaterial = LineMaterial;
-            r.useWorldSpace = false;
-            r.widthMultiplier = 0.022f;
-            r.startColor = r.endColor = new Color(0.78f, 0.8f, 0.85f);
-            r.shadowCastingMode = ShadowCastingMode.Off;
-            r.numCapVertices = 2;
-            return r;
-        }
+        // ===================== Feather wings (Feather Fall) =====================
 
-        private void SetHelix(LineRenderer r, int coils, float height)
+        private Transform wingLeft, wingRight;
+
+        private void UpdateWings(bool fpSelf)
         {
-            const int pointsPerCoil = 10;
-            int count = coils * pointsPerCoil + 1;
-            if (r.positionCount != count) r.positionCount = count;
-            for (int i = 0; i < count; i++)
+            bool want = Level(UpgradeType.FeatherFall) > 0 && !fpSelf;
+            if (want && wingLeft == null)
             {
-                float t = i / (float)(count - 1);
-                float angle = t * coils * Mathf.PI * 2f;
-                r.SetPosition(i, new Vector3(Mathf.Cos(angle) * springRadius, t * height, Mathf.Sin(angle) * springRadius));
+                wingLeft = MakeWing(-1f);
+                wingRight = MakeWing(1f);
             }
+            if (wingLeft == null) return;
+            wingLeft.gameObject.SetActive(want);
+            wingRight.gameObject.SetActive(want);
+            if (!want) return;
+
+            // Spread and flap while falling, folded with a gentle sway otherwise
+            bool falling = velocity.y < -1f;
+            float flap = falling ? 35f + Mathf.Sin(Time.time * 16f) * 25f : 10f + Mathf.Sin(Time.time * 2f) * 4f;
+            wingLeft.localRotation = Quaternion.Euler(0f, -20f, flap + 60f);
+            wingRight.localRotation = Quaternion.Euler(0f, 20f, -flap - 60f);
+        }
+
+        private Transform MakeWing(float side)
+        {
+            var pivot = new GameObject("FeatherWing").transform;
+            pivot.SetParent(transform, false);
+            pivot.localPosition = new Vector3(0.12f * side, shovel.bodyHeight * 0.72f, -0.12f);
+            var feather = UpgradeModels.Build(UpgradeType.FeatherFall).transform;
+            feather.SetParent(pivot, false);
+            feather.localPosition = new Vector3(0f, 0.15f, 0f);
+            feather.localScale = Vector3.one * 1.6f;
+            return pivot;
+        }
+
+        // ===================== Orbiting magnet (Coin Magnet) =====================
+
+        private Transform magnet;
+        private ParticleSystem magnetSparkles;
+
+        private void UpdateMagnet(bool fpSelf)
+        {
+            bool want = Level(UpgradeType.CoinMagnet) > 0 && !fpSelf;
+            if (want && magnet == null)
+            {
+                magnet = UpgradeModels.Build(UpgradeType.CoinMagnet).transform;
+                magnet.SetParent(transform, false);
+                magnet.localScale = Vector3.one * 0.85f;
+                magnetSparkles = Particles(magnet, Vector3.down * 0.15f, new ParticleSettings
+                {
+                    colorA = new Color(1f, 0.85f, 0.3f, 0.9f), colorB = new Color(1f, 0.95f, 0.6f, 0.6f),
+                    rate = 10f, lifetime = 0.6f, speed = 0.15f, size = 0.06f, radius = 0.08f, gravity = -0.05f,
+                });
+            }
+            if (magnet == null) return;
+            magnet.gameObject.SetActive(want);
+            if (!want) return;
+
+            float a = Time.time * 1.6f;
+            magnet.localPosition = new Vector3(Mathf.Cos(a) * 0.5f, shovel.bodyHeight * 0.95f + Mathf.Sin(Time.time * 3f) * 0.05f, Mathf.Sin(a) * 0.5f);
+            magnet.localRotation = Quaternion.Euler(0f, -a * Mathf.Rad2Deg, Mathf.Sin(Time.time * 4f) * 12f);
+        }
+
+        // ===================== Embers off the shovel (Dig Speed) =====================
+
+        private ParticleSystem embers;
+
+        private void UpdateEmbers(bool fpSelf)
+        {
+            int stacks = Level(UpgradeType.DigSpeed);
+            if (stacks > 0 && embers == null)
+            {
+                Transform held = null;
+                if (modelGen != null && modelGen.ModelRoot != null)
+                    foreach (var t in modelGen.ModelRoot.GetComponentsInChildren<Transform>(true))
+                        if (t.name == "Shovel" || t.name == "Blade") { held = t; if (t.name == "Blade") break; }
+                if (held == null) held = transform;
+                embers = Particles(held, Vector3.zero, new ParticleSettings
+                {
+                    colorA = new Color(1f, 0.55f, 0.1f, 1f), colorB = new Color(1f, 0.9f, 0.3f, 1f),
+                    rate = 6f, lifetime = 0.5f, speed = 0.6f, size = 0.05f, radius = 0.06f, gravity = -0.3f, worldSpace = true,
+                });
+            }
+            if (embers == null) return;
+            var emission = embers.emission;
+            emission.rateOverTime = stacks > 0 && !fpSelf ? 5f + 5f * stacks : 0f;
+        }
+
+        // ===================== Shield ring under the feet (Decay Immunity) =====================
+
+        private Renderer shieldRing;
+        private MaterialPropertyBlock ringProps;
+
+        private void UpdateShieldRing()
+        {
+            int stacks = Level(UpgradeType.DecayResist);
+            if (stacks > 0 && shieldRing == null)
+            {
+                var ring = Part(transform, PrimitiveType.Cylinder, new Color(0.35f, 0.65f, 1f, 0.3f), Look.Glass,
+                    new Vector3(0f, 0.03f, 0f), Vector3.zero, new Vector3(0.95f, 0.01f, 0.95f));
+                ring.name = "ShieldRing";
+                Part(ring.transform, PrimitiveType.Cylinder, new Color(0.6f, 0.85f, 1f, 0.5f), Look.Glass,
+                    new Vector3(0f, 0.5f, 0f), Vector3.zero, new Vector3(0.75f, 1f, 0.75f)); // brighter inner disc
+                shieldRing = ring.GetComponent<Renderer>();
+                ringProps = new MaterialPropertyBlock();
+            }
+            if (shieldRing == null) return;
+            shieldRing.gameObject.SetActive(stacks > 0);
+            if (stacks <= 0) return;
+            float pulse = 0.18f + 0.07f * stacks + Mathf.Sin(Time.time * 3f) * 0.05f;
+            ringProps.SetColor("_Color", new Color(0.35f, 0.65f, 1f, pulse));
+            shieldRing.SetPropertyBlock(ringProps);
+            shieldRing.transform.localRotation = Quaternion.Euler(0f, Time.time * 40f, 0f);
         }
 
         // ===================== Sabotage badge =====================
 
-        private Transform badge;
-        private Renderer[] badgeRenderers;
+        private Transform badge, badgeModel;
+        private Light badgeLight;
 
         private void RebuildBadge()
         {
@@ -319,84 +454,61 @@ namespace Friendslop.Player
             badge = null;
             if (sabotage == null) return;
 
+            var color = new Color(1f, 0.35f, 0.3f);
             badge = new GameObject("SabotageBadge").transform;
-            switch (sabotage.Value)
-            {
-                case UpgradeType.Earthquake: // orange lightning-bolt crack
-                    BadgePart(PrimitiveType.Cube, new Color(1f, 0.55f, 0.15f), new Vector3(-0.04f, 0.1f, 0f), new Vector3(0f, 0f, -25f), new Vector3(0.07f, 0.2f, 0.07f));
-                    BadgePart(PrimitiveType.Cube, new Color(1f, 0.55f, 0.15f), new Vector3(0.02f, 0f, 0f), new Vector3(0f, 0f, 60f), new Vector3(0.07f, 0.14f, 0.07f));
-                    BadgePart(PrimitiveType.Cube, new Color(1f, 0.55f, 0.15f), new Vector3(0.06f, -0.1f, 0f), new Vector3(0f, 0f, -25f), new Vector3(0.07f, 0.2f, 0.07f));
-                    break;
-                case UpgradeType.BlindToss: // lumpy dirt ball
-                    BadgePart(PrimitiveType.Sphere, new Color(0.45f, 0.29f, 0.14f), Vector3.zero, Vector3.zero, Vector3.one * 0.24f);
-                    BadgePart(PrimitiveType.Sphere, new Color(0.38f, 0.24f, 0.11f), new Vector3(0.08f, 0.07f, 0.03f), Vector3.zero, Vector3.one * 0.12f);
-                    BadgePart(PrimitiveType.Sphere, new Color(0.38f, 0.24f, 0.11f), new Vector3(-0.07f, -0.06f, 0.05f), Vector3.zero, Vector3.one * 0.1f);
-                    break;
-                case UpgradeType.IcePatch: // glassy ice cube
-                    BadgePart(PrimitiveType.Cube, new Color(0.7f, 0.93f, 1f), Vector3.zero, new Vector3(20f, 0f, 20f), Vector3.one * 0.2f, glass: true);
-                    BadgePart(PrimitiveType.Cube, Color.white, Vector3.zero, new Vector3(20f, 0f, 20f), Vector3.one * 0.1f);
-                    break;
-            }
-            badgeRenderers = badge.GetComponentsInChildren<Renderer>();
+            badgeModel = UpgradeModels.Build(sabotage.Value).transform;
+            badgeModel.SetParent(badge, false);
+            badgeModel.localScale = Vector3.one * 1.3f;
+            // Glowing red halo ring under the icon, and a little light so it reads from across the arena
+            Part(badge, PrimitiveType.Cylinder, color, Look.Glow, new Vector3(0f, -0.22f, 0f), Vector3.zero, new Vector3(0.42f, 0.008f, 0.42f));
+            Part(badge, PrimitiveType.Cylinder, new Color(0.15f, 0.05f, 0.05f), Look.Plain, new Vector3(0f, -0.215f, 0f), Vector3.zero, new Vector3(0.34f, 0.009f, 0.34f));
+            badgeLight = badge.gameObject.AddComponent<Light>();
+            badgeLight.type = LightType.Point;
+            badgeLight.color = color;
+            badgeLight.range = 2.5f;
+            badgeLight.intensity = 1.2f;
+            badgeLight.shadows = LightShadows.None;
         }
 
-        private void BadgePart(PrimitiveType primitive, Color color, Vector3 pos, Vector3 euler, Vector3 scale, bool glass = false)
-        {
-            var go = GameObject.CreatePrimitive(primitive);
-            DestroyImmediate(go.GetComponent<Collider>());
-            go.transform.SetParent(badge, false);
-            go.transform.localPosition = pos;
-            go.transform.localRotation = Quaternion.Euler(euler);
-            go.transform.localScale = scale;
-
-            var template = Resources.Load<Material>(glass ? "Materials/PickupGlass" : "Materials/GlowTemplate");
-            var mat = template != null ? new Material(template) : new Material(Shader.Find("Standard"));
-            mat.color = glass ? new Color(color.r, color.g, color.b, 0.6f) : color;
-            mat.SetColor("_EmissionColor", color * 0.6f); // readable on the dim lower floors
-            var r = go.GetComponent<Renderer>();
-            r.sharedMaterial = mat;
-            r.shadowCastingMode = ShadowCastingMode.Off;
-        }
-
-        private void UpdateBadge()
+        private void UpdateBadge(bool fpSelf)
         {
             if (badge == null) return;
-            badge.gameObject.SetActive(!FirstPersonSelf);
+            badge.gameObject.SetActive(!fpSelf);
 
             float bob = Mathf.Sin(Time.time * 2f + shovel.OwnerClientId) * 0.06f;
             badge.position = transform.position + Vector3.up * (shovel.bodyHeight + badgeHeightAboveHead + bob);
-            badge.rotation = Quaternion.Euler(0f, Time.time * 90f, 0f);
-            // Used this round: smaller and see-through so others know it's spent
+            badge.rotation = Quaternion.identity;
+            badgeModel.localRotation = Quaternion.Euler(0f, Time.time * 90f, 0f);
+            // Used this round: smaller and unlit so others know it's spent
             badge.localScale = Vector3.one * (sabotageUsed ? 0.6f : 1f);
-            foreach (var r in badgeRenderers) if (r != null) r.enabled = !sabotageUsed || Mathf.Repeat(Time.time, 1f) < 0.85f;
+            badgeLight.enabled = !sabotageUsed;
         }
 
-        // ===================== Ghost Step aura =====================
+        // ===================== Ghost Step (while active) =====================
 
         private Renderer ghostAura;
+        private ParticleSystem ghostWisps;
 
-        private void UpdateGhostAura()
+        private void UpdateGhost(bool fpSelf)
         {
             var upgrades = UpgradeSystem.Instance;
             bool ghosting = upgrades != null && upgrades.IsGhosting(shovel.OwnerClientId);
             if (ghosting && ghostAura == null)
             {
-                var go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                go.name = "GhostAura";
-                DestroyImmediate(go.GetComponent<Collider>());
-                go.transform.SetParent(transform, false);
-                go.transform.localPosition = new Vector3(0f, shovel.bodyHeight / 2f, 0f);
-                go.transform.localScale = new Vector3(0.9f, shovel.bodyHeight / 2f + 0.1f, 0.9f);
-                var template = Resources.Load<Material>("Materials/PickupGlass");
-                var mat = template != null ? new Material(template) : new Material(Shader.Find("Standard"));
-                mat.color = new Color(0.85f, 0.9f, 1f, 0.22f);
-                mat.SetColor("_EmissionColor", new Color(0.7f, 0.8f, 1f) * 0.8f);
-                ghostAura = go.GetComponent<Renderer>();
-                ghostAura.sharedMaterial = mat;
-                ghostAura.shadowCastingMode = ShadowCastingMode.Off;
+                var aura = Part(transform, PrimitiveType.Capsule, new Color(0.85f, 0.9f, 1f, 0.22f), Look.Glass,
+                    new Vector3(0f, shovel.bodyHeight / 2f, 0f), Vector3.zero, new Vector3(0.9f, shovel.bodyHeight / 2f + 0.1f, 0.9f));
+                aura.name = "GhostAura";
+                ghostAura = aura.GetComponent<Renderer>();
+                ghostWisps = Particles(transform, new Vector3(0f, shovel.bodyHeight / 2f, 0f), new ParticleSettings
+                {
+                    colorA = new Color(0.9f, 0.95f, 1f, 0.7f), colorB = new Color(0.7f, 0.8f, 1f, 0.4f),
+                    rate = 25f, lifetime = 0.9f, speed = 0.2f, size = 0.18f, radius = 0.35f, gravity = -0.15f, worldSpace = true,
+                });
             }
             if (ghostAura == null) return;
-            ghostAura.enabled = ghosting && !FirstPersonSelf;
+            ghostAura.enabled = ghosting && !fpSelf;
+            var emission = ghostWisps.emission;
+            emission.rateOverTime = ghosting ? 25f : 0f;
             if (ghosting)
                 ghostAura.transform.localScale = new Vector3(0.9f, shovel.bodyHeight / 2f + 0.1f, 0.9f) * (1f + Mathf.Sin(Time.time * 7f) * 0.04f);
         }

@@ -47,13 +47,13 @@ namespace Friendslop.UI
             if (upgrades != null) upgrades.OnCoinsAwarded -= OnCoinsAwarded;
         }
 
-        private void OnCoinsAwarded(int gained, int offered, bool isBonus)
+        private void OnCoinsAwarded(int amount, bool isBonus)
         {
             bumpAt = Time.unscaledTime;
             if (isBonus)
-                pops.Add(new Pop { text = gained > 0 ? $"+{gained} catch-up coins!" : "Wallet full!", color = new Color(1f, 0.85f, 0.3f), bornAt = Time.unscaledTime });
+                pops.Add(new Pop { text = $"+{amount} catch-up coins!", color = new Color(1f, 0.85f, 0.3f), bornAt = Time.unscaledTime });
             else
-                pops.Add(new Pop { text = gained > 0 ? "+1" : "MAX", color = gained > 0 ? new Color(1f, 0.9f, 0.35f) : new Color(1f, 0.6f, 0.4f), bornAt = Time.unscaledTime, xJitter = Random.Range(-30f, 30f) });
+                pops.Add(new Pop { text = $"+{amount}", color = new Color(1f, 0.9f, 0.35f), bornAt = Time.unscaledTime, xJitter = Random.Range(-30f, 30f) });
         }
 
         private bool Visible
@@ -94,7 +94,7 @@ namespace Friendslop.UI
             float since = Time.unscaledTime - bumpAt;
             float bump = since < 0.15f ? Mathf.Lerp(1.25f, 1f, since / 0.15f) : 1f;
 
-            float w = 220f * s, h = 54f * s;
+            float w = 170f * s, h = 54f * s;
             var box = new Rect((Screen.width - w) / 2f, 14f * s, w, h);
             GUI.color = new Color(0f, 0f, 0f, 0.5f);
             GUI.DrawTexture(box, Texture2D.whiteTexture);
@@ -102,9 +102,8 @@ namespace Friendslop.UI
 
             float icon = 38f * s * bump;
             GUI.DrawTexture(new Rect(box.x + 14f * s - (icon - 38f * s) / 2f, box.center.y - icon / 2f, icon, icon), coinIcon);
-            bool full = coins >= upgrades.maxCoins;
-            GUI.color = full ? new Color(1f, 0.65f, 0.4f) : new Color(1f, 0.88f, 0.35f);
-            GUI.Label(new Rect(box.x + 64f * s, box.y, w - 70f * s, h), $"{coins} / {upgrades.maxCoins}", countStyle);
+            GUI.color = new Color(1f, 0.88f, 0.35f);
+            GUI.Label(new Rect(box.x + 64f * s, box.y, w - 70f * s, h), coins.ToString(), countStyle);
             GUI.color = Color.white;
 
             // Pops float up out of the counter and fade

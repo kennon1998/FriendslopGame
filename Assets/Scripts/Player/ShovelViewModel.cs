@@ -40,7 +40,7 @@ namespace Friendslop.Player
             if (view == null) view = GetComponent<Friendslop.Camera.FirstPersonCamera>();
             bool firstPersonView = view == null || view.IsFirstPerson;
             float outY = Game.ArenaManager.Instance != null ? Game.ArenaManager.Instance.SpectateBelowY : -4f;
-            bool visible = firstPersonView && owner != null && owner.transform.position.y > outY;
+            bool visible = firstPersonView && owner != null && owner.transform.position.y > outY && !Friendslop.UI.ShopStage.Active;
             holder.gameObject.SetActive(visible);
             if (!visible) return;
 
