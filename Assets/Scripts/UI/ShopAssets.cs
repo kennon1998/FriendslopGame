@@ -50,5 +50,89 @@ namespace Friendslop.UI
         public bool HasShop => dog != null && counterLeft != null;
 
         public static ShopAssets Load() => Resources.Load<ShopAssets>(ResourceName);
+
+        // ===================== Ollie =====================
+
+        // Ollie under `parent`, ready to place: no colliders, Built-in materials, animator on idle,
+        // facing the parent's -Z (toward a camera looking down +Z). Size him a frame later with
+        // WorldBounds: skinned meshes only report real bounds once they've been drawn.
+        public GameObject SpawnDog(Transform parent, out Animator animator)
+        {
+            var go = Instantiate(dog, parent);
+            go.name = "Ollie";
+            foreach (var c in go.GetComponentsInChildren<Collider>()) DestroyImmediate(c);
+            FixDogMaterials(go);
+
+            animator = go.GetComponentInChildren<Animator>();
+            if (animator == null) animator = go.AddComponent<Animator>();
+            if (animator.runtimeAnimatorController == null && dogAnimator != null)
+                animator.runtimeAnimatorController = dogAnimator;
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            if (!string.IsNullOrEmpty(dogIdleState)) animator.Play(dogIdleState, 0, Random.value);
+
+            // Use head/tail bones when the rig has them; otherwise assume the model faces +Z
+            var t = go.transform;
+            t.localRotation = Quaternion.identity;
+            var head = FindBone(t, "head");
+            var tail = FindBone(t, "tail") ?? FindBone(t, "pelvis") ?? FindBone(t, "hip");
+            float yaw = 180f;
+            if (head != null && tail != null)
+            {
+                Vector3 dir = parent != null ? parent.InverseTransformDirection(head.position - tail.position) : head.position - tail.position;
+                dir.y = 0f;
+                if (dir.sqrMagnitude > 0.0001f) yaw = Vector3.SignedAngle(dir, Vector3.back, Vector3.up);
+            }
+            t.localRotation = Quaternion.Euler(0f, yaw + dogYawOffset, 0f);
+            return go;
+        }
+
+        // The pack only has HDRP materials (pink here); rebuild Built-in Standard ones from its textures
+        private void FixDogMaterials(GameObject go)
+        {
+            var bodyTemplate = Resources.Load<Material>("Materials/BlockTemplate"); // Standard + normal map variant
+            var glassTemplate = Resources.Load<Material>("Materials/PickupGlass");
+            foreach (var r in go.GetComponentsInChildren<Renderer>())
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    bool see = mats[i] != null && mats[i].name.Contains("Transparent");
+                    var template = see ? glassTemplate : bodyTemplate;
+                    var m = template != null ? new Material(template) : new Material(Shader.Find("Standard"));
+                    m.mainTexture = dogAlbedo;
+                    m.color = see ? new Color(1f, 1f, 1f, 0.6f) : Color.white;
+                    m.SetFloat("_Glossiness", 0.15f);
+                    m.SetFloat("_Metallic", 0f);
+                    if (see) m.SetColor("_EmissionColor", Color.black);
+                    if (dogNormal != null && !see)
+                    {
+                        m.SetTexture("_BumpMap", dogNormal);
+                        m.EnableKeyword("_NORMALMAP");
+                    }
+                    m.enableInstancing = false;
+                    mats[i] = m;
+                }
+                r.sharedMaterials = mats;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            }
+        }
+
+        // Combined bounds of everything visible under t
+        public static Bounds WorldBounds(Transform t)
+        {
+            var renderers = t.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) return new Bounds(t.position, Vector3.zero);
+            var b = renderers[0].bounds;
+            foreach (var r in renderers) b.Encapsulate(r.bounds);
+            return b;
+        }
+
+        private static Transform FindBone(Transform root, string contains)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>())
+                if (t.name.ToLowerInvariant().Contains(contains)) return t;
+            return null;
+        }
     }
 }

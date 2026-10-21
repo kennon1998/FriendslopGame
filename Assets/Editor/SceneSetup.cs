@@ -213,8 +213,9 @@ public class SceneSetup : EditorWindow
 
         EditorSceneManager.SaveScene(scene, ScenePath);
 
-        // NGO only syncs in-scene NetworkObjects for scenes that are in Build Settings
-        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        // NGO only syncs in-scene NetworkObjects for scenes that are in Build Settings.
+        // The main menu stays first (index 0) so the built game opens on it.
+        MainMenuSetup.ApplyBuildSettings();
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();

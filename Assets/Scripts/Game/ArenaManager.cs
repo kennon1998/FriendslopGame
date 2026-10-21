@@ -807,7 +807,7 @@ namespace Friendslop.Game
         }
 
         // Seamlessly tiling noise mapped to crust -> red -> orange -> yellow (no art needed)
-        private static Texture2D CreateLavaTexture(int size)
+        public static Texture2D CreateLavaTexture(int size) // also used by the main menu backdrop
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "LavaNoise", wrapMode = TextureWrapMode.Repeat };
             var crust = new Color(0.12f, 0.03f, 0.02f);

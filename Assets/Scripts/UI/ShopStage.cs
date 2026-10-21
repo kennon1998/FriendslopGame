@@ -376,32 +376,8 @@ namespace Friendslop.UI
 
         private void BuildDog()
         {
-            var go = Instantiate(assets.dog, room);
-            go.name = "Ollie";
-            foreach (var c in go.GetComponentsInChildren<Collider>()) DestroyImmediate(c);
-            dog = go.transform;
-            FixDogMaterials(go);
-
-            dogAnimator = go.GetComponentInChildren<Animator>();
-            if (dogAnimator == null) dogAnimator = go.AddComponent<Animator>();
-            if (dogAnimator.runtimeAnimatorController == null && assets.dogAnimator != null)
-                dogAnimator.runtimeAnimatorController = assets.dogAnimator;
-            dogAnimator.applyRootMotion = false;
-            dogAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-
-            // Face the camera: the rig's head should point at -Z. Use head/tail bones when the rig has
-            // them; otherwise assume the model faces +Z like most Unity models.
-            dog.localRotation = Quaternion.identity;
-            var head = FindBone(dog, "head");
-            var tail = FindBone(dog, "tail") ?? FindBone(dog, "pelvis") ?? FindBone(dog, "hip");
-            float yaw = 180f;
-            if (head != null && tail != null)
-            {
-                Vector3 dir = head.position - tail.position;
-                dir.y = 0f;
-                if (dir.sqrMagnitude > 0.0001f) yaw = Vector3.SignedAngle(dir, Vector3.back, Vector3.up);
-            }
-            dog.localRotation = Quaternion.Euler(0f, yaw + assets.dogYawOffset, 0f);
+            // Faces the camera (room -Z); shared with the main menu's corner Ollie
+            dog = assets.SpawnDog(room, out dogAnimator).transform;
 
             // Size and place it next frame, once the skinned mesh has real bounds
             StartCoroutine(FitDog());
@@ -430,37 +406,6 @@ namespace Friendslop.UI
             BuildBackOfRoom(Mathf.Max(MinBackZ, b.max.z - origin.z + dogClearanceFromWall));
         }
 
-        // The pack only has HDRP materials (pink here); rebuild Built-in Standard ones from its textures
-        private void FixDogMaterials(GameObject go)
-        {
-            var bodyTemplate = Resources.Load<Material>("Materials/BlockTemplate"); // Standard + normal map variant
-            var glassTemplate = Resources.Load<Material>("Materials/PickupGlass");
-            foreach (var r in go.GetComponentsInChildren<Renderer>())
-            {
-                var mats = r.sharedMaterials;
-                for (int i = 0; i < mats.Length; i++)
-                {
-                    bool see = mats[i] != null && mats[i].name.Contains("Transparent");
-                    var template = see ? glassTemplate : bodyTemplate;
-                    var m = template != null ? new Material(template) : new Material(Shader.Find("Standard"));
-                    m.mainTexture = assets.dogAlbedo;
-                    m.color = see ? new Color(1f, 1f, 1f, 0.6f) : Color.white;
-                    m.SetFloat("_Glossiness", 0.15f);
-                    m.SetFloat("_Metallic", 0f);
-                    if (see) m.SetColor("_EmissionColor", Color.black);
-                    if (assets.dogNormal != null && !see)
-                    {
-                        m.SetTexture("_BumpMap", assets.dogNormal);
-                        m.EnableKeyword("_NORMALMAP");
-                    }
-                    m.enableInstancing = false;
-                    mats[i] = m;
-                }
-                r.sharedMaterials = mats;
-                r.shadowCastingMode = ShadowCastingMode.On;
-            }
-        }
-
         // ===================== Prop helpers =====================
 
         // Places a prefab so the bottom center of its visible bounds sits at `local` (room space)
@@ -483,20 +428,6 @@ namespace Friendslop.UI
             t.position += target - new Vector3(b.center.x, b.min.y, b.center.z);
         }
 
-        private static Bounds WorldBounds(Transform t)
-        {
-            var renderers = t.GetComponentsInChildren<Renderer>();
-            if (renderers.Length == 0) return new Bounds(t.position, Vector3.zero);
-            var b = renderers[0].bounds;
-            foreach (var r in renderers) b.Encapsulate(r.bounds);
-            return b;
-        }
-
-        private static Transform FindBone(Transform root, string contains)
-        {
-            foreach (var t in root.GetComponentsInChildren<Transform>())
-                if (t.name.ToLowerInvariant().Contains(contains)) return t;
-            return null;
-        }
+        private static Bounds WorldBounds(Transform t) => ShopAssets.WorldBounds(t);
     }
 }

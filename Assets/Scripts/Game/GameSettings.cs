@@ -50,6 +50,59 @@ namespace Friendslop.Game
             }
         }
 
+        // Low / Medium / High, mapped onto the project's quality levels (lowest, middle, highest)
+        public static readonly string[] QualityTierNames = { "Low", "Medium", "High" };
+
+        public static int QualityTier
+        {
+            get
+            {
+                int last = Mathf.Max(0, QualitySettings.names.Length - 1);
+                return last == 0 ? 2 : Mathf.Clamp(Mathf.RoundToInt(QualityLevel / (float)last * 2f), 0, 2);
+            }
+            set
+            {
+                int last = Mathf.Max(0, QualitySettings.names.Length - 1);
+                QualityLevel = Mathf.RoundToInt(Mathf.Clamp(value, 0, 2) / 2f * last);
+            }
+        }
+
+        // Every distinct screen size the monitor supports, smallest first (refresh rates merged)
+        public static Resolution[] Resolutions
+        {
+            get
+            {
+                var list = new System.Collections.Generic.List<Resolution>();
+                foreach (var r in Screen.resolutions)
+                    if (!list.Exists(x => x.width == r.width && x.height == r.height)) list.Add(r);
+                if (list.Count == 0) list.Add(new Resolution { width = Screen.width, height = Screen.height });
+                return list.ToArray();
+            }
+        }
+
+        // Index into Resolutions of the saved size (or the current one)
+        public static int ResolutionIndex
+        {
+            get
+            {
+                var all = Resolutions;
+                int w = PlayerPrefs.GetInt(Prefix + "ResolutionWidth", Screen.width);
+                int h = PlayerPrefs.GetInt(Prefix + "ResolutionHeight", Screen.height);
+                int best = all.Length - 1;
+                for (int i = 0; i < all.Length; i++)
+                    if (all[i].width == w && all[i].height == h) return i;
+                return best;
+            }
+            set
+            {
+                var all = Resolutions;
+                var r = all[Mathf.Clamp(value, 0, all.Length - 1)];
+                PlayerPrefs.SetInt(Prefix + "ResolutionWidth", r.width);
+                PlayerPrefs.SetInt(Prefix + "ResolutionHeight", r.height);
+                Screen.SetResolution(r.width, r.height, Screen.fullScreenMode);
+            }
+        }
+
         public static bool VSync
         {
             get => PlayerPrefs.GetInt(Prefix + "VSync", 1) == 1;
@@ -102,6 +155,8 @@ namespace Friendslop.Game
             QualitySettings.vSyncCount = VSync ? 1 : 0;
             ApplyShadows();
             Application.targetFrameRate = FrameLimit > 0 ? FrameLimit : -1;
+            if (PlayerPrefs.HasKey(Prefix + "ResolutionWidth"))
+                Screen.SetResolution(PlayerPrefs.GetInt(Prefix + "ResolutionWidth"), PlayerPrefs.GetInt(Prefix + "ResolutionHeight"), Screen.fullScreenMode);
         }
 
         public static void Save() => PlayerPrefs.Save();
@@ -109,7 +164,7 @@ namespace Friendslop.Game
         // Back to the defaults above (fullscreen is left as it is)
         public static void ResetToDefaults()
         {
-            foreach (var key in new[] { "MasterVolume", "EffectsVolume", "MusicVolume", "MouseSensitivity", "FieldOfView", "Quality", "VSync", "FrameLimit", "ShowFps", "Shadows" })
+            foreach (var key in new[] { "MasterVolume", "EffectsVolume", "MusicVolume", "MouseSensitivity", "FieldOfView", "Quality", "VSync", "FrameLimit", "ShowFps", "Shadows", "ResolutionWidth", "ResolutionHeight" })
                 PlayerPrefs.DeleteKey(Prefix + key);
             AudioListener.volume = MasterVolume;
             QualitySettings.SetQualityLevel(QualityLevel, true);
