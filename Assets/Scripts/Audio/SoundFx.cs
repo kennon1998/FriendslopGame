@@ -40,6 +40,11 @@ namespace Friendslop.Audio
         Footstep,           // soft thud per step (MovementSounds)
         LandingThud,        // landing on a block after a jump or drop
         EliminationFall,    // falling out of the arena: descending whoop
+        FireWarn,           // Hellfire: jets about to fire (hiss)
+        FireJet,            // Hellfire: roaring flames
+        LavaWarn,           // Hellfire: a block about to erupt (rumble)
+        LavaErupt,          // Hellfire: eruption
+        Ignite,             // caught fire
         // Loops, played by MusicPlayer (not through Play2D / PlayAt)
         Ambient,            // low wind and hum during rounds
         BackgroundGameplay, // upbeat chiptune
@@ -257,6 +262,21 @@ namespace Friendslop.Audio
                 case Sound.EliminationFall: // whooooop: long exponential slide down with a wobble and rushing air
                     return Mix(Tone(950f, 140f, 1.3f, Wave.Triangle, 0.35f, vibratoHz: 6f, vibratoDepth: 0.03f, expSweep: true),
                         NoiseSweep(1.3f, 0.25f, 0.02f, 0.12f, 0.02f));
+
+                case Sound.FireWarn: // rising gas hiss
+                    return NoiseSweep(0.9f, 0.3f, 0.06f, 0.35f, 0.25f);
+
+                case Sound.FireJet: // roar: a dark rush with a flutter, over a low rumble
+                    return Mix(Tremolo(NoiseSweep(0.8f, 0.6f, 0.05f, 0.22f, 0.04f), 16f), Tone(85f, 55f, 0.8f, Wave.Sine, 0.3f));
+
+                case Sound.LavaWarn: // deep wobbling rumble that swells
+                    return Mix(Tremolo(Noise(2f, 0.45f, lowpass: 0.02f, attack: 0.6f), 7f), Tone(55f, 95f, 2f, Wave.Sine, 0.25f, expSweep: true));
+
+                case Sound.LavaErupt: // boom, a spray of rock and a sizzle
+                    return Mix(Thud(95f, 30f, 0.6f, 0.9f), Noise(0.9f, 0.55f, lowpass: 0.05f), Crackle(0.8f, 0.3f, 0.008f, seed: 21));
+
+                case Sound.Ignite: // whoomp
+                    return Mix(NoiseSweep(0.4f, 0.5f, 0.02f, 0.4f, 0.05f), Tone(200f, 90f, 0.35f, Wave.Sine, 0.3f, expSweep: true));
 
                 case Sound.Ambient:
                     return ProceduralMusic.Ambient(Rate);

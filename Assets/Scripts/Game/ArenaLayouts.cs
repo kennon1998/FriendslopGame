@@ -8,6 +8,7 @@ namespace Friendslop.Game
         Classic,
         Funnel,
         StoneGarden,
+        Hellfire,
     }
 
     public struct MapInfo
@@ -28,12 +29,13 @@ namespace Friendslop.Game
     // answer; anything random takes a seed that the host picks and syncs (ArenaManager.Maps).
     public static class ArenaLayouts
     {
-        public static readonly MapType[] All = { MapType.Classic, MapType.Funnel, MapType.StoneGarden };
+        public static readonly MapType[] All = { MapType.Classic, MapType.Funnel, MapType.StoneGarden, MapType.Hellfire };
 
         public static MapInfo Info(MapType map) => map switch
         {
             MapType.Funnel => new MapInfo { name = "The Funnel", tagline = "Tight squeeze" },
             MapType.StoneGarden => new MapInfo { name = "Stone Garden", tagline = "Watch the pillars" },
+            MapType.Hellfire => new MapInfo { name = "Hellfire Arena", tagline = "Floor is lava... literally" },
             _ => new MapInfo { name = "Classic", tagline = "The original box" },
         };
 
@@ -42,6 +44,7 @@ namespace Friendslop.Game
         {
             MapType.Funnel => 30,
             MapType.StoneGarden => 24,
+            MapType.Hellfire => 20,
             _ => classicSize,
         };
 

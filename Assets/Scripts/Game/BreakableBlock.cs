@@ -223,6 +223,43 @@ namespace Friendslop.Game
             if (ArenaManager.Instance != null) ArenaManager.Instance.OnBlockBroken(this, minerId);
         }
 
+        // Hellfire lava crack: flashes red faster and faster, with an orange glow, until it erupts
+        // (local and cosmetic; the server breaks it)
+        private Coroutine warnRoutine;
+        private Light warnGlow;
+
+        public void Warn(float seconds)
+        {
+            if (netBroken.Value || breakRoutine != null) return;
+            if (warnRoutine != null) StopCoroutine(warnRoutine);
+            if (warnGlow != null) Destroy(warnGlow.gameObject);
+            warnRoutine = StartCoroutine(WarnRoutine(seconds));
+        }
+
+        private System.Collections.IEnumerator WarnRoutine(float seconds)
+        {
+            var glow = warnGlow = new GameObject("LavaGlow").AddComponent<Light>();
+            glow.transform.position = restPosition + Vector3.up * 0.9f;
+            glow.type = LightType.Point;
+            glow.color = new Color(1f, 0.4f, 0.1f);
+            glow.range = 3f;
+            glow.shadows = LightShadows.None;
+            float t = 0f;
+            while (t < seconds && !netBroken.Value && breakRoutine == null)
+            {
+                t += Time.deltaTime;
+                float rate = Mathf.Lerp(3f, 14f, t / seconds);
+                bool on = (t * rate) % 1f < 0.5f;
+                if (blockRenderer != null) SetTint(blockRenderer, on ? new Color(1.9f, 0.3f, 0.12f) : RestTint);
+                glow.intensity = Mathf.Lerp(0.5f, 3f, t / seconds) * (on ? 1f : 0.5f);
+                yield return null;
+            }
+            Destroy(glow.gameObject);
+            warnGlow = null;
+            if (!netBroken.Value && breakRoutine == null) RefreshTint();
+            warnRoutine = null;
+        }
+
         // Earthquake: a short hard rattle in place (local and cosmetic)
         private Coroutine shakeRoutine;
 
@@ -310,6 +347,13 @@ namespace Friendslop.Game
             {
                 StopCoroutine(shakeRoutine);
                 shakeRoutine = null;
+            }
+            if (warnRoutine != null)
+            {
+                StopCoroutine(warnRoutine);
+                if (warnGlow != null) Destroy(warnGlow.gameObject);
+                warnGlow = null;
+                warnRoutine = null;
             }
             decayAmount = 0f;
             predicted = false;

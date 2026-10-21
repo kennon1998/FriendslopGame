@@ -79,7 +79,10 @@ namespace Friendslop.Game
         {
             RebuildScenery();
             foreach (var block in FindObjectsByType<BreakableBlock>(FindObjectsSortMode.None))
+            {
                 ApplyBlockShape(block);
+                block.ApplyAppearance(); // Hellfire re-skins its blocks
+            }
         }
 
         private void RebuildScenery()
@@ -91,6 +94,7 @@ namespace Friendslop.Game
             BuildRoof();
             BuildLava();
             PlaceDeathZone();
+            BuildHellfire(); // fire nozzles and spike balls (ArenaManager.Hellfire)
             BuildPillars();
         }
 

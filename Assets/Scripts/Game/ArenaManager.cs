@@ -161,7 +161,11 @@ namespace Friendslop.Game
 
             UpdateBlockDecay(playing);
 
+            if (IsHellfire) AnimateSpikeBalls(); // every peer, from the shared clock
+
             if (!IsServer || !playing) return;
+
+            if (IsHellfire && gameManager.DiggingAllowed) UpdateHellfireServer(); // ArenaManager.Hellfire
 
             // Each floor runs independently: at most one orb per floor. An orb vanishes if nobody
             // grabs it in time; either way that floor's next one waits a fresh random delay.
@@ -471,6 +475,7 @@ namespace Friendslop.Game
             var materials = GetMaterials();
             if (materials.Length == 0) return null;
             int index = (level.Value + LayerOf(position)) % materials.Length;
+            if (CurrentMap == MapType.Hellfire) return HellfireMaterial(index, IsEvenCell(position)); // scorched red
             return IsEvenCell(position) ? materials[index] : blockMaterialsDark[index];
         }
 
@@ -547,6 +552,7 @@ namespace Friendslop.Game
         {
             brokenBlocks = 0;
             ClearDecay();
+            if (IsServer) ResetHazards(); // Hellfire timers start over
             foreach (var block in allBlocks)
             {
                 if (block != null)
@@ -605,6 +611,13 @@ namespace Friendslop.Game
             var material = template != null ? new Material(template) : new Material(Shader.Find("Standard")) { color = new Color(0.82f, 0.82f, 0.85f) };
             var texture = string.IsNullOrEmpty(wallTextureResource) ? null : Resources.Load<Texture2D>(wallTextureResource);
             bool panorama = texture != null && wallTexturePanorama;
+            if (CurrentMap == MapType.Hellfire)
+            {
+                // Plain scorched walls instead of the picture
+                texture = null;
+                panorama = false;
+                material.color = new Color(0.3f, 0.09f, 0.06f);
+            }
             if (texture != null && !panorama)
             {
                 material.mainTexture = texture;
@@ -719,9 +732,10 @@ namespace Friendslop.Game
 
             var glowTemplate = Resources.Load<Material>("Materials/GlowTemplate");
             var lampMat = glowTemplate != null ? new Material(glowTemplate) : new Material(Shader.Find("Standard"));
-            lampMat.color = floorLightColor;
+            var lampColor = CurrentMap == MapType.Hellfire ? new Color(1f, 0.45f, 0.2f) : floorLightColor;
+            lampMat.color = lampColor;
             lampMat.EnableKeyword("_EMISSION");
-            lampMat.SetColor("_EmissionColor", floorLightColor * 2.5f);
+            lampMat.SetColor("_EmissionColor", lampColor * 2.5f);
 
 
             for (int floor = 1; floor < floorCount; floor++)
@@ -741,7 +755,7 @@ namespace Friendslop.Game
 
                     var light = lamp.AddComponent<Light>();
                     light.type = LightType.Point;
-                    light.color = floorLightColor;
+                    light.color = lampColor;
                     light.intensity = floorLightIntensity;
                     light.range = floorLightRange;
                     light.shadows = LightShadows.None; // 16 shadowed point lights would be costly

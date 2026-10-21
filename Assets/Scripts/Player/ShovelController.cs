@@ -102,6 +102,7 @@ namespace Friendslop.Player
             };
 
             if (GetComponent<MovementSounds>() == null) gameObject.AddComponent<MovementSounds>(); // steps, landings, falling out
+            if (GetComponent<BurningFx>() == null) gameObject.AddComponent<BurningFx>();           // flames while on fire (Hellfire)
 
             modelGen = GetComponent<ShovelModelGenerator>();
             if (modelGen != null && shovelType != null)
@@ -619,6 +620,7 @@ namespace Friendslop.Player
         public float CurrentBuffMultiplier =>
             (HasEffect(Game.PowerUpType.SpeedBoost) ? Game.PowerUps.SpeedMultiplier : 1f) *
             (HasEffect(Game.PowerUpType.SlowTrap) ? Game.PowerUps.SlowMultiplier : 1f) *
+            (IsBurning ? Game.ArenaManager.BurnSpeedMultiplier : 1f) *
             (Upgrades != null ? Upgrades.GetMoveSpeedMultiplier(OwnerClientId) : 1f);
 
         // Start (or extend) an effect on this player from outside a power-up orb (Blind Toss, Earthquake)
@@ -734,18 +736,42 @@ namespace Friendslop.Player
             Vector3 flat = new Vector3(delta.x, 0f, delta.z);
             if (flat.sqrMagnitude < 0.01f) flat = transform.forward;
             Vector3 velocity = flat.normalized * Game.PowerUps.BatLaunchSpeed + Vector3.up * Game.PowerUps.BatLaunchUp;
-            target.LaunchClientRpc(velocity);
+            target.LaunchClientRpc(velocity, (int)Audio.Sound.BatHit);
             Debug.Log($"[Friendslop] {gameManager?.NameOf(OwnerClientId)} batted {gameManager?.NameOf(targetClientId)}");
         }
 
-        // Everyone hears the bonk; only the victim's own machine moves them (movement is owner-authoritative)
-        [ClientRpc]
-        private void LaunchClientRpc(Vector3 velocity)
+        // Server: shove this player (Hellfire's fire jets, spike balls, eruptions). The server
+        // decides the hit and the velocity; the owner's machine applies it.
+        public void ServerKnockback(Vector3 velocity, Audio.Sound sound)
         {
-            Audio.SoundFx.PlayAt(Audio.Sound.BatHit, transform.position + Vector3.up * (bodyHeight / 2f));
+            if (IsServer) LaunchClientRpc(velocity, (int)sound);
+        }
+
+        // Everyone hears the hit; only the victim's own machine moves them (movement is owner-authoritative)
+        [ClientRpc]
+        private void LaunchClientRpc(Vector3 velocity, int sound)
+        {
+            Audio.SoundFx.PlayAt((Audio.Sound)sound, transform.position + Vector3.up * (bodyHeight / 2f));
             if (!IsOwner) return;
             rb.linearVelocity = velocity;
             launchedUntil = Time.time + Game.PowerUps.BatStunSeconds;
+        }
+
+        // --- Burning (Hellfire: too many fire jet hits) ---
+
+        private float burnUntil; // every peer: for the flames; the owner also moves slower
+        public bool IsBurning => Time.time < burnUntil;
+
+        public void ServerIgnite(float seconds)
+        {
+            if (IsServer) IgniteClientRpc(seconds);
+        }
+
+        [ClientRpc]
+        private void IgniteClientRpc(float seconds)
+        {
+            burnUntil = Time.time + seconds;
+            Audio.SoundFx.PlayAt(Audio.Sound.Ignite, transform.position + Vector3.up * (bodyHeight / 2f), 0.9f);
         }
 
         // --- Visuals, on every peer ---
