@@ -94,6 +94,7 @@ namespace Friendslop.Player
             {
                 modelGen.shovelType = shovelType;
                 modelGen.shape = shovelType.shape;
+                modelGen.customModelTint = Game.PlayerColors.TintFor(OwnerClientId);
                 // Model is ~2 units tall around its root; fit it to the body
                 modelGen.modelOffset = new Vector3(0f, bodyHeight / 2f, 0f);
                 modelGen.BuildModel();

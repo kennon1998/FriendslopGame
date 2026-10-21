@@ -58,7 +58,7 @@ namespace Friendslop.Game
         public float orbSpawnDelayMin = 3f;
         public float orbSpawnDelayMax = 9f;
         [Tooltip("An orb nobody grabs vanishes after this many seconds")]
-        public float powerUpLifetime = 4f;
+        public float orbLifetimeSeconds = 5f; // (renamed from powerUpLifetime=4 so the old value cannot stick)
         [Tooltip("How close (body center to orb) counts as touching it")]
         public float pickupRadius = 0.9f;
 
@@ -641,7 +641,7 @@ namespace Friendslop.Game
                     orbs.Add(new PickupState
                     {
                         id = ++nextPickupId, type = (int)type, floor = floor, position = pos,
-                        expiresAt = ServerNow + powerUpLifetime,
+                        expiresAt = ServerNow + orbLifetimeSeconds,
                     });
                     Debug.Log($"[Friendslop] Floor {floor + 1}: power up spawned: {PowerUps.Get(type).name}");
                     return;

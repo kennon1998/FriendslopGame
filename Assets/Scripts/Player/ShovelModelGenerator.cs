@@ -24,6 +24,8 @@ namespace Friendslop.Player
         [Header("Custom Model")]
         [Tooltip("If a model/prefab with this name exists in a Resources folder, it replaces the procedural shovel")]
         public string customModelResource = "PlayerModel";
+        [Tooltip("Multiplies the custom model's colors (white = unchanged). Set per player.")]
+        public Color customModelTint = Color.white;
         [Tooltip("Extra turn applied after auto-facing, if the model still faces the wrong way")]
         public float customModelYaw = 0f;
         [Tooltip("Custom model height in model units (the body spans 2 units, feet at -1)")]
@@ -131,6 +133,18 @@ namespace Friendslop.Player
 
             var renderers = model.GetComponentsInChildren<Renderer>();
             if (renderers.Length == 0) return;
+
+            // Per-player color: same cat, different coat. Instanced materials so players don't share.
+            if (customModelTint != Color.white)
+            {
+                foreach (var r in renderers)
+                {
+                    var mats = r.materials;
+                    foreach (var m in mats)
+                        if (m.HasProperty("_Color")) m.color *= customModelTint;
+                    r.materials = mats;
+                }
+            }
 
             // Bounds in modelRoot space from actual vertices. Skinned renderers report
             // unreliable bounds before their first frame, so bake their current pose.

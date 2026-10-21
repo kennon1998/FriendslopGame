@@ -216,8 +216,17 @@ namespace Friendslop.UI
                     GUI.color = Color.white;
                 }
 
+                // Cat color swatch, matching that player's coat in the arena
+                float sw = rowH * 0.5f;
+                GUI.color = new Color(0f, 0f, 0f, 0.6f);
+                GUI.DrawTexture(new Rect(nameX - 2f, y + (rowH - sw) / 2f - 2f, sw + 4f, sw + 4f), Texture2D.whiteTexture);
+                var swatch = Game.PlayerColors.SwatchFor(p.clientId);
+                GUI.color = p.alive ? swatch : new Color(swatch.r, swatch.g, swatch.b, 0.45f);
+                GUI.DrawTexture(new Rect(nameX, y + (rowH - sw) / 2f, sw, sw), Texture2D.whiteTexture);
+                GUI.color = Color.white;
+
                 string name = p.name.ToString() + (p.clientId == me ? "  (you)" : "");
-                GUI.Label(new Rect(nameX, y, nameW, rowH), name, style);
+                GUI.Label(new Rect(nameX + sw + 14f * s, y, nameW - sw - 14f * s, rowH), name, style);
                 GUI.Label(new Rect(pointsX, y, pointsW, rowH), p.score.ToString(), style);
                 GUI.Label(new Rect(statusX, y, statusW, rowH), p.alive ? "IN" : "OUT", style);
             }
