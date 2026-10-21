@@ -6,16 +6,22 @@ namespace Friendslop.Game
     // Tints multiply the cat's texture, so white = the original tabby.
     public static class PlayerColors
     {
+        // Strong, well-separated hues. The first 8 are the most distinct from each other,
+        // since a full 8-player lobby usually gets client ids 0-7.
         public static readonly (string name, Color tint)[] Palette =
         {
             ("Tabby", Color.white),
-            ("Ginger", new Color(1f, 0.72f, 0.45f)),
-            ("Slate", new Color(0.62f, 0.66f, 0.74f)),
-            ("Shadow", new Color(0.34f, 0.32f, 0.36f)),
-            ("Blue", new Color(0.5f, 0.68f, 1f)),
-            ("Pink", new Color(1f, 0.62f, 0.8f)),
-            ("Mint", new Color(0.6f, 1f, 0.7f)),
-            ("Lilac", new Color(0.78f, 0.62f, 1f)),
+            ("Cherry", new Color(1f, 0.25f, 0.25f)),
+            ("Ocean", new Color(0.25f, 0.5f, 1f)),
+            ("Lime", new Color(0.45f, 1f, 0.3f)),
+            ("Grape", new Color(0.65f, 0.3f, 1f)),
+            ("Banana", new Color(1f, 0.92f, 0.25f)),
+            ("Midnight", new Color(0.22f, 0.2f, 0.25f)),
+            ("Bubblegum", new Color(1f, 0.4f, 0.75f)),
+            ("Aqua", new Color(0.25f, 1f, 0.9f)),
+            ("Pumpkin", new Color(1f, 0.55f, 0.15f)),
+            ("Forest", new Color(0.2f, 0.55f, 0.25f)),
+            ("Ghost", new Color(0.85f, 0.9f, 1f)),
         };
 
         public static Color TintFor(ulong clientId) => Palette[(int)(clientId % (ulong)Palette.Length)].tint;

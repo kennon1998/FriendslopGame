@@ -41,6 +41,12 @@ namespace Friendslop.Game
         public float countdownDuration = 3f;
         public float roundOverDelay = 2f;
 
+        [Header("Pause")]
+        [Tooltip("A shared pause ends by itself after this long, so nobody can freeze everyone forever")]
+        public float maxPauseSeconds = 20f;
+        [Tooltip("After a pause ends, the players who paused can't pause the game again for this long")]
+        public float pauseCooldownSeconds = 30f;
+
         [Header("References")]
         public ArenaManager arenaManager;
         public Network.NetworkSetup networkSetup;
@@ -53,11 +59,15 @@ namespace Friendslop.Game
         // Shared pause: true while anyone has the pause menu open; every peer freezes time
         private NetworkVariable<bool> paused = new(false);
         private NetworkVariable<FixedString64Bytes> pausedBy = new(default);
+        private NetworkVariable<double> pauseEndsAt = new(0); // server time; network time keeps ticking while paused
         private readonly HashSet<ulong> pausers = new();
+        private readonly HashSet<ulong> pauseParticipants = new(); // everyone who held this pause, for the cooldown
+        private readonly Dictionary<ulong, double> pauseBlockedUntil = new();
         private float pauseStartedAt;
 
         public bool IsPaused => IsSpawned && paused.Value;
         public string PausedBy => pausedBy.Value.ToString();
+        public float PauseSecondsLeft => IsPaused ? Mathf.Max(0f, (float)(pauseEndsAt.Value - NetworkManager.ServerTime.Time)) : 0f;
 
         private HashSet<ulong> alivePlayers = new();
         private int roundStartPlayerCount;
@@ -121,6 +131,14 @@ namespace Friendslop.Game
             // Skip during shutdown: players "leave" as the host stops, which would otherwise fire RPCs
             if (!IsServer || !IsSpawned || NetworkManager.ShutdownInProgress) return;
 
+            // Pause time limit: resume for everyone even if menus are still open
+            if (paused.Value && NetworkManager.ServerTime.Time >= pauseEndsAt.Value)
+            {
+                Debug.Log($"[Friendslop] Pause hit the {maxPauseSeconds:0}s limit; resuming");
+                pausers.Clear();
+                UpdatePauseState();
+            }
+
             switch (gameState.Value)
             {
                 case GameState.Starting:
@@ -163,6 +181,11 @@ namespace Friendslop.Game
             if (!IsServer) return;
             OnPlayerJoined(clientId); // the name can arrive before the connect callback ran here
             string clean = PlayerProfile.Sanitize(requested);
+            if (!NameFilter.IsAllowed(clean))
+            {
+                Debug.LogWarning($"[Friendslop] Client {clientId} sent a blocked name; using a default");
+                clean = "";
+            }
             if (string.IsNullOrEmpty(clean)) clean = $"Cat{clientId}";
             UpdateEntry(clientId, e => { e.name = new FixedString64Bytes(clean); return e; });
             Debug.Log($"[Friendslop] Client {clientId} is \"{clean}\"");
@@ -188,7 +211,15 @@ namespace Friendslop.Game
         public void SetPauseServerRpc(bool menuOpen, ServerRpcParams rpcParams = default)
         {
             ulong sender = rpcParams.Receive.SenderClientId;
-            if (menuOpen) pausers.Add(sender); else pausers.Remove(sender);
+            if (menuOpen)
+            {
+                // Still on cooldown from their last pause: their menu opens, but the game keeps running
+                if (pauseBlockedUntil.TryGetValue(sender, out double until) && NetworkManager.ServerTime.Time < until)
+                    return;
+                pausers.Add(sender);
+                pauseParticipants.Add(sender);
+            }
+            else pausers.Remove(sender);
             UpdatePauseState();
         }
 
@@ -213,11 +244,17 @@ namespace Friendslop.Game
             if (now)
             {
                 pauseStartedAt = serverNow;
+                // Others joining in later don't extend it
+                pauseEndsAt.Value = NetworkManager.ServerTime.Time + maxPauseSeconds;
             }
             else
             {
                 // Orb lifetimes run on network time, which kept ticking; give them the time back
                 arenaManager?.ShiftOrbExpiry(serverNow - pauseStartedAt);
+
+                double blockedUntil = NetworkManager.ServerTime.Time + pauseCooldownSeconds;
+                foreach (var id in pauseParticipants) pauseBlockedUntil[id] = blockedUntil;
+                pauseParticipants.Clear();
             }
             Debug.Log(now ? $"[Friendslop] Game paused by {who}" : "[Friendslop] Game resumed");
         }
@@ -225,6 +262,8 @@ namespace Friendslop.Game
         private void OnPlayerLeft(ulong clientId)
         {
             if (pausers.Remove(clientId)) UpdatePauseState(); // a pauser leaving can't freeze everyone
+            pauseParticipants.Remove(clientId);
+            pauseBlockedUntil.Remove(clientId);
             alivePlayers.Remove(clientId);
             int i = IndexOf(clientId);
             if (i >= 0) players.RemoveAt(i);
@@ -239,10 +278,37 @@ namespace Friendslop.Game
         [ServerRpc(RequireOwnership = false)]
         public void RequestStartGameServerRpc(ServerRpcParams rpcParams = default)
         {
+            if (rpcParams.Receive.SenderClientId != NetworkManager.ServerClientId) return; // host only
             if (gameState.Value != GameState.Lobby && gameState.Value != GameState.GameOver)
                 return;
 
             StartNewGame();
+        }
+
+        // Host's "Remake": everyone back to the lobby, scores/rounds/upgrades wiped, same join code
+        [ServerRpc(RequireOwnership = false)]
+        public void RequestRemakeServerRpc(ServerRpcParams rpcParams = default)
+        {
+            if (rpcParams.Receive.SenderClientId != NetworkManager.ServerClientId) return; // host only
+            if (gameState.Value == GameState.Lobby) return;
+
+            CancelInvoke(nameof(StartRound)); // a round-over delay may be pending
+            roundNumber.Value = 0;
+            alivePlayers.Clear();
+            for (int i = 0; i < players.Count; i++)
+            {
+                var e = players[i];
+                e.score = 0;
+                e.alive = true;
+                players[i] = e;
+            }
+            FindAnyObjectByType<UpgradeSystem>()?.ResetAllUpgrades();
+
+            arenaManager?.SetLevel(0);
+            arenaManager?.ResetArena();
+            networkSetup?.RespawnAllPlayers();
+            gameState.Value = GameState.Lobby;
+            Debug.Log("[Friendslop] Host remade the game; back to the lobby");
         }
 
         private void StartNewGame()

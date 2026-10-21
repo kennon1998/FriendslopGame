@@ -5,7 +5,7 @@ using Friendslop.Game;
 namespace Friendslop.UI
 {
     // Esc menu. Opening it pauses the game for everyone (GameManager freezes time on every peer);
-    // others see who paused. Settings: sound, controls, graphics, frame limit; save/reset; quit.
+    // others see who paused. Pauses are time-limited with a cooldown (GameManager decides). Settings: sound, controls, graphics, frame limit; save/reset; quit.
     public class PauseMenu : MonoBehaviour
     {
         public static bool IsOpen { get; private set; }
@@ -122,7 +122,7 @@ namespace Friendslop.UI
             if (othersPaused)
             {
                 GUI.Label(new Rect(0, Screen.height * 0.42f, Screen.width, 60f * s), "PAUSED", banner);
-                GUI.Label(new Rect(0, Screen.height * 0.42f + 64f * s, Screen.width, 34f * s), $"by {gameManager.PausedBy}  -  waiting for them to resume", small);
+                GUI.Label(new Rect(0, Screen.height * 0.42f + 64f * s, Screen.width, 34f * s), $"by {gameManager.PausedBy}  -  resumes in {Mathf.CeilToInt(gameManager.PauseSecondsLeft)}s", small);
                 return;
             }
 
@@ -146,7 +146,10 @@ namespace Friendslop.UI
             GUI.Label(new Rect(panel.x, y, w, 64f * s), "PAUSED", title);
             y += 64f * s;
             bool online = gameManager != null && gameManager.IsSpawned;
-            GUI.Label(new Rect(panel.x, y, w, 30f * s), online ? "The game is paused for everyone" : "Settings", small);
+            string status = !online ? "Settings"
+                : gameManager.IsPaused ? $"The game is paused for everyone  -  resumes in {Mathf.CeilToInt(gameManager.PauseSecondsLeft)}s"
+                : "The game is still running! (pause limit reached)";
+            GUI.Label(new Rect(panel.x, y, w, 30f * s), status, small);
             float columnsTop = y + 46f * s;
 
             // ---- Left column: sound + controls ----
@@ -203,10 +206,41 @@ namespace Friendslop.UI
                 savedMessageUntil = Time.unscaledTime + 2f;
             }
 
-            // ---- Resume / quit: bottom of the menu ----
-            float bottomY = panel.yMax - pad - 58f * s;
-            if (GUI.Button(new Rect(leftX, bottomY, half, 58f * s), "RESUME  (Esc)", button)) SetOpen(false);
-            if (GUI.Button(new Rect(leftX + half + 20f * s, bottomY, half, 58f * s), "QUIT GAME", button))
+            // ---- Resume / remake / leave / quit: bottom of the menu ----
+            bool isHost = online && NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
+            bool canRemake = isHost && gameManager.CurrentState != GameState.Lobby;
+            int count = 2 + (online ? 1 : 0) + (online && (canRemake || !isHost) ? 1 : 0);
+            float bw = (fullW - 20f * s * (count - 1)) / count, bh = 58f * s;
+            float bottomY = panel.yMax - pad - bh;
+            float bx = leftX;
+
+            if (GUI.Button(new Rect(bx, bottomY, bw, bh), "RESUME  (Esc)", button)) SetOpen(false);
+            bx += bw + 20f * s;
+
+            if (canRemake)
+            {
+                if (ConfirmButton(new Rect(bx, bottomY, bw, bh), "remake", "REMAKE"))
+                {
+                    gameManager.RequestRemakeServerRpc();
+                    SetOpen(false);
+                }
+                bx += bw + 20f * s;
+            }
+            else if (online && !isHost)
+            {
+                if (ConfirmButton(new Rect(bx, bottomY, bw, bh), "hostnew", "LEAVE & HOST NEW"))
+                    Leave(true);
+                bx += bw + 20f * s;
+            }
+
+            if (online)
+            {
+                if (ConfirmButton(new Rect(bx, bottomY, bw, bh), "leave", isHost ? "END GAME" : "LEAVE GAME"))
+                    Leave(false);
+                bx += bw + 20f * s;
+            }
+
+            if (GUI.Button(new Rect(bx, bottomY, bw, bh), "QUIT GAME", button))
             {
                 GameSettings.Save();
 #if UNITY_EDITOR
@@ -217,7 +251,32 @@ namespace Friendslop.UI
             }
         }
 
+        private void Leave(bool hostNewLobby)
+        {
+            SetOpen(false);
+            var setup = FindAnyObjectByType<Network.NetworkSetup>();
+            if (setup != null) setup.LeaveGame(hostNewLobby);
+        }
+
         // ===================== Widgets =====================
+
+        private string confirmAction;
+        private float confirmUntil; // unscaled: time may be frozen
+
+        // Destructive buttons need a second click within 3 seconds
+        private bool ConfirmButton(Rect r, string action, string text)
+        {
+            bool armed = confirmAction == action && Time.unscaledTime < confirmUntil;
+            if (!GUI.Button(r, armed ? "CLICK TO CONFIRM" : text, button)) return false;
+            if (armed)
+            {
+                confirmAction = null;
+                return true;
+            }
+            confirmAction = action;
+            confirmUntil = Time.unscaledTime + 3f;
+            return false;
+        }
 
         private void Section(ref float y, float x, float w, float s, string name)
         {

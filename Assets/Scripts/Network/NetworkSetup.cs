@@ -1,5 +1,6 @@
 using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using Unity.Services.Authentication;
@@ -44,6 +45,7 @@ namespace Friendslop.Network
 
             NetworkManager.Singleton.OnClientConnectedCallback += OnClientConnected;
             NetworkManager.Singleton.OnClientDisconnectCallback += OnClientDisconnected;
+            NetworkManager.Singleton.OnClientStopped += OnClientStopped;
         }
 
         private void OnDestroy()
@@ -52,7 +54,61 @@ namespace Friendslop.Network
             {
                 NetworkManager.Singleton.OnClientConnectedCallback -= OnClientConnected;
                 NetworkManager.Singleton.OnClientDisconnectCallback -= OnClientDisconnected;
+                NetworkManager.Singleton.OnClientStopped -= OnClientStopped;
             }
+        }
+
+        // ===== Leaving: back to a fresh main menu =====
+
+        // Survive the scene reload; LobbyUI reads them on the new menu
+        public static string PendingMenuMessage;
+        public static bool PendingAutoHost;
+
+        private bool leaving;
+        private bool returnToMenu;
+
+        // Leave on purpose (pause menu). hostNewLobby: host a fresh lobby once back on the menu.
+        public async void LeaveGame(bool hostNewLobby)
+        {
+            if (leaving) return;
+            leaving = true;
+            PendingAutoHost = hostNewLobby;
+            PendingMenuMessage = null;
+
+            if (Session != null)
+            {
+                try { await Session.LeaveAsync(); }
+                catch (System.Exception e) { Debug.LogWarning($"[Friendslop] Leaving the online session failed: {e.Message}"); }
+                Session = null;
+            }
+
+            // Leaving the session may already have stopped Netcode; OnClientStopped then did the rest
+            if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
+                NetworkManager.Singleton.Shutdown();
+            else
+                returnToMenu = true;
+        }
+
+        // Fires on every stop: our own leave, the host quitting, or the connection dropping
+        private void OnClientStopped(bool wasHost)
+        {
+            if (!leaving)
+                PendingMenuMessage = wasHost ? "The game stopped" : "Disconnected: the host left or the connection dropped";
+            Debug.Log($"[Friendslop] Network stopped ({(leaving ? "left" : "disconnected")}); returning to the menu");
+            returnToMenu = true;
+        }
+
+        private void Update()
+        {
+            if (!returnToMenu) return;
+            returnToMenu = false;
+
+            // Reloading the scene resets every runtime-built thing (arena, menus, subscriptions).
+            // NGO keeps the NetworkManager in DontDestroyOnLoad, so destroy it or the reloaded
+            // scene's copy would be a duplicate.
+            Time.timeScale = 1f;
+            if (NetworkManager.Singleton != null) Destroy(NetworkManager.Singleton.gameObject);
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
 
         // ===== Online play through Unity Relay (join codes, no port forwarding) =====

@@ -551,8 +551,8 @@ namespace Friendslop.Player
                 serverBigDigEndsAt = Time.time + duration;
         }
 
-        private int ServerDigRadius =>
-            (shovelType != null ? shovelType.digRadius : 1) * (Time.time < serverBigDigEndsAt ? Game.PowerUps.BigDigRadiusMultiplier : 1);
+        private int ServerDigRadius => Mathf.Min(Game.PowerUps.MaxDigRadius,
+            (shovelType != null ? shovelType.digRadius : 1) + (Time.time < serverBigDigEndsAt ? Game.PowerUps.BigDigRadiusBonus : 0));
 
         // --- Visuals, on every peer ---
 

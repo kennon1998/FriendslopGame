@@ -64,6 +64,18 @@ namespace Friendslop.UI
             CreateNameInput();
             PauseMenu.Ensure(); // Esc menu works from the first screen onward
             DeathScreen.Ensure();
+
+            // Coming back from a game (the scene was reloaded)
+            if (!string.IsNullOrEmpty(Network.NetworkSetup.PendingMenuMessage))
+            {
+                SetStatus(Network.NetworkSetup.PendingMenuMessage);
+                Network.NetworkSetup.PendingMenuMessage = null;
+            }
+            if (Network.NetworkSetup.PendingAutoHost)
+            {
+                Network.NetworkSetup.PendingAutoHost = false;
+                Invoke(nameof(OnHostClicked), 0.2f); // after NetworkSetup.Start has registered prefabs
+            }
         }
 
         // ----- Menu background (cat art behind the name / join code screens) -----
@@ -131,6 +143,12 @@ namespace Friendslop.UI
             if (string.IsNullOrEmpty(name))
             {
                 SetStatus($"Enter a name first (up to {Game.PlayerProfile.MaxNameLength} characters)");
+                if (nameInput != null) nameInput.ActivateInputField();
+                return false;
+            }
+            if (!Game.NameFilter.IsAllowed(name))
+            {
+                SetStatus("That name isn't allowed. Pick a different one.");
                 if (nameInput != null) nameInput.ActivateInputField();
                 return false;
             }
@@ -412,6 +430,13 @@ namespace Friendslop.UI
         {
             switch (state)
             {
+                case Game.GameState.Lobby: // host's Remake
+                    ShowPanel(lobbyPanel);
+                    if (countdownText != null) countdownText.gameObject.SetActive(false);
+                    if (startGameButton != null)
+                        startGameButton.gameObject.SetActive(NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer);
+                    break;
+
                 case Game.GameState.Starting:
                     ShowPanel(hudPanel);
                     if (countdownText != null) countdownText.gameObject.SetActive(true);
