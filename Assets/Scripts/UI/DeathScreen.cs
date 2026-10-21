@@ -5,11 +5,14 @@ using Friendslop.Game;
 
 namespace Friendslop.UI
 {
-    // Prank "death screen": when you fall out, the game fakes a crypto-miner terminal takeover
-    // (black screen, red text, a made-up wallet address), then fades to spectating.
+    // Prank "game over" screen: when the match ends (after the last round), the game fakes a
+    // crypto-miner terminal takeover for everyone (black screen, red text, a made-up wallet
+    // address), then fades to the winner screen. Optionally also when you fall out.
     // It's only drawn inside the game; nothing actually happens to the computer.
     public class DeathScreen : MonoBehaviour
     {
+        [Tooltip("Also play it every time you fall out (it used to; now it's saved for the end of the match)")]
+        public bool showOnElimination = false;
         [Tooltip("Seconds the fake terminal stays fully up before fading")]
         public float holdSeconds = 4.5f;
         public float fadeSeconds = 0.8f;
@@ -63,18 +66,23 @@ namespace Friendslop.UI
 
         private void OnEliminated(ulong clientId)
         {
+            if (!showOnElimination) return;
             if (NetworkManager.Singleton == null || clientId != NetworkManager.Singleton.LocalClientId) return;
-            Show();
+            Show(matchOver: false);
         }
 
         private void OnStateChanged(GameState state)
         {
+            if (state == GameState.GameOver) Show(matchOver: true); // the match just ended, for everyone
             // Let it play out between rounds; only a return to the lobby cuts it short
             if (state == GameState.Lobby) shownAt = -100f;
         }
 
-        public void Show()
+        private bool matchOver;
+
+        public void Show(bool matchOver)
         {
+            this.matchOver = matchOver;
             shownAt = Time.time;
             wallet = MakeFakeWallet();
             poolHost = Pools[Random.Range(0, Pools.Length)];
@@ -163,7 +171,7 @@ namespace Friendslop.UI
             // The tell, once it starts fading
             if (t > holdSeconds - 0.6f)
                 GUI.Label(new Rect(pad, Screen.height - 110f * s, Screen.width - 2f * pad, 40f * s),
-                    "...jk. you fell. spectating", smallStyle);
+                    matchOver ? "...jk. GAME OVER" : "...jk. you fell. spectating", smallStyle);
 
             GUI.color = Color.white;
         }

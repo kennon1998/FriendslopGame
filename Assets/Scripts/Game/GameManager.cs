@@ -38,7 +38,8 @@ namespace Friendslop.Game
     public class GameManager : NetworkBehaviour
     {
         [Header("Round Settings")]
-        public int roundsToWin = 3;
+        [Tooltip("A match is always this many rounds; most round wins takes it (replaced first-to-3)")]
+        public int roundsPerMatch = 10;
         public float countdownDuration = 3f;
         public float roundOverDelay = 2f;
 
@@ -89,7 +90,7 @@ namespace Friendslop.Game
         public System.Action<ulong> OnPlayerEliminated;
         public System.Action<float> OnCountdownTick;
         public System.Action<string> OnRoundResult;   // "Kenno wins the round!" etc.
-        public System.Action<string> OnGameWinner;    // winner's name
+        public System.Action<string> OnGameWinner;    // "Kenno WINS!" / "A & B TIE!"
 
         public GameState CurrentState => gameState.Value;
         public int RoundNumber => roundNumber.Value;
@@ -424,14 +425,6 @@ namespace Friendslop.Game
                 int score = GetScore(winner);
                 NotifyRoundResultClientRpc(winner, score, $"{NameOf(winner)} wins the round!");
                 Debug.Log($"[Friendslop] {NameOf(winner)} wins round {roundNumber.Value}! Score: {score}");
-
-                if (score >= roundsToWin)
-                {
-                    gameState.Value = GameState.GameOver;
-                    NotifyGameWinnerClientRpc(winner, NameOf(winner));
-                    Debug.Log($"[Friendslop] {NameOf(winner)} WINS THE GAME!");
-                    return;
-                }
             }
             else
             {
@@ -439,8 +432,36 @@ namespace Friendslop.Game
                 Debug.Log("[Friendslop] Round draw, everyone fell!");
             }
 
+            if (roundNumber.Value >= roundsPerMatch)
+            {
+                EndMatch();
+                return;
+            }
+
             gameState.Value = GameState.RoundOver;
             Invoke(nameof(OpenShop), roundOverDelay);
+        }
+
+        // After the last round: most round wins takes the match (ties share it)
+        private void EndMatch()
+        {
+            int best = 0;
+            foreach (var p in players) best = Mathf.Max(best, p.score);
+            var names = new List<string>();
+            ulong winnerId = ulong.MaxValue;
+            foreach (var p in players)
+            {
+                if (best <= 0 || p.score != best) continue;
+                names.Add(p.name.ToString());
+                winnerId = p.clientId;
+            }
+
+            string banner = names.Count == 0 ? "GAME OVER"
+                : names.Count == 1 ? $"{names[0]} WINS!"
+                : $"{string.Join(" & ", names)} TIE!";
+            gameState.Value = GameState.GameOver;
+            NotifyGameWinnerClientRpc(names.Count == 1 ? winnerId : ulong.MaxValue, banner);
+            Debug.Log($"[Friendslop] Match over after {roundNumber.Value} rounds: {banner}");
         }
 
         // ===================== Shop between rounds =====================
@@ -480,10 +501,10 @@ namespace Friendslop.Game
         }
 
         [ClientRpc]
-        private void NotifyGameWinnerClientRpc(ulong winnerId, string winnerName)
+        private void NotifyGameWinnerClientRpc(ulong winnerId, string banner)
         {
-            OnGameWinner?.Invoke(winnerName);
-            Debug.Log($"[Friendslop] GAME OVER! {winnerName} wins!");
+            OnGameWinner?.Invoke(banner);
+            Debug.Log($"[Friendslop] GAME OVER! {banner}");
         }
     }
 }

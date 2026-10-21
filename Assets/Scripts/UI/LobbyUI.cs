@@ -216,9 +216,9 @@ namespace Friendslop.UI
             resultHideAt = Time.time + 2.5f;
         }
 
-        private void OnGameWinner(string winnerName)
+        private void OnGameWinner(string banner)
         {
-            if (winnerText != null) winnerText.text = $"{winnerName} WINS!";
+            if (winnerText != null) winnerText.text = banner;
         }
 
         // ----- Scoreboard (hold Tab) -----
@@ -261,7 +261,7 @@ namespace Friendslop.UI
             GUI.DrawTexture(area, Texture2D.whiteTexture);
             GUI.color = Color.white;
 
-            GUI.Label(new Rect(area.x, area.y + 10f * s, w, titleH), $"SCOREBOARD   Round {gameManager.RoundNumber}   (first to {gameManager.roundsToWin})", boardTitle);
+            GUI.Label(new Rect(area.x, area.y + 10f * s, w, titleH), $"SCOREBOARD   Round {gameManager.RoundNumber} / {gameManager.roundsPerMatch}", boardTitle);
             float headerY = area.y + titleH;
             GUI.Label(new Rect(nameX, headerY, nameW, headerH), "NAME", boardHeader);
             GUI.Label(new Rect(pointsX, headerY, pointsW, headerH), "POINTS", boardHeader);

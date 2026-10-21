@@ -93,10 +93,6 @@ namespace Friendslop.Game
         [Tooltip("...sliding down to this for the last one out before the winner (the winner gets none)")]
         public int lastOutBonusCoins = 1;
 
-        [Header("Limits")]
-        [Tooltip("Dig radius cap including Dig Radius stacks (4 = 7x7 crater)")]
-        public int maxDigRadius = 4;
-
         public static UpgradeSystem Instance { get; private set; }
 
         private NetworkList<UpgradeStack> stacks;
@@ -178,7 +174,8 @@ namespace Friendslop.Game
         public float GetDigSpeedMultiplier(ulong clientId) =>
             1f + ValueOf(UpgradeType.DigSpeed) * GetUpgradeLevel(clientId, UpgradeType.DigSpeed);
 
-        public int GetDigRadiusBonus(ulong clientId) =>
+        // Dig Radius: extra blocks broken per dig (1 stack = 2 blocks per dig in total)
+        public int GetExtraDigBlocks(ulong clientId) =>
             Mathf.RoundToInt(ValueOf(UpgradeType.DigRadius)) * GetUpgradeLevel(clientId, UpgradeType.DigRadius);
 
         public bool HasFeatherFall(ulong clientId) => GetUpgradeLevel(clientId, UpgradeType.FeatherFall) > 0;
@@ -487,7 +484,7 @@ namespace Friendslop.Game
                 new() { upgradeName = "Feather Fall", description = "Float down gently and land without the bump", type = UpgradeType.FeatherFall, category = UpgradeCategory.Movement, value = 6f, cost = 5, maxStacks = 1, icon = "v" },
                 // Mining
                 new() { upgradeName = "Dig Speed", description = "Dig 20% faster", type = UpgradeType.DigSpeed, category = UpgradeCategory.Mining, value = 0.2f, cost = 7, maxStacks = 5, icon = "!" },
-                new() { upgradeName = "Dig Radius", description = "Dig 1 more block out in every direction", type = UpgradeType.DigRadius, category = UpgradeCategory.Mining, value = 1f, cost = 9, costPerStack = 3, maxStacks = 3, icon = "[ ]" },
+                new() { upgradeName = "Dig Radius", description = "Each dig breaks 1 more block, in the direction you face", type = UpgradeType.DigRadius, category = UpgradeCategory.Mining, value = 1f, cost = 9, costPerStack = 3, maxStacks = 3, icon = "[ ]" },
                 // Utility
                 new() { upgradeName = "Block Decay Immunity", description = "Blocks you step on crumble 50% slower", type = UpgradeType.DecayResist, category = UpgradeCategory.Utility, value = 1f, cost = 7, maxStacks = 3, icon = "#" },
                 new() { upgradeName = "Coin Magnet", description = "Grab coins from 3 blocks away", type = UpgradeType.CoinMagnet, category = UpgradeCategory.Utility, value = 3f, cost = 9, maxStacks = 1, icon = "U" },

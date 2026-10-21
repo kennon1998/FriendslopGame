@@ -436,8 +436,6 @@ namespace Friendslop.Player
             if (!TakeServerDigToken()) return;
 
             int radius = ServerDigRadius; // includes Big Dig
-            // Dig Radius stacks (server's synced copy) add on top, up to the upgrade cap
-            if (Upgrades != null) radius = Mathf.Min(Mathf.Max(radius, Upgrades.maxDigRadius), radius + Upgrades.GetDigRadiusBonus(OwnerClientId));
             direction = direction.sqrMagnitude > 0f ? direction.normalized : Vector3.down;
 
             // Looks through players (including our own capsule) to the first block
@@ -447,6 +445,27 @@ namespace Friendslop.Player
             block.BreakBlock();
             if (radius > 1)
                 BreakNeighbors(block.transform.position, radius);
+
+            // Dig Radius upgrade (server's synced copy): one extra block per stack, in a line
+            // from the dug block in the direction you're facing
+            int extra = Upgrades != null ? Upgrades.GetExtraDigBlocks(OwnerClientId) : 0;
+            if (extra > 0) BreakInLine(block.transform.position, direction, extra);
+        }
+
+        private void BreakInLine(Vector3 center, Vector3 direction, int count)
+        {
+            Vector3 flat = new Vector3(direction.x, 0f, direction.z);
+            if (flat.sqrMagnitude < 0.0001f) flat = new Vector3(transform.forward.x, 0f, transform.forward.z); // looking straight down
+            // Snap to the grid: whichever of x / z you're facing more along
+            Vector3 step = Mathf.Abs(flat.x) > Mathf.Abs(flat.z) ? new Vector3(Mathf.Sign(flat.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(flat.z));
+            for (int i = 1; i <= count; i++)
+            {
+                foreach (var col in Physics.OverlapSphere(center + step * i, 0.3f))
+                {
+                    var next = col.GetComponent<Game.BreakableBlock>();
+                    if (next != null) next.BreakBlock();
+                }
+            }
         }
 
         // Server-side dig rate limit, so a modified client can't dig faster than its shovel's

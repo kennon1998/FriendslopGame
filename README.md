@@ -4,6 +4,7 @@ A multiplayer spleef game where every player IS a different type of shovel. Brea
 
 ## Game Concept
 - **Spleef**: Players stand on a grid of breakable blocks. Mine blocks under other players to make them fall!
+- **Matches**: always 10 rounds; the most round wins takes it (ties share it). The match ends with a fake bitcoin-miner "takeover" screen (just a joke, nothing runs) before the winner is shown.
 - **Shovel Characters**: You ARE the shovel. Each shovel type has different stats (speed, dig rate, special abilities).
 - **Roguelike Upgrades**: Collect coins during the round, then spend them in the shop between rounds. Upgrades stack for the rest of the match.
 - **Googly Eyes**: Every shovel has physics-based googly eyes. Non-negotiable.
@@ -25,11 +26,11 @@ A multiplayer spleef game where every player IS a different type of shovel. Brea
 ## Shop Upgrades (UpgradeSystem.PopulateDefaultUpgrades)
 Base cost in coins (each stack you already own adds +2, or +3 for Dig Radius), then the stack limit.
 - **Movement** (Blue): Jump Height +15% (6, max 5), Move Speed +10% (6, max 5), Feather Fall: gentle fall, no landing bump (5, one-time)
-- **Mining** (Gold): Dig Speed +20% (7, max 5), Dig Radius +1 block (9, max 3)
+- **Mining** (Gold): Dig Speed +20% (7, max 5), Dig Radius: each stack breaks 1 more block in the direction you face, so 2 blocks per dig after one (9, max 3)
 - **Utility** (Green): Block Decay Immunity: blocks you step on crumble 50% slower (7, max 3), Coin Magnet: 3 block reach (9, one-time), Ghost Step [G]: blocks you walk on don't start crumbling for 5s, once per round (11, one-time)
 - **Sabotage** (Red): one tool at a time (buying another replaces it), each usable once per round. Earthquake [Q]: every block on your floor cracks to 50% (15). Blind Toss [E]: dirt in the nearest cat's eyes, 3s blur (12). Ice Patch [R]: the 3x3 blocks under you turn to ice for 5s and everyone else slides (13)
 
-You can tell upgrades apart at a glance: Dig Radius widens the blade and gives it a glowing gold edge, Dig Speed throws embers off the shovel, Move Speed leaves glowing foot trails, Jump Height adds metal coil-spring legs, Feather Fall adds feather wings that flap when you fall, Coin Magnet puts a magnet in orbit around your head, Decay Immunity shows a blue shield ring under your feet, and a sabotage tool floats over your head as a lit badge.
+You can tell upgrades apart at a glance: Dig Radius widens the blade and gives it a glowing gold edge (it digs 1 extra block per stack), Dig Speed throws embers off the shovel, Move Speed leaves glowing foot trails, Jump Height adds metal coil-spring legs, Feather Fall adds feather wings that flap when you fall, Coin Magnet puts a magnet in orbit around your head, Decay Immunity shows a blue shield ring under your feet, and a sabotage tool floats over your head as a lit badge.
 
 The 3D shop points at the downloaded packs through `Resources/ShopAssets.asset`. It's created automatically when the editor loads; to recreate it, use **Friendslop > Rebuild Shop Assets**.
 
