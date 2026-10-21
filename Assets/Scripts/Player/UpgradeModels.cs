@@ -1,6 +1,6 @@
 using UnityEngine;
 using Friendslop.Game;
-using static Friendslop.Player.UpgradeFx;
+using static Friendslop.Common.ProceduralPrimitives;
 
 namespace Friendslop.Player
 {
@@ -116,14 +116,5 @@ namespace Friendslop.Player
             Part(root, PrimitiveType.Cube, color, Look.Glow, at + new Vector3(0.005f, 0f, 0f) * size, new Vector3(0f, 0f, 60f), new Vector3(0.035f, 0.07f, 0.03f) * size);
             Part(root, PrimitiveType.Cube, color, Look.Glow, at + new Vector3(0.03f, -0.06f, 0f) * size, new Vector3(0f, 0f, -25f), new Vector3(0.035f, 0.1f, 0.03f) * size);
         }
-
-        public static Color CategoryColor(UpgradeCategory category) => category switch
-        {
-            UpgradeCategory.Mining => new Color(0.95f, 0.7f, 0.2f),
-            UpgradeCategory.Movement => new Color(0.35f, 0.6f, 1f),
-            UpgradeCategory.Utility => new Color(0.4f, 0.82f, 0.45f),
-            UpgradeCategory.Sabotage => new Color(0.92f, 0.32f, 0.3f),
-            _ => Color.gray,
-        };
     }
 }

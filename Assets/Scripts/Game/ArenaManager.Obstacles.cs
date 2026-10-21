@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using Friendslop.Common;
 using Unity.Netcode;
 using Friendslop.Player;
 
@@ -286,7 +287,7 @@ namespace Friendslop.Game
             for (int layer = 0; layer < floorCount; layer++)
             {
                 float y = FloorTop(layer) + sweepHeight;
-                UpgradeFx.Part(root, PrimitiveType.Cylinder, new Color(0.25f, 0.24f, 0.26f), UpgradeFx.Look.Metal,
+                ProceduralPrimitives.Part(root, PrimitiveType.Cylinder, new Color(0.25f, 0.24f, 0.26f), ProceduralPrimitives.Look.Metal,
                     new Vector3(0f, y, 0f), Vector3.zero, new Vector3(0.9f, 0.45f, 0.9f), shadows: true).name = "SweeperHub";
                 for (int index = 0; index < SweepersOn(layer); index++)
                 {
@@ -298,12 +299,12 @@ namespace Friendslop.Game
                     for (int i = 0; i < stripes; i++)
                     {
                         float x = -half + stripe * (i + 0.5f);
-                        UpgradeFx.Part(bar, PrimitiveType.Cube, i % 2 == 0 ? red : white, UpgradeFx.Look.Plain,
+                        ProceduralPrimitives.Part(bar, PrimitiveType.Cube, i % 2 == 0 ? red : white, ProceduralPrimitives.Look.Plain,
                             new Vector3(x, 0f, 0f), Vector3.zero, new Vector3(stripe, sweepThickness, sweepThickness), shadows: true);
                     }
                     // Glowing caps so you can see the ends coming
                     foreach (float end in new[] { -half, half })
-                        UpgradeFx.Part(bar, PrimitiveType.Cube, new Color(1f, 0.85f, 0.2f), UpgradeFx.Look.Glow,
+                        ProceduralPrimitives.Part(bar, PrimitiveType.Cube, new Color(1f, 0.85f, 0.2f), ProceduralPrimitives.Look.Glow,
                             new Vector3(end, 0f, 0f), Vector3.zero, Vector3.one * (sweepThickness + 0.1f));
                     sweeperVisuals.Add(new SweeperVisual { layer = layer, index = index, bar = bar });
                 }
@@ -327,11 +328,11 @@ namespace Friendslop.Game
                     bumper.position = new Vector3(spots[index].x, FloorTop(layer) + bumperHeight / 2f, spots[index].y);
                     float d = bumperRadius * 2f;
                     // A cylinder primitive is 2 units tall
-                    UpgradeFx.Part(bumper, PrimitiveType.Cylinder, new Color(0.18f, 0.17f, 0.2f), UpgradeFx.Look.Metal,
+                    ProceduralPrimitives.Part(bumper, PrimitiveType.Cylinder, new Color(0.18f, 0.17f, 0.2f), ProceduralPrimitives.Look.Metal,
                         Vector3.zero, Vector3.zero, new Vector3(d * 0.8f, bumperHeight / 2f, d * 0.8f), shadows: true);
-                    UpgradeFx.Part(bumper, PrimitiveType.Cylinder, color, UpgradeFx.Look.Glow,
+                    ProceduralPrimitives.Part(bumper, PrimitiveType.Cylinder, color, ProceduralPrimitives.Look.Glow,
                         new Vector3(0f, bumperHeight * 0.15f, 0f), Vector3.zero, new Vector3(d, 0.08f, d));
-                    UpgradeFx.Part(bumper, PrimitiveType.Sphere, Color.Lerp(color, Color.white, 0.6f), UpgradeFx.Look.Glow,
+                    ProceduralPrimitives.Part(bumper, PrimitiveType.Sphere, Color.Lerp(color, Color.white, 0.6f), ProceduralPrimitives.Look.Glow,
                         new Vector3(0f, bumperHeight / 2f, 0f), Vector3.zero, new Vector3(d, d * 0.45f, d));
                     bumperVisuals[(layer, index)] = bumper;
                 }
@@ -364,7 +365,7 @@ namespace Friendslop.Game
         {
             if (!bumperVisuals.TryGetValue((layer, index), out var bumper) || bumper == null) return;
             bumperHitAt[bumper] = Time.time;
-            UpgradeFx.Burst(bumper.position + Vector3.up * 0.3f, Color.white, new Color(1f, 0.5f, 0.9f), 20, 5f, 0.15f, 0.5f);
+            ProceduralPrimitives.Burst(bumper.position + Vector3.up * 0.3f, Color.white, new Color(1f, 0.5f, 0.9f), 20, 5f, 0.15f, 0.5f);
         }
 
         [ClientRpc]
@@ -383,13 +384,13 @@ namespace Friendslop.Game
         private IEnumerator MeteorFall(Vector3 center, float seconds)
         {
             float floorY = center.y + blockHeight / 2f;
-            var ring = UpgradeFx.Part(null, PrimitiveType.Cylinder, new Color(1f, 0.2f, 0.1f), UpgradeFx.Look.Glow,
+            var ring = ProceduralPrimitives.Part(null, PrimitiveType.Cylinder, new Color(1f, 0.2f, 0.1f), ProceduralPrimitives.Look.Glow,
                 new Vector3(center.x, floorY + 0.03f, center.z), Vector3.zero, new Vector3(3f, 0.01f, 3f));
             ring.name = "MeteorTarget";
 
             var rock = new GameObject("Meteor").transform;
-            UpgradeFx.Part(rock, PrimitiveType.Sphere, new Color(0.3f, 0.2f, 0.15f), UpgradeFx.Look.Plain, Vector3.zero, Vector3.zero, Vector3.one * 1.1f, shadows: true);
-            UpgradeFx.Part(rock, PrimitiveType.Sphere, new Color(1f, 0.5f, 0.1f), UpgradeFx.Look.Glow, Vector3.up * 0.25f, Vector3.zero, Vector3.one * 0.9f);
+            ProceduralPrimitives.Part(rock, PrimitiveType.Sphere, new Color(0.3f, 0.2f, 0.15f), ProceduralPrimitives.Look.Plain, Vector3.zero, Vector3.zero, Vector3.one * 1.1f, shadows: true);
+            ProceduralPrimitives.Part(rock, PrimitiveType.Sphere, new Color(1f, 0.5f, 0.1f), ProceduralPrimitives.Look.Glow, Vector3.up * 0.25f, Vector3.zero, Vector3.one * 0.9f);
             var light = rock.gameObject.AddComponent<Light>();
             light.type = LightType.Point;
             light.color = new Color(1f, 0.5f, 0.15f);
@@ -416,8 +417,8 @@ namespace Friendslop.Game
         private void MeteorImpactClientRpc(Vector3 center)
         {
             Audio.SoundFx.PlayAt(Audio.Sound.LavaErupt, center, 1f);
-            UpgradeFx.Burst(center + Vector3.up * 0.5f, new Color(1f, 0.8f, 0.3f), new Color(1f, 0.35f, 0.05f), 90, 12f, 0.45f, 1.6f);
-            UpgradeFx.Burst(center + Vector3.up * 0.5f, new Color(0.3f, 0.25f, 0.2f), new Color(0.1f, 0.08f, 0.08f), 40, 5f, 0.7f, -0.2f); // dust
+            ProceduralPrimitives.Burst(center + Vector3.up * 0.5f, new Color(1f, 0.8f, 0.3f), new Color(1f, 0.35f, 0.05f), 90, 12f, 0.45f, 1.6f);
+            ProceduralPrimitives.Burst(center + Vector3.up * 0.5f, new Color(0.3f, 0.25f, 0.2f), new Color(0.1f, 0.08f, 0.08f), 40, 5f, 0.7f, -0.2f); // dust
             StartCoroutine(EruptionFlash(center));
             // A jolt for anyone near the impact
             var me = Player.ShovelController.Local;

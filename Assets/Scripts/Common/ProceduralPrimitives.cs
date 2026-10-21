@@ -2,11 +2,12 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace Friendslop.Player
+namespace Friendslop.Common
 {
-    // Small shared builders for upgrade visuals: materials from the Resources templates (so builds
-    // keep the shader variants), soft particle systems, and a metal coil mesh. Local and cosmetic.
-    public static class UpgradeFx
+    // Small shared builders for procedural visuals (upgrades, map hazards, the shop): materials
+    // from the Resources templates (so builds keep the shader variants), primitives, soft particle
+    // systems, and a metal coil mesh. Local and cosmetic.
+    public static class ProceduralPrimitives
     {
         public enum Look { Plain, Metal, Glow, Glass }
 

@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using Friendslop.Common;
 using Unity.Netcode;
 using Friendslop.Player;
 
@@ -295,8 +296,8 @@ namespace Friendslop.Game
                         nozzle.SetParent(root, false);
                         nozzle.position = -inward * (half - 0.2f) + along * a + Vector3.up * (FloorTop(layer) + 0.9f);
                         nozzle.rotation = Quaternion.LookRotation(inward);
-                        UpgradeFx.Part(nozzle, PrimitiveType.Cube, new Color(0.16f, 0.13f, 0.12f), UpgradeFx.Look.Metal, Vector3.zero, Vector3.zero, new Vector3(0.55f, 0.35f, 0.4f));
-                        UpgradeFx.Part(nozzle, PrimitiveType.Cube, new Color(1f, 0.45f, 0.1f), UpgradeFx.Look.Glow, new Vector3(0f, 0f, 0.21f), Vector3.zero, new Vector3(0.38f, 0.1f, 0.02f));
+                        ProceduralPrimitives.Part(nozzle, PrimitiveType.Cube, new Color(0.16f, 0.13f, 0.12f), ProceduralPrimitives.Look.Metal, Vector3.zero, Vector3.zero, new Vector3(0.55f, 0.35f, 0.4f));
+                        ProceduralPrimitives.Part(nozzle, PrimitiveType.Cube, new Color(1f, 0.45f, 0.1f), ProceduralPrimitives.Look.Glow, new Vector3(0f, 0f, 0.21f), Vector3.zero, new Vector3(0.38f, 0.1f, 0.02f));
                         list.Add(nozzle);
                     }
                     nozzles[(layer, side)] = list;
@@ -306,24 +307,24 @@ namespace Friendslop.Game
                 {
                     SpikeBallPosition(layer, index, 0f, out Vector3 pivot);
                     bool alongX = (layer + index) % 2 == 0;
-                    var rail = UpgradeFx.Part(root, PrimitiveType.Cube, new Color(0.22f, 0.2f, 0.2f), UpgradeFx.Look.Metal,
+                    var rail = ProceduralPrimitives.Part(root, PrimitiveType.Cube, new Color(0.22f, 0.2f, 0.2f), ProceduralPrimitives.Look.Metal,
                         new Vector3(alongX ? 0f : pivot.x, pivot.y + 0.2f, alongX ? pivot.z : 0f), Vector3.zero,
                         alongX ? new Vector3(ArenaWidth - 1f, 0.15f, 0.25f) : new Vector3(0.25f, 0.15f, ArenaWidth - 1f), shadows: true);
                     rail.name = "SpikeRail";
 
                     var visual = new SpikeVisual { layer = layer, index = index };
-                    visual.carriage = UpgradeFx.Part(root, PrimitiveType.Cube, new Color(0.3f, 0.26f, 0.24f), UpgradeFx.Look.Metal, pivot, Vector3.zero, new Vector3(0.5f, 0.3f, 0.5f)).transform;
-                    visual.chain = UpgradeFx.Part(root, PrimitiveType.Cylinder, new Color(0.35f, 0.33f, 0.33f), UpgradeFx.Look.Metal, pivot, Vector3.zero, new Vector3(0.07f, 1f, 0.07f)).transform;
+                    visual.carriage = ProceduralPrimitives.Part(root, PrimitiveType.Cube, new Color(0.3f, 0.26f, 0.24f), ProceduralPrimitives.Look.Metal, pivot, Vector3.zero, new Vector3(0.5f, 0.3f, 0.5f)).transform;
+                    visual.chain = ProceduralPrimitives.Part(root, PrimitiveType.Cylinder, new Color(0.35f, 0.33f, 0.33f), ProceduralPrimitives.Look.Metal, pivot, Vector3.zero, new Vector3(0.07f, 1f, 0.07f)).transform;
                     var ball = new GameObject("SpikeBall").transform;
                     ball.SetParent(root, false);
                     float d = spikeBallRadius * 2f;
-                    UpgradeFx.Part(ball, PrimitiveType.Sphere, new Color(0.2f, 0.18f, 0.18f), UpgradeFx.Look.Metal, Vector3.zero, Vector3.zero, Vector3.one * d, shadows: true);
+                    ProceduralPrimitives.Part(ball, PrimitiveType.Sphere, new Color(0.2f, 0.18f, 0.18f), ProceduralPrimitives.Look.Metal, Vector3.zero, Vector3.zero, Vector3.one * d, shadows: true);
                     // Spikes: stretched cubes poking out along each axis and the diagonals
                     var spikeColor = new Color(0.75f, 0.72f, 0.7f);
                     foreach (var dir in new[] { Vector3.up, Vector3.down, Vector3.left, Vector3.right, Vector3.forward, Vector3.back,
                                                  new Vector3(1, 1, 1), new Vector3(-1, 1, -1), new Vector3(1, -1, -1), new Vector3(-1, -1, 1) })
                     {
-                        var spike = UpgradeFx.Part(ball, PrimitiveType.Cube, spikeColor, UpgradeFx.Look.Metal, dir.normalized * (d * 0.55f), Vector3.zero, new Vector3(0.1f, 0.1f, d * 0.5f));
+                        var spike = ProceduralPrimitives.Part(ball, PrimitiveType.Cube, spikeColor, ProceduralPrimitives.Look.Metal, dir.normalized * (d * 0.55f), Vector3.zero, new Vector3(0.1f, 0.1f, d * 0.5f));
                         spike.transform.localRotation = Quaternion.LookRotation(dir.normalized);
                     }
                     visual.ball = ball;
@@ -437,7 +438,7 @@ namespace Friendslop.Game
             size.enabled = true;
             size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.6f, 1f, 1.8f));
             var r = go.GetComponent<ParticleSystemRenderer>();
-            r.sharedMaterial = UpgradeFx.ParticleMaterial;
+            r.sharedMaterial = ProceduralPrimitives.ParticleMaterial;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             ps.Play();
             return ps;
@@ -457,8 +458,8 @@ namespace Friendslop.Game
         private void LavaEruptClientRpc(Vector3 center)
         {
             Audio.SoundFx.PlayAt(Audio.Sound.LavaErupt, center, 1f);
-            UpgradeFx.Burst(center + Vector3.up * 0.5f, new Color(1f, 0.85f, 0.25f), new Color(1f, 0.3f, 0.05f), 80, 10f, 0.4f, 1.6f);
-            UpgradeFx.Burst(center + Vector3.up * 0.5f, new Color(0.25f, 0.2f, 0.18f), new Color(0.1f, 0.08f, 0.08f), 30, 4f, 0.6f, -0.2f); // smoke
+            ProceduralPrimitives.Burst(center + Vector3.up * 0.5f, new Color(1f, 0.85f, 0.25f), new Color(1f, 0.3f, 0.05f), 80, 10f, 0.4f, 1.6f);
+            ProceduralPrimitives.Burst(center + Vector3.up * 0.5f, new Color(0.25f, 0.2f, 0.18f), new Color(0.1f, 0.08f, 0.08f), 30, 4f, 0.6f, -0.2f); // smoke
             StartCoroutine(EruptionFlash(center));
         }
 

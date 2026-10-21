@@ -12,6 +12,19 @@ namespace Friendslop.Game
         Sabotage,
     }
 
+    public static class UpgradeCategories
+    {
+        // Each category's color, shared by the shop cards, the 3D shop and the card art
+        public static Color ColorOf(UpgradeCategory category) => category switch
+        {
+            UpgradeCategory.Mining => new Color(0.95f, 0.7f, 0.2f),
+            UpgradeCategory.Movement => new Color(0.35f, 0.6f, 1f),
+            UpgradeCategory.Utility => new Color(0.4f, 0.82f, 0.45f),
+            UpgradeCategory.Sabotage => new Color(0.92f, 0.32f, 0.3f),
+            _ => Color.gray,
+        };
+    }
+
     public enum UpgradeType
     {
         JumpHeight,

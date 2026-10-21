@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using Friendslop.Common;
 using UnityEngine.Rendering;
 using TMPro;
 using Friendslop.Game;
@@ -131,14 +132,14 @@ namespace Friendslop.UI
 
         private Display MakeDisplay(SpleefUpgrade item, Vector3 local)
         {
-            var color = UpgradeModels.CategoryColor(item.category);
+            var color = Game.UpgradeCategories.ColorOf(item.category);
             var root = new GameObject($"Offer_{item.type}").transform;
             root.SetParent(room, false);
             root.localPosition = local;
 
             // A little lit pedestal in the item's category color
-            UpgradeFx.Part(root, PrimitiveType.Cylinder, new Color(0.25f, 0.18f, 0.12f), UpgradeFx.Look.Plain, new Vector3(0f, 0.03f, 0f), Vector3.zero, new Vector3(0.26f, 0.03f, 0.26f), shadows: true);
-            UpgradeFx.Part(root, PrimitiveType.Cylinder, color, UpgradeFx.Look.Glow, new Vector3(0f, 0.065f, 0f), Vector3.zero, new Vector3(0.22f, 0.006f, 0.22f));
+            ProceduralPrimitives.Part(root, PrimitiveType.Cylinder, new Color(0.25f, 0.18f, 0.12f), ProceduralPrimitives.Look.Plain, new Vector3(0f, 0.03f, 0f), Vector3.zero, new Vector3(0.26f, 0.03f, 0.26f), shadows: true);
+            ProceduralPrimitives.Part(root, PrimitiveType.Cylinder, color, ProceduralPrimitives.Look.Glow, new Vector3(0f, 0.065f, 0f), Vector3.zero, new Vector3(0.22f, 0.006f, 0.22f));
             var glow = root.gameObject.AddComponent<Light>();
             glow.type = LightType.Point;
             glow.color = color;
@@ -174,8 +175,8 @@ namespace Friendslop.UI
             {
                 if (d.itemIndex != itemIndex || d.root == null) continue;
                 d.popAt = Time.unscaledTime;
-                UpgradeFx.Burst(d.spin.position, new Color(1f, 0.85f, 0.2f), new Color(0.4f, 0.8f, 1f), 40, 2.6f, 0.07f, 0.8f);
-                UpgradeFx.Burst(d.spin.position, new Color(1f, 0.4f, 0.6f), new Color(0.5f, 1f, 0.5f), 25, 2f, 0.06f, 0.8f);
+                ProceduralPrimitives.Burst(d.spin.position, new Color(1f, 0.85f, 0.2f), new Color(0.4f, 0.8f, 1f), 40, 2.6f, 0.07f, 0.8f);
+                ProceduralPrimitives.Burst(d.spin.position, new Color(1f, 0.4f, 0.6f), new Color(0.5f, 1f, 0.5f), 25, 2f, 0.06f, 0.8f);
             }
             if (dogAnimator != null && !string.IsNullOrEmpty(assets.dogHappyState))
             {
@@ -321,7 +322,7 @@ namespace Friendslop.UI
 
         private void Block(string name, Vector3 local, Vector3 size, Color color)
         {
-            var go = UpgradeFx.Part(room, PrimitiveType.Cube, color, UpgradeFx.Look.Plain, local, Vector3.zero, size, shadows: true);
+            var go = ProceduralPrimitives.Part(room, PrimitiveType.Cube, color, ProceduralPrimitives.Look.Plain, local, Vector3.zero, size, shadows: true);
             go.name = name;
             go.GetComponent<Renderer>().receiveShadows = true;
         }
@@ -333,9 +334,9 @@ namespace Friendslop.UI
             {
                 // Cord runs from the bulb up to the ceiling, however tall the room is
                 float cordLength = RoomHeight - 3.05f;
-                var cord = UpgradeFx.Part(room, PrimitiveType.Cylinder, new Color(0.15f, 0.12f, 0.1f), UpgradeFx.Look.Plain, new Vector3(x, 3.05f + cordLength / 2f, 0.9f), Vector3.zero, new Vector3(0.02f, cordLength / 2f, 0.02f));
+                var cord = ProceduralPrimitives.Part(room, PrimitiveType.Cylinder, new Color(0.15f, 0.12f, 0.1f), ProceduralPrimitives.Look.Plain, new Vector3(x, 3.05f + cordLength / 2f, 0.9f), Vector3.zero, new Vector3(0.02f, cordLength / 2f, 0.02f));
                 cord.name = "LampCord";
-                UpgradeFx.Part(room, PrimitiveType.Sphere, new Color(1f, 0.85f, 0.6f), UpgradeFx.Look.Glow, new Vector3(x, 3.05f, 0.9f), Vector3.zero, Vector3.one * 0.28f).name = "LampBulb";
+                ProceduralPrimitives.Part(room, PrimitiveType.Sphere, new Color(1f, 0.85f, 0.6f), ProceduralPrimitives.Look.Glow, new Vector3(x, 3.05f, 0.9f), Vector3.zero, Vector3.one * 0.28f).name = "LampBulb";
                 var lamp = new GameObject("Lamp").AddComponent<Light>();
                 lamp.transform.SetParent(room, false);
                 lamp.transform.localPosition = new Vector3(x, 2.8f, 0.9f);

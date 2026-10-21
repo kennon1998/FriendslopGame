@@ -375,23 +375,14 @@ namespace Friendslop.UI
                 if (item == null) continue;
                 var box = R(spots[i], CounterY - 66f, 96f, 66f);
                 Fill(new Rect(box.x + 5f * s, box.y + 5f * s, box.width, box.height), new Color(0f, 0f, 0f, 0.25f));
-                Fill(box, CategoryColor(item.category) * 0.75f);
-                Fill(new Rect(box.x + 5f * s, box.y + 5f * s, box.width - 10f * s, box.height - 10f * s), CategoryColor(item.category));
+                Fill(box, UpgradeCategories.ColorOf(item.category) * 0.75f);
+                Fill(new Rect(box.x + 5f * s, box.y + 5f * s, box.width - 10f * s, box.height - 10f * s), UpgradeCategories.ColorOf(item.category));
                 GUI.Label(box, item.icon, glyphStyle);
             }
         }
 
         private SpleefUpgrade ItemAt(int index) =>
             index >= 0 && index < upgrades.shopItems.Count ? upgrades.shopItems[index] : null;
-
-        private static Color CategoryColor(UpgradeCategory category) => category switch
-        {
-            UpgradeCategory.Mining => new Color(0.95f, 0.7f, 0.2f),
-            UpgradeCategory.Movement => new Color(0.35f, 0.6f, 1f),
-            UpgradeCategory.Utility => new Color(0.4f, 0.82f, 0.45f),
-            UpgradeCategory.Sabotage => new Color(0.92f, 0.32f, 0.3f),
-            _ => Color.gray,
-        };
 
         // ===================== Trading cards =====================
         // Each offer is a collectible card: yellow border, body in the upgrade's type color, name
@@ -459,7 +450,7 @@ namespace Friendslop.UI
         private void DrawCard(SpleefUpgrade item, int itemIndex, float x, float y, float k, int level, int price, bool maxed, bool affordable, SpleefUpgrade sabotage, bool hot)
         {
             Rect C(float lx, float ly, float lw, float lh) => R(x + lx * k, y + ly * k, lw * k, lh * k);
-            Color type = CategoryColor(item.category);
+            Color type = UpgradeCategories.ColorOf(item.category);
             var ink = new Color(0.13f, 0.09f, 0.06f);
 
             // Shadow, yellow border, body: pale type color fading deeper toward the bottom

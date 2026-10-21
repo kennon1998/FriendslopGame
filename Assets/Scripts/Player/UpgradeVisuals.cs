@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Friendslop.Game;
-using static Friendslop.Player.UpgradeFx;
+using static Friendslop.Common.ProceduralPrimitives;
 
 namespace Friendslop.Player
 {

@@ -1,4 +1,5 @@
 using UnityEngine;
+using Friendslop.Common;
 
 namespace Friendslop.Player
 {
@@ -30,7 +31,7 @@ namespace Friendslop.Player
             fx = new GameObject("Burning");
             fx.transform.SetParent(transform, false);
             fx.transform.localPosition = Vector3.up * (shovel.bodyHeight * 0.5f);
-            flames = UpgradeFx.Particles(fx.transform, Vector3.zero, new UpgradeFx.ParticleSettings
+            flames = ProceduralPrimitives.Particles(fx.transform, Vector3.zero, new ProceduralPrimitives.ParticleSettings
             {
                 colorA = new Color(1f, 0.85f, 0.2f), colorB = new Color(1f, 0.3f, 0.05f),
                 rate = 45f, lifetime = 0.55f, speed = 1.2f, size = 0.35f, radius = 0.3f, gravity = -0.6f, worldSpace = true,
