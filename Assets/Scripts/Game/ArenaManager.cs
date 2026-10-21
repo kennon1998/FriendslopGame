@@ -46,11 +46,11 @@ namespace Friendslop.Game
         public float wallTextureTileSize = 4f;
 
         [Header("Block Decay")]
-        // (Renamed at each change, 1-5s -> 2-6s -> 50% faster, so old in-editor values don't stick)
+        // (Renamed at each change, 1-5s -> 2-6s -> 1.33-4s -> 0.89-2.67s, so old in-editor values don't stick)
         [Tooltip("Seconds from first being stepped on until a top-floor block breaks")]
-        public float topFloorDecaySeconds = 2f / 1.5f;
+        public float topFloorDecayTime = 2f / 2.25f;
         [Tooltip("Seconds on the bottom floor; floors in between scale evenly")]
-        public float bottomFloorDecaySeconds = 6f / 1.5f;
+        public float bottomFloorDecayTime = 6f / 2.25f;
 
         [Header("Power Ups (one orb per floor, each on its own timer)")]
         // (Renamed at each change, 6-18s -> 3-9s -> 2-6s, so old in-editor values don't stick)
@@ -212,9 +212,9 @@ namespace Friendslop.Game
 
         public float DecaySecondsFor(Vector3 blockPosition)
         {
-            if (floorCount <= 1) return topFloorDecaySeconds;
+            if (floorCount <= 1) return topFloorDecayTime;
             float t = Mathf.Clamp01(LayerOf(blockPosition) / (float)(floorCount - 1));
-            return Mathf.Lerp(topFloorDecaySeconds, bottomFloorDecaySeconds, t);
+            return Mathf.Lerp(topFloorDecayTime, bottomFloorDecayTime, t);
         }
 
         private bool wasPlaying;

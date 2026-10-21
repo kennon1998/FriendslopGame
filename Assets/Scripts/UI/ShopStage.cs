@@ -226,7 +226,8 @@ namespace Friendslop.UI
             room = new GameObject("ShopRoom").transform;
             room.position = origin;
 
-            BuildShell();
+            // Walls, floor and the back of the shop come later (BuildBackOfRoom, from FitDog),
+            // once Barkley is sized, so the back wall always sits behind his tail
 
             // Counter: the two cafe cabinets side by side
             var left = Prop(assets.counterLeft, Vector3.zero, assets.propYaw);
@@ -244,48 +245,75 @@ namespace Friendslop.UI
             Prop(assets.register, new Vector3(counterHalfWidth - 0.3f, counterTop, counterZ), assets.propYaw);
             Prop(assets.cookieStand, new Vector3(-counterHalfWidth + 0.25f, counterTop, counterZ), assets.propYaw);
 
-            // Back of the shop: table with the coffee machine, a shelf full of stuff, wall decor
-            var table = Prop(assets.table, new Vector3(-2.3f, 0f, 2.7f), assets.propYaw);
-            if (table != null)
-            {
-                float tableTop = WorldBounds(table).max.y - origin.y;
-                Prop(assets.coffeeMachine, new Vector3(-2.3f, tableTop, 2.75f), assets.propYaw);
-                Prop(assets.cupStand, new Vector3(-1.8f, tableTop, 2.6f), assets.propYaw);
-            }
-            var shelf = Prop(assets.floorShelf, new Vector3(2.4f, 0f, 3.2f), assets.propYaw);
-            if (shelf != null) DressShelf(shelf);
-            Prop(assets.wallShelf, new Vector3(-2.3f, 1.55f, 3.42f), assets.propYaw);
-            Prop(assets.menuBoard, new Vector3(0f, 2.15f, 3.42f), assets.propYaw);
-            Prop(assets.wallSign, new Vector3(1.4f, 2.4f, 3.42f), assets.propYaw);
             Prop(assets.plant, new Vector3(-3.6f, 0f, 1.4f), assets.propYaw);
             Prop(assets.plant, new Vector3(3.6f, 0f, 1.4f), assets.propYaw + 90f);
             Prop(assets.carpet, new Vector3(0f, 0f, -1.1f), assets.propYaw);
             Prop(assets.chair, new Vector3(-3.1f, 0f, -0.8f), assets.propYaw + 35f);
             Prop(assets.chair, new Vector3(3.1f, 0f, -0.8f), assets.propYaw - 35f);
 
-            BuildSign();
             BuildLights();
             BuildDog();
             room.gameObject.SetActive(false);
         }
 
-        private void BuildShell()
+        // Back wall's z (room space) when Barkley fits in front of it; the room only ever gets deeper
+        const float MinBackZ = 3.55f;
+        [Tooltip("Gap between Barkley's tail (at its farthest, mid-animation) and the back wall")]
+        public float dogClearanceFromWall = 0.7f;
+
+        // Walls, floor, ceiling and everything along the back wall
+        private void BuildBackOfRoom(float backZ)
+        {
+            BuildShell(backZ);
+
+            // Back of the shop: table with the coffee machine, a shelf full of stuff, wall decor
+            var table = Prop(assets.table, new Vector3(-2.3f, 0f, backZ - 0.85f), assets.propYaw);
+            if (table != null)
+            {
+                float tableTop = WorldBounds(table).max.y - origin.y;
+                Prop(assets.coffeeMachine, new Vector3(-2.3f, tableTop, backZ - 0.8f), assets.propYaw);
+                Prop(assets.cupStand, new Vector3(-1.8f, tableTop, backZ - 0.95f), assets.propYaw);
+            }
+            var shelf = Prop(assets.floorShelf, new Vector3(2.4f, 0f, backZ - 0.35f), assets.propYaw);
+            if (shelf != null) DressShelf(shelf);
+            Prop(assets.wallShelf, new Vector3(-2.3f, 1.55f, backZ - 0.13f), assets.propYaw);
+            Prop(assets.menuBoard, new Vector3(0f, 2.15f, backZ - 0.13f), assets.propYaw);
+            Prop(assets.wallSign, new Vector3(1.4f, 2.4f, backZ - 0.13f), assets.propYaw);
+            BuildSign(backZ);
+
+            // A deeper room gets a lamp at the back so it isn't a dark cave behind him
+            if (backZ > MinBackZ + 0.5f)
+            {
+                var back = new GameObject("BackLamp").AddComponent<Light>();
+                back.transform.SetParent(room, false);
+                back.transform.localPosition = new Vector3(0f, RoomHeight - 0.6f, backZ - 1.2f);
+                back.type = LightType.Point;
+                back.color = new Color(1f, 0.85f, 0.65f);
+                back.range = backZ;
+                back.intensity = 1.2f;
+                back.shadows = LightShadows.None;
+            }
+        }
+
+        private void BuildShell(float backZ)
         {
             var floorColor = new Color(0.58f, 0.4f, 0.25f);
             var wallColor = new Color(0.93f, 0.82f, 0.66f);
             var trimColor = new Color(0.45f, 0.28f, 0.16f);
-            Block("Floor", new Vector3(0f, -0.05f, 0.6f), new Vector3(9.2f, 0.1f, 8.2f), floorColor);
+            // Front edge stays at z = -3.5; the floor runs a little past the back wall
+            float length = backZ + 4.65f, midZ = (backZ - 2.35f) / 2f;
+            Block("Floor", new Vector3(0f, -0.05f, midZ), new Vector3(9.2f, 0.1f, length), floorColor);
             // Plank lines across the floor
             for (float x = -4.4f; x <= 4.4f; x += 0.55f)
-                Block("Plank", new Vector3(x, 0.002f, 0.6f), new Vector3(0.02f, 0.002f, 8.2f), floorColor * 0.82f);
+                Block("Plank", new Vector3(x, 0.002f, midZ), new Vector3(0.02f, 0.002f, length), floorColor * 0.82f);
             float h = RoomHeight;
-            Block("BackWall", new Vector3(0f, h / 2f, 3.55f), new Vector3(9.2f, h, 0.1f), wallColor);
-            Block("LeftWall", new Vector3(-4.6f, h / 2f, 0.6f), new Vector3(0.1f, h, 8.2f), wallColor * 0.95f);
-            Block("RightWall", new Vector3(4.6f, h / 2f, 0.6f), new Vector3(0.1f, h, 8.2f), wallColor * 0.95f);
-            Block("BackWainscot", new Vector3(0f, 0.5f, 3.49f), new Vector3(9.2f, 1f, 0.04f), trimColor);
-            Block("LeftWainscot", new Vector3(-4.54f, 0.5f, 0.6f), new Vector3(0.04f, 1f, 8.2f), trimColor);
-            Block("RightWainscot", new Vector3(4.54f, 0.5f, 0.6f), new Vector3(0.04f, 1f, 8.2f), trimColor);
-            Block("Ceiling", new Vector3(0f, h + 0.05f, 0.6f), new Vector3(9.2f, 0.1f, 8.2f), new Color(0.85f, 0.75f, 0.6f));
+            Block("BackWall", new Vector3(0f, h / 2f, backZ), new Vector3(9.2f, h, 0.1f), wallColor);
+            Block("LeftWall", new Vector3(-4.6f, h / 2f, midZ), new Vector3(0.1f, h, length), wallColor * 0.95f);
+            Block("RightWall", new Vector3(4.6f, h / 2f, midZ), new Vector3(0.1f, h, length), wallColor * 0.95f);
+            Block("BackWainscot", new Vector3(0f, 0.5f, backZ - 0.06f), new Vector3(9.2f, 1f, 0.04f), trimColor);
+            Block("LeftWainscot", new Vector3(-4.54f, 0.5f, midZ), new Vector3(0.04f, 1f, length), trimColor);
+            Block("RightWainscot", new Vector3(4.54f, 0.5f, midZ), new Vector3(0.04f, 1f, length), trimColor);
+            Block("Ceiling", new Vector3(0f, h + 0.05f, midZ), new Vector3(9.2f, 0.1f, length), new Color(0.85f, 0.75f, 0.6f));
         }
 
         // Tall enough for Barkley's head with some headroom
@@ -298,11 +326,11 @@ namespace Friendslop.UI
             go.GetComponent<Renderer>().receiveShadows = true;
         }
 
-        private void BuildSign()
+        private void BuildSign(float backZ)
         {
             var go = new GameObject("ShopSign");
             go.transform.SetParent(room, false);
-            go.transform.localPosition = new Vector3(0f, RoomHeight - 0.65f, 3.45f);
+            go.transform.localPosition = new Vector3(0f, RoomHeight - 0.65f, backZ - 0.1f);
             go.transform.localRotation = Quaternion.identity; // text faces -Z, toward the camera
             var text = go.AddComponent<TextMeshPro>();
             var font = Resources.Load<TMP_FontAsset>("Fonts & Materials/Bangers SDF");
@@ -401,7 +429,11 @@ namespace Friendslop.UI
         private IEnumerator FitDog()
         {
             yield return null;
-            if (dog == null) yield break;
+            if (dog == null)
+            {
+                BuildBackOfRoom(MinBackZ);
+                yield break;
+            }
             var b = WorldBounds(dog);
             if (b.size.y > 0.01f) dog.localScale *= Mathf.Max(0.3f, assets.dogHeightMeters) / b.size.y;
             b = WorldBounds(dog);
@@ -412,6 +444,9 @@ namespace Friendslop.UI
             dogBaseY = dog.localPosition.y;
             b = WorldBounds(dog);
             dogHead = new Vector3(0f, b.max.y - origin.y - 0.15f, b.min.z - origin.z + 0.3f); // top front: his head
+
+            // Push the back wall past his tail, with room for the idle animation to sway
+            BuildBackOfRoom(Mathf.Max(MinBackZ, b.max.z - origin.z + dogClearanceFromWall));
         }
 
         // The pack only has HDRP materials (pink here); rebuild Built-in Standard ones from its textures

@@ -16,49 +16,66 @@ namespace Friendslop.UI
 
         static readonly string[] Greetings =
         {
-            "Woof! Welcome to Barkley's Dig Depot!",
-            "Sniff sniff... you smell like coins!",
-            "Fresh shovel gear, still warm!",
-            "Bark! Everything must go! (Except me.)",
+            "Welcome to Barkley's Dig Depot, no cap!",
+            "Sniff sniff... you smell like coins. Bussin.",
+            "Chat, is this a customer? W.",
+            "Yo! Shovel drip restocked fr fr.",
+            "Skibidi dig dig, welcome in!",
+            "Bark! My aura is maxed. How's yours?",
         };
         static readonly string[] PityGreetings =
         {
-            "Rough round, huh? Here, treat yourself.",
-            "Fell down? Happens to the best of us. Shop!",
-            "Aww, chin up! Coins make everything better.",
+            "Bro fell off. Literally. Here, shop.",
+            "You got spleefed? That's an L. Coins help.",
+            "Lava said hi? Massive crashout. Treat yourself.",
+            "Down bad AND down a floor. I gotchu.",
+            "NPC behavior out there. Let's fix that.",
         };
         static readonly string[] BuyLines =
         {
-            "Woof! Big spender!",
-            "Bark bark, good choice!",
-            "Ooh, that one's my favorite!",
-            "Pleasure doing business! *wag wag*",
-            "A fine pick for a fine cat.",
+            "W purchase. Aura +1000.",
+            "Sheesh! Big spender energy!",
+            "That upgrade is bussin fr.",
+            "Sigma pick. I respect it. *wag wag*",
+            "Ok you're actually cooking now.",
+            "Mewing, mogging, mining. You got it all.",
         };
         static readonly string[] SabotageLines =
         {
-            "Heh heh. Somebody's in trouble...",
-            "Ooh, sneaky! I didn't sell you that.",
-            "Use it wisely. Or don't. Bark!",
+            "Heh. Somebody's about to get cooked.",
+            "Diabolical. I didn't sell you that, no cap.",
+            "Villain arc unlocked. Bark!",
+            "Their floor? Gone. Reduced to atoms.",
         };
         static readonly string[] BrokeLines =
         {
-            "Grr... not enough shinies, pal.",
-            "Come back with more coins!",
-            "No coins, no bones. Shop rules.",
+            "Broke cat alert. Go mine some blocks.",
+            "Not enough coins? That's crazy. L.",
+            "Bro thinks I take IOUs. I don't.",
+            "Fanum tax hit your wallet? Rough.",
+            "10 blocks = 1 coin. Do the math, bestie.",
         };
         static readonly string[] IdleLines =
         {
             "No refunds. I ate the receipts.",
-            "Take your time! ...but not too much.",
-            "*scratches ear*",
-            "Psst. The top floor has the most coins.",
-            "Is that a squirrel?! ...no. Never mind.",
+            "Pro tip: blocks crumble. Stop standing still.",
+            "Lowkey the lava is kinda warm ngl.",
+            "Is that a squirrel?! ...nah, I'm delulu.",
+            "Every 10 blocks you dig = 1 coin. Grindset.",
+            "I'm 4 meters tall. Aura farming 24/7.",
+            "Who let the dogs out? Me. I'm the dog.",
+            "Tung tung tung tung... dig dig sahur.",
+            "Chat, should I raise prices? ...yes.",
+            "Rate my shop 1 to 10. Wrong, it's 11.",
+            "Ohio final boss? Just a cat with a shovel.",
+            "Digging under your friends is peak gameplay.",
         };
         static readonly string[] DoneLines =
         {
-            "Go dig 'em up, champ!",
-            "Good luck out there! Woof!",
+            "Go dig 'em up, champ! Lock in.",
+            "Go cook 'em. Don't fall in the lava!",
+            "Lock in. The floor won't save you.",
+            "Go mog the lobby. Woof!",
         };
 
         private GameManager gameManager;
@@ -159,7 +176,7 @@ namespace Friendslop.UI
         private float s, ox, oy;
         private Rect R(float x, float y, float w, float h) => new Rect(ox + x * s, oy + y * s, w * s, h * s);
 
-        private GUIStyle signStyle, bigStyle, labelStyle, smallStyle, cardTitle, cardText, cardSmall, buttonStyle, bubbleText, glyphStyle, roundBox;
+        private GUIStyle signStyle, bigStyle, labelStyle, smallStyle, cardTitle, cardText, cardSmall, buttonStyle, buttonSmallStyle, bubbleText, glyphStyle, roundBox;
         private float styleScale = -1f;
         private Texture2D dogOpen, dogBlink, tailUp, tailSide, coinIcon, roundTex;
 
@@ -427,7 +444,8 @@ namespace Friendslop.UI
                 if (ShopStage.Active) ShopStage.Current.SetAvailable(slot, !maxed && wallet.coins >= price);
                 GUI.enabled = canBuy;
                 GUI.backgroundColor = canBuy ? new Color(0.35f, 0.85f, 0.4f) : new Color(0.6f, 0.6f, 0.6f);
-                if (GUI.Button(R(x + 140, y0 + 222, w - 160, 54), label, buttonStyle))
+                bool longLabel = label.Length > 7;
+                if (GUI.Button(R(x + 140, y0 + 222, w - 160, 54), label, longLabel ? buttonSmallStyle : buttonStyle))
                 {
                     buyBusyUntil = Time.unscaledTime + 0.6f; // until the server answers
                     upgrades.BuyServerRpc(slot);
@@ -452,7 +470,7 @@ namespace Friendslop.UI
                 owned.Append(item.maxStacks > 1 ? $"{item.upgradeName} x{level}" : item.upgradeName);
             }
             GUI.color = new Color(1f, 1f, 1f, 0.8f);
-            GUI.Label(R(0, room ? 1028 : 760, 1920, 34), owned.Length > 0 ? $"Your upgrades:   {owned}" : "No upgrades yet. Coins on high floors are worth the risk!", smallStyle);
+            GUI.Label(R(0, room ? 1028 : 760, 1920, 34), owned.Length > 0 ? $"Your upgrades:   {owned}" : "No upgrades yet. Every 10 blocks you dig is a coin!", smallStyle);
             GUI.color = Color.white;
 
             // 3D room: Done sits to the right of the cards; 2D: centered underneath
@@ -503,6 +521,7 @@ namespace Friendslop.UI
             cardText = new GUIStyle(GUI.skin.label) { fontSize = F(23), alignment = TextAnchor.UpperCenter, wordWrap = true };
             cardSmall = new GUIStyle(GUI.skin.label) { fontSize = F(21), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = F(28), fontStyle = FontStyle.Bold };
+            buttonSmallStyle = new GUIStyle(buttonStyle) { fontSize = F(20) }; // long labels like "NEED 12 MORE" fit the button
             bubbleText = new GUIStyle(GUI.skin.label) { fontSize = F(30), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, wordWrap = true };
             glyphStyle = new GUIStyle(GUI.skin.label) { fontSize = F(40), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             glyphStyle.normal.textColor = new Color(0.1f, 0.06f, 0.03f);
