@@ -175,7 +175,9 @@ namespace Friendslop.Game
         private readonly Dictionary<int, Mesh> pillarMeshes = new();
         private Material pillarMaterial;
 
-        // Recomputed from the synced seed whenever the layout changes; identical on every peer
+        // Recomputed from the synced seed whenever the layout changes; identical on every peer.
+        // Pillars run through every layer, so one layout (made with the top layer's rules, which
+        // keep the spawn ring clear) is used on all of them.
         private void EnsurePillars()
         {
             if (pillarLayout == layout.Value) return;
@@ -183,11 +185,12 @@ namespace Friendslop.Game
             pillarClusters.Clear();
             pillarCells.Clear();
             if (CurrentMap != MapType.StoneGarden) return;
+            var clusters = ArenaLayouts.Pillars(0, MapSeed, ArenaWidth, ArenaLayouts.LayerRadius(CurrentMap, 0));
+            var cells = ArenaLayouts.PillarCells(clusters);
             for (int floor = 0; floor < floorCount; floor++)
             {
-                var clusters = ArenaLayouts.Pillars(floor, MapSeed, ArenaWidth, ArenaLayouts.LayerRadius(CurrentMap, floor));
                 pillarClusters.Add(clusters);
-                pillarCells.Add(ArenaLayouts.PillarCells(clusters));
+                pillarCells.Add(cells);
             }
         }
 
@@ -197,28 +200,29 @@ namespace Friendslop.Game
             return floor < pillarCells.Count ? pillarCells[floor] : new HashSet<int>();
         }
 
-        // Unbreakable stone columns from each layer's floor up to the underside of the layer above.
-        // Plain scenery (no BreakableBlock), so digging, decay and blasts all leave them alone.
+        // Unbreakable stone columns running through every layer, from below the bottom one up into
+        // the roof: no top to stand on and no pit above one to hide in. Plain scenery (no
+        // BreakableBlock), so digging, decay and blasts all leave them alone.
         private void BuildPillars()
         {
             if (CurrentMap != MapType.StoneGarden || wallRoot == null) return;
             EnsurePillars();
+            if (pillarClusters.Count == 0) return;
             var material = PillarMaterial();
             float start = -ArenaWidth / 2f;
-            for (int floor = 0; floor < pillarClusters.Count; floor++)
+            float bottom = KillPlaneY - 2f, top = TopSurfaceY + roofHeightAboveTop + 0.5f;
+            float height = top - bottom;
+            foreach (var c in pillarClusters[0])
             {
-                float baseY = -floor * floorGap - blockHeight / 2f;
-                foreach (var c in pillarClusters[floor])
-                {
-                    var go = new GameObject($"StonePillar_Floor{floor + 1}");
-                    go.transform.SetParent(wallRoot, false);
-                    go.transform.position = new Vector3(start + c.x + c.size / 2f, baseY + floorGap / 2f, start + c.z + c.size / 2f);
-                    if (!pillarMeshes.TryGetValue(c.size, out var mesh))
-                        pillarMeshes[c.size] = mesh = BlockShapes.MeterBox(new Vector3(c.size, floorGap, c.size));
-                    go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                    go.AddComponent<MeshRenderer>().sharedMaterial = material;
-                    go.AddComponent<BoxCollider>().size = new Vector3(c.size, floorGap, c.size);
-                }
+                var go = new GameObject("StonePillar");
+                go.transform.SetParent(wallRoot, false);
+                go.transform.position = new Vector3(start + c.x + c.size / 2f, (top + bottom) / 2f, start + c.z + c.size / 2f);
+                int key = c.size * 10000 + Mathf.RoundToInt(height * 10f);
+                if (!pillarMeshes.TryGetValue(key, out var mesh))
+                    pillarMeshes[key] = mesh = BlockShapes.MeterBox(new Vector3(c.size, height, c.size));
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                go.AddComponent<MeshRenderer>().sharedMaterial = material;
+                go.AddComponent<BoxCollider>().size = new Vector3(c.size, height, c.size);
             }
         }
 

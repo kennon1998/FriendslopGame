@@ -87,7 +87,7 @@ namespace Friendslop.Game
 
         // ===================== Stone Garden pillars =====================
 
-        // 8-12 clusters per layer: 2-3 picked in one quarter of the circle, then copied around in
+        // 8-12 clusters: 2-3 picked in one quarter of the circle, then copied around in
         // 90 degree turns, so every spawn point sees the same garden. The top layer keeps the
         // spawn ring (radius ~5) clear; the middle stays open; clusters never touch each other.
         public static List<PillarCluster> Pillars(int layer, int seed, int gridSize, float radius)
