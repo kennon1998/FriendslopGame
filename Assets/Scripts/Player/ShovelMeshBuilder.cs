@@ -17,25 +17,28 @@ namespace Friendslop.Player
             Part(root, PrimitiveType.Cylinder, type.handleColor, castShadows,
                 new Vector3(0f, 0f, -0.25f), new Vector3(90f, 0f, 0f), new Vector3(0.06f, 0.3f, 0.06f)).name = "Handle";
 
+            // Blade parts share a pivot on the handle axis, so Dig Radius can widen them (UpgradeVisuals)
+            var blade = new GameObject("Blade").transform;
+            blade.SetParent(root, false);
             Vector3 bladePos = new Vector3(0f, 0f, 0.2f);
             switch (type.shape)
             {
                 case ShovelModelGenerator.ShovelShape.RoundScoop:
-                    Part(root, PrimitiveType.Sphere, type.primaryColor, castShadows, bladePos, Vector3.zero, new Vector3(0.28f, 0.07f, 0.32f));
+                    Part(blade, PrimitiveType.Sphere, type.primaryColor, castShadows, bladePos, Vector3.zero, new Vector3(0.28f, 0.07f, 0.32f));
                     break;
                 case ShovelModelGenerator.ShovelShape.PointyTrowel:
-                    Part(root, PrimitiveType.Cube, type.primaryColor, castShadows, bladePos, new Vector3(0f, 45f, 0f), new Vector3(0.18f, 0.03f, 0.18f));
+                    Part(blade, PrimitiveType.Cube, type.primaryColor, castShadows, bladePos, new Vector3(0f, 45f, 0f), new Vector3(0.18f, 0.03f, 0.18f));
                     break;
                 case ShovelModelGenerator.ShovelShape.SnowPlow:
-                    Part(root, PrimitiveType.Cube, type.primaryColor, castShadows, bladePos, Vector3.zero, new Vector3(0.45f, 0.05f, 0.22f));
+                    Part(blade, PrimitiveType.Cube, type.primaryColor, castShadows, bladePos, Vector3.zero, new Vector3(0.45f, 0.05f, 0.22f));
                     break;
                 case ShovelModelGenerator.ShovelShape.Spork:
-                    Part(root, PrimitiveType.Sphere, type.primaryColor, castShadows, bladePos, Vector3.zero, new Vector3(0.22f, 0.06f, 0.26f));
+                    Part(blade, PrimitiveType.Sphere, type.primaryColor, castShadows, bladePos, Vector3.zero, new Vector3(0.22f, 0.06f, 0.26f));
                     for (int i = -1; i <= 1; i++)
-                        Part(root, PrimitiveType.Cube, type.primaryColor, castShadows, bladePos + new Vector3(i * 0.06f, 0f, 0.17f), Vector3.zero, new Vector3(0.025f, 0.025f, 0.12f));
+                        Part(blade, PrimitiveType.Cube, type.primaryColor, castShadows, bladePos + new Vector3(i * 0.06f, 0f, 0.17f), Vector3.zero, new Vector3(0.025f, 0.025f, 0.12f));
                     break;
                 default:
-                    Part(root, PrimitiveType.Cube, type.primaryColor, castShadows, bladePos, Vector3.zero, new Vector3(0.24f, 0.03f, 0.28f));
+                    Part(blade, PrimitiveType.Cube, type.primaryColor, castShadows, bladePos, Vector3.zero, new Vector3(0.24f, 0.03f, 0.28f));
                     break;
             }
             return root;

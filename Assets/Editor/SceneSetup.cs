@@ -67,7 +67,7 @@ public class SceneSetup : EditorWindow
 
         var upgradeGO = new GameObject("UpgradeSystem");
         upgradeGO.AddComponent<NetworkObject>();
-        var upgradeSystem = upgradeGO.AddComponent<UpgradeSystem>();
+        upgradeGO.AddComponent<UpgradeSystem>();
 
         // ====== DEATH ZONE ======
         var deathZone = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -199,15 +199,8 @@ public class SceneSetup : EditorWindow
         lobbyUI.playAgainButton = CreateButton(gameOver.transform, "PlayAgainButton", "Play Again", new Vector2(0, -40));
         lobbyUI.gameOverPanel = gameOver;
 
-        // ====== UPGRADE SELECT UI (not wired to rounds yet) ======
-        var upgradeCanvas = new GameObject("UpgradeCanvas");
-        var uCanvas = upgradeCanvas.AddComponent<Canvas>();
-        uCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        uCanvas.sortingOrder = 10;
-        upgradeCanvas.AddComponent<CanvasScaler>();
-        upgradeCanvas.AddComponent<GraphicRaycaster>();
-        var upgradeUI = upgradeCanvas.AddComponent<UpgradeSelectUI>();
-        upgradeUI.upgradeSystem = upgradeSystem;
+        // The between-rounds shop (ShopUI) and coin HUD (CoinHud) create themselves at runtime;
+        // UpgradeSystem above holds the coins, offers and upgrades.
 
         // ====== EVENT SYSTEM ======
         var eventSystem = new GameObject("EventSystem");

@@ -11,7 +11,8 @@ namespace Friendslop.Game
         Starting,
         Playing,
         RoundOver,
-        GameOver
+        GameOver,
+        Shop,      // between rounds: everyone spends coins (UpgradeSystem)
     }
 
     // One scoreboard row, synced to everyone
@@ -40,6 +41,12 @@ namespace Friendslop.Game
         public int roundsToWin = 3;
         public float countdownDuration = 3f;
         public float roundOverDelay = 2f;
+
+        [Header("Shop (between rounds)")]
+        [Tooltip("The shop closes by itself after this long")]
+        public float shopSeconds = 15f;
+        [Tooltip("Once everyone has confirmed, the next round starts this much later")]
+        public float shopReadyDelay = 3f;
 
         [Header("Pause")]
         [Tooltip("A shared pause ends by itself after this long, so nobody can freeze everyone forever")]
@@ -71,6 +78,11 @@ namespace Friendslop.Game
 
         private HashSet<ulong> alivePlayers = new();
         private int roundStartPlayerCount;
+
+        private NetworkVariable<double> shopEndsAt = new(0); // server time
+        public float ShopSecondsLeft => IsSpawned && gameState.Value == GameState.Shop
+            ? Mathf.Max(0f, (float)(shopEndsAt.Value - NetworkManager.ServerTime.Time)) : 0f;
+        private UpgradeSystem Upgrades => UpgradeSystem.Instance;
 
         public System.Action<GameState> OnGameStateChanged;
         public System.Action<ulong, int> OnScoreChanged;
@@ -146,6 +158,9 @@ namespace Friendslop.Game
                     break;
                 case GameState.Playing:
                     CheckRoundEnd();
+                    break;
+                case GameState.Shop:
+                    UpdateShop();
                     break;
             }
         }
@@ -251,6 +266,8 @@ namespace Friendslop.Game
             {
                 // Orb lifetimes run on network time, which kept ticking; give them the time back
                 arenaManager?.ShiftOrbExpiry(serverNow - pauseStartedAt);
+                // Same for the shop timer
+                if (gameState.Value == GameState.Shop) shopEndsAt.Value += serverNow - pauseStartedAt;
 
                 double blockedUntil = NetworkManager.ServerTime.Time + pauseCooldownSeconds;
                 foreach (var id in pauseParticipants) pauseBlockedUntil[id] = blockedUntil;
@@ -265,6 +282,7 @@ namespace Friendslop.Game
             pauseParticipants.Remove(clientId);
             pauseBlockedUntil.Remove(clientId);
             alivePlayers.Remove(clientId);
+            Upgrades?.RemovePlayer(clientId);
             int i = IndexOf(clientId);
             if (i >= 0) players.RemoveAt(i);
         }
@@ -293,6 +311,7 @@ namespace Friendslop.Game
             if (gameState.Value == GameState.Lobby) return;
 
             CancelInvoke(nameof(StartRound)); // a round-over delay may be pending
+            CancelInvoke(nameof(OpenShop));
             roundNumber.Value = 0;
             alivePlayers.Clear();
             for (int i = 0; i < players.Count; i++)
@@ -320,6 +339,7 @@ namespace Friendslop.Game
                 players[i] = e;
             }
             roundNumber.Value = 0;
+            Upgrades?.ResetAllUpgrades(); // coins and upgrades last one match
 
             StartRound();
         }
@@ -332,7 +352,9 @@ namespace Friendslop.Game
 
             arenaManager?.SetLevel(roundNumber.Value - 1); // block texture rotates each round
             arenaManager?.ResetArena();
+            arenaManager?.SpawnCoins();
             networkSetup?.RespawnAllPlayers();
+            Upgrades?.OnRoundStarting(); // abilities recharge, round coin tallies reset
 
             alivePlayers.Clear();
             foreach (var clientId in NetworkManager.Singleton.ConnectedClientsIds)
@@ -371,6 +393,10 @@ namespace Friendslop.Game
 
             UpdateEntry(clientId, e => { e.alive = false; return e; });
             NotifyEliminationClientRpc(clientId);
+
+            // Catch-up coins: 0 = first one out this round
+            int outIndex = roundStartPlayerCount - alivePlayers.Count - 1;
+            Upgrades?.GrantEliminationBonus(clientId, Mathf.Max(0, outIndex), roundStartPlayerCount);
 
             Debug.Log($"[Friendslop] {NameOf(clientId)} eliminated! {alivePlayers.Count} remaining.");
         }
@@ -414,7 +440,36 @@ namespace Friendslop.Game
             }
 
             gameState.Value = GameState.RoundOver;
-            Invoke(nameof(StartRound), roundOverDelay);
+            Invoke(nameof(OpenShop), roundOverDelay);
+        }
+
+        // ===================== Shop between rounds =====================
+
+        private void OpenShop()
+        {
+            if (!IsServer || gameState.Value != GameState.RoundOver) return;
+            if (Upgrades == null)
+            {
+                StartRound();
+                return;
+            }
+            shopEndsAt.Value = NetworkManager.ServerTime.Time + shopSeconds;
+            gameState.Value = GameState.Shop;
+            Upgrades.OpenShop();
+        }
+
+        // Closes when the timer runs out, or a few seconds after the last player confirms
+        private void UpdateShop()
+        {
+            if (paused.Value) return; // the timer is pushed back when the pause ends
+            double now = NetworkManager.ServerTime.Time;
+            if (Upgrades != null && Upgrades.AllShoppersDone() && shopEndsAt.Value > now + shopReadyDelay)
+                shopEndsAt.Value = now + shopReadyDelay;
+            if (now < shopEndsAt.Value) return;
+
+            Upgrades?.CloseShop();
+            Debug.Log("[Friendslop] Shop closed");
+            StartRound();
         }
 
         [ClientRpc]

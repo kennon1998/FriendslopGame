@@ -184,7 +184,31 @@ namespace Friendslop.Game
         {
             if (!IsServer || netBroken.Value) return;
             netBroken.Value = true;
-            if (ArenaManager.Instance != null) ArenaManager.Instance.OnBlockBroken();
+            if (ArenaManager.Instance != null) ArenaManager.Instance.OnBlockBroken(this);
+        }
+
+        // Earthquake: a short hard rattle in place (local and cosmetic)
+        private Coroutine shakeRoutine;
+
+        public void Shake(float seconds)
+        {
+            if (netBroken.Value || breakRoutine != null) return;
+            if (shakeRoutine != null) StopCoroutine(shakeRoutine);
+            shakeRoutine = StartCoroutine(ShakeRoutine(seconds));
+        }
+
+        private System.Collections.IEnumerator ShakeRoutine(float seconds)
+        {
+            float t = 0f;
+            while (t < seconds && !netBroken.Value && breakRoutine == null)
+            {
+                t += Time.deltaTime;
+                float amount = 0.07f * (1f - t / seconds);
+                transform.position = restPosition + new Vector3(Random.Range(-amount, amount), Random.Range(-amount, amount) * 0.5f, Random.Range(-amount, amount));
+                yield return null;
+            }
+            if (!netBroken.Value && breakRoutine == null) transform.position = restPosition;
+            shakeRoutine = null;
         }
 
         private System.Collections.IEnumerator BreakAnimation()
@@ -245,6 +269,11 @@ namespace Friendslop.Game
             {
                 StopCoroutine(breakRoutine);
                 breakRoutine = null;
+            }
+            if (shakeRoutine != null)
+            {
+                StopCoroutine(shakeRoutine);
+                shakeRoutine = null;
             }
             decayAmount = 0f;
             predicted = false;

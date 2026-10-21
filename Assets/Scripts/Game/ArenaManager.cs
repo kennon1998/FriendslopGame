@@ -17,7 +17,7 @@ namespace Friendslop.Game
             id == other.id && type == other.type && floor == other.floor && position == other.position && expiresAt == other.expiresAt;
     }
 
-    public class ArenaManager : NetworkBehaviour
+    public partial class ArenaManager : NetworkBehaviour
     {
         // Field names changed when the arena grew to 20x20x3, so values saved in older
         // scenes (15x15x1) are ignored and these defaults apply without re-running setup.
@@ -116,18 +116,21 @@ namespace Friendslop.Game
         {
             Instance = this;
             orbs = new NetworkList<PickupState>();
+            coins = new NetworkList<CoinState>(); // ArenaManager.Coins.cs
         }
 
         public override void OnNetworkSpawn()
         {
             level.OnValueChanged += (prev, curr) => RefreshBlockAppearance();
             orbs.OnListChanged += _ => RefreshPickupVisuals();
+            coins.OnListChanged += _ => RefreshCoinVisuals();
 
             BuildWalls(); // local scenery, identical on every peer
             BuildFloorLights();
             BuildRoof();
             PlaceDeathZone();
             RefreshPickupVisuals();
+            RefreshCoinVisuals();
 
             if (IsServer)
             {
@@ -140,6 +143,7 @@ namespace Friendslop.Game
             foreach (var v in orbVisuals.Values)
                 if (v.root != null) Destroy(v.root);
             orbVisuals.Clear();
+            ClearCoinVisuals();
         }
 
         private float ServerNow => NetworkManager != null ? NetworkManager.ServerTime.TimeAsFloat : Time.time;
@@ -147,6 +151,7 @@ namespace Friendslop.Game
         private void Update()
         {
             AnimatePickups();
+            AnimateCoins();
             if (!IsSpawned) return;
 
             if (gameManager == null) gameManager = FindAnyObjectByType<GameManager>();
@@ -196,7 +201,10 @@ namespace Friendslop.Game
         // is affected. Every peer runs this for the cracking visuals; only the server breaks blocks.
 
         private readonly Dictionary<BreakableBlock, float> decay = new();
-        private readonly HashSet<BreakableBlock> stoodOn = new();
+        // Block Decay Immunity: the stepper's multiplier on that block's break time
+        private readonly Dictionary<BreakableBlock, float> decayTimeScale = new();
+        // Earthquake: head start a block gets once someone steps on it (shown as cracks right away)
+        private readonly Dictionary<BreakableBlock, float> precracked = new();
         private readonly List<BreakableBlock> finished = new();
         private readonly List<BreakableBlock> decayKeys = new();
 
@@ -215,22 +223,19 @@ namespace Friendslop.Game
             if (wasPlaying && !playing) ClearDecay();
             wasPlaying = playing;
 
-            stoodOn.Clear();
             // The server starts timers from each player's own step reports (ReportStepServerRpc),
             // which match what that player actually saw. Clients guess from positions, only to
             // show the cracking; their guesses never break anything.
             if (playing && !IsServer)
             {
+                var upgrades = UpgradeSystem.Instance;
                 foreach (var player in Player.ShovelController.All)
                 {
+                    if (upgrades != null && upgrades.IsGhosting(player.OwnerClientId)) continue;
                     var block = BlockUnder(player.transform.position);
-                    if (block != null && !block.IsBroken) stoodOn.Add(block);
+                    if (block != null && !block.IsBroken) StartDecay(block, player.OwnerClientId);
                 }
             }
-
-            // First touch starts the timer; standing on it again doesn't restart or speed it up
-            foreach (var block in stoodOn)
-                if (!decay.ContainsKey(block)) decay[block] = 0f;
 
             if (!playing) return; // timers pause during the countdown and between rounds
 
@@ -241,7 +246,8 @@ namespace Friendslop.Game
             {
                 if (block == null || block.IsBroken) { finished.Add(block); continue; }
 
-                float progress = decay[block] + Time.deltaTime / Mathf.Max(0.05f, DecaySecondsFor(block.transform.position));
+                float seconds = DecaySecondsFor(block.transform.position) * (decayTimeScale.TryGetValue(block, out float scale) ? scale : 1f);
+                float progress = decay[block] + Time.deltaTime / Mathf.Max(0.05f, seconds);
                 if (progress >= 1f)
                 {
                     if (IsServer)
@@ -256,7 +262,65 @@ namespace Friendslop.Game
                 decay[block] = progress;
                 block.SetDecay(progress);
             }
-            foreach (var block in finished) decay.Remove(block);
+            foreach (var block in finished)
+            {
+                decay.Remove(block);
+                decayTimeScale.Remove(block);
+            }
+        }
+
+        // First touch starts the timer; standing on it again doesn't restart or speed it up
+        private void StartDecay(BreakableBlock block, ulong stepperId)
+        {
+            if (decay.ContainsKey(block)) return;
+            decay[block] = precracked.TryGetValue(block, out float head) ? head : 0f;
+            precracked.Remove(block);
+            var upgrades = UpgradeSystem.Instance;
+            decayTimeScale[block] = upgrades != null ? upgrades.GetDecayTimeMultiplier(stepperId) : 1f;
+        }
+
+        // Server: start the block under a player as if they had just stepped on it (Ghost Step ending)
+        public void StartDecayUnderPlayer(ulong clientId)
+        {
+            if (!IsServer || gameManager == null || !gameManager.DiggingAllowed) return;
+            if (!NetworkManager.ConnectedClients.TryGetValue(clientId, out var client) || client.PlayerObject == null) return;
+            var block = BlockUnder(client.PlayerObject.transform.position);
+            if (block != null && !block.IsBroken) StartDecay(block, clientId);
+        }
+
+        // Earthquake (every peer runs it; only the server's timers break blocks): every intact block
+        // on a floor cracks to at least `progress`. Untouched blocks keep that head start until stepped on.
+        public void ApplyEarthquake(int layer, float progress, float shakeSeconds)
+        {
+            foreach (var block in FindObjectsByType<BreakableBlock>(FindObjectsSortMode.None))
+            {
+                if (block.IsBroken || LayerOf(block.transform.position) != layer) continue;
+                float shown;
+                if (decay.TryGetValue(block, out float running))
+                {
+                    shown = Mathf.Max(running, progress);
+                    decay[block] = shown;
+                }
+                else
+                {
+                    shown = Mathf.Max(precracked.TryGetValue(block, out float head) ? head : 0f, progress);
+                    precracked[block] = shown;
+                }
+                block.SetDecay(shown);
+                block.Shake(shakeSeconds);
+            }
+        }
+
+        public int LayerAt(Vector3 position) => Mathf.Clamp(LayerOf(position), 0, Mathf.Max(0, floorCount - 1));
+
+        // Center of the block cell a position is over, at that floor's block height
+        public Vector3 CellCenter(Vector3 position)
+        {
+            float startX = -(gridWidth * blockSize) / 2f;
+            float startZ = -(gridDepth * blockSize) / 2f;
+            int x = Mathf.Clamp(Mathf.FloorToInt((position.x - startX) / blockSize), 0, gridWidth - 1);
+            int z = Mathf.Clamp(Mathf.FloorToInt((position.z - startZ) / blockSize), 0, gridDepth - 1);
+            return new Vector3(startX + x * blockSize + blockSize / 2f, -LayerAt(position) * floorGap, startZ + z * blockSize + blockSize / 2f);
         }
 
         // A player's own machine reports the block it just stepped onto; the timer starts now
@@ -274,14 +338,22 @@ namespace Friendslop.Game
             Vector3 delta = client.PlayerObject.transform.position - block.transform.position;
             if (new Vector2(delta.x, delta.z).magnitude > 2.5f || Mathf.Abs(delta.y) > 2.5f) return;
 
-            decay[block] = 0f;
+            // Ghost Step: nothing you walk on starts crumbling
+            var upgrades = UpgradeSystem.Instance;
+            if (upgrades != null && upgrades.IsGhosting(sender)) return;
+
+            StartDecay(block, sender);
         }
 
         private void ClearDecay()
         {
             foreach (var block in decay.Keys)
                 if (block != null) block.SetDecay(0f);
+            foreach (var block in precracked.Keys)
+                if (block != null) block.SetDecay(0f);
             decay.Clear();
+            decayTimeScale.Clear();
+            precracked.Clear();
         }
 
         // Straight down from the feet: only the block directly underneath, never its neighbors
@@ -454,9 +526,10 @@ namespace Friendslop.Game
                 block.ApplyAppearance();
         }
 
-        public void OnBlockBroken()
+        public void OnBlockBroken(BreakableBlock block)
         {
             brokenBlocks++;
+            DropCoinsOn(block); // a coin sitting on it falls and is lost
         }
 
         public void ResetArena()
@@ -472,6 +545,7 @@ namespace Friendslop.Game
             if (IsServer)
             {
                 orbs.Clear();
+                coins.Clear(); // GameManager.StartRound scatters a fresh set
                 // Counts from the round start (includes the countdown); each floor rolls its own delay
                 for (int floor = 0; floor < floorCount; floor++) ScheduleNextPowerUp(floor);
             }

@@ -22,6 +22,17 @@ namespace Friendslop.Audio
         CountdownBeep,
         CountdownGo,
         RoundWin,
+        CoinPickup,     // classic two-note ding
+        CoinLost,       // a coin fell with its block
+        CoinBonus,      // catch-up coins after being knocked out
+        ShopBuy,
+        ShopDenied,
+        Woof,           // the shopkeeper
+        Earthquake,
+        DirtToss,
+        DirtSplat,
+        IcePatch,
+        GhostStep,
     }
 
     // Every sound in the game, synthesized at startup (no audio files to import or license).
@@ -177,6 +188,42 @@ namespace Friendslop.Audio
 
                 case Sound.RoundWin: // little fanfare
                     return Mix(Note(523f, 0.15f, 0f), Note(659f, 0.15f, 0.12f), Note(784f, 0.15f, 0.24f), Note(1047f, 0.45f, 0.36f));
+
+                case Sound.CoinPickup: // B5 then E6, square-ish, bright
+                    return Mix(Tone(988f, 988f, 0.08f, Wave.Square, 0.18f), Delay(Tone(1319f, 1319f, 0.28f, Wave.Square, 0.18f), 0.07f));
+
+                case Sound.CoinLost: // little falling tinkle
+                    return Mix(Note(1568f, 0.2f, 0f, 0.2f), Note(1175f, 0.2f, 0.08f, 0.18f), Note(880f, 0.3f, 0.16f, 0.16f));
+
+                case Sound.CoinBonus: // cascade of coins
+                    return Mix(Note(1047f, 0.2f, 0f, 0.22f), Note(1319f, 0.2f, 0.06f, 0.22f), Note(1568f, 0.2f, 0.12f, 0.22f),
+                        Note(2093f, 0.2f, 0.18f, 0.22f), Note(1568f, 0.2f, 0.24f, 0.2f), Note(2093f, 0.4f, 0.3f, 0.22f));
+
+                case Sound.ShopBuy: // cha-ching: register bell over a short rattle
+                    return Mix(Noise(0.1f, 0.3f, lowpass: 0.5f), Delay(Mix(Note(1760f, 0.4f, 0f, 0.3f), Note(2637f, 0.4f, 0f, 0.15f)), 0.08f));
+
+                case Sound.ShopDenied: // low double buzz
+                    return Mix(Tone(160f, 150f, 0.12f, Wave.Square, 0.2f), Delay(Tone(160f, 150f, 0.14f, Wave.Square, 0.2f), 0.15f));
+
+                case Sound.Woof: // two short barks: pitch drops fast through a little noise
+                    return Mix(Tone(520f, 230f, 0.13f, Wave.Saw, 0.3f), Noise(0.1f, 0.15f, lowpass: 0.3f),
+                        Delay(Mix(Tone(560f, 240f, 0.15f, Wave.Saw, 0.3f), Noise(0.1f, 0.15f, lowpass: 0.3f)), 0.2f));
+
+                case Sound.Earthquake: // deep rolling rumble with cracks
+                    return Mix(Tremolo(Mix(Noise(1.4f, 0.8f, lowpass: 0.015f, attack: 0.1f), Tone(45f, 30f, 1.4f, Wave.Sine, 0.6f)), 8f),
+                        Delay(Noise(0.08f, 0.5f, lowpass: 0.6f), 0.2f), Delay(Noise(0.08f, 0.45f, lowpass: 0.6f), 0.55f));
+
+                case Sound.DirtToss: // underarm whoosh
+                    return Noise(0.25f, 0.35f, lowpass: 0.12f, attack: 0.6f);
+
+                case Sound.DirtSplat: // wet thud
+                    return Mix(Noise(0.18f, 0.7f, lowpass: 0.07f), Tone(130f, 60f, 0.15f, Wave.Sine, 0.5f));
+
+                case Sound.IcePatch: // crackly freeze, then a shimmer
+                    return Mix(Noise(0.3f, 0.3f, lowpass: 0.9f, attack: 0.05f), Delay(Mix(Note(2349f, 0.5f, 0f, 0.18f), Note(3136f, 0.45f, 0.05f, 0.15f)), 0.15f));
+
+                case Sound.GhostStep: // airy "wooo"
+                    return Tone(420f, 620f, 0.7f, Wave.Sine, 0.3f, vibratoHz: 5f, vibratoDepth: 0.06f);
             }
             return new float[Rate / 10];
         }

@@ -117,12 +117,15 @@ namespace Friendslop.Player
 
             spawnTime = Time.time;
             if (!All.Contains(this)) All.Add(this);
+            gameObject.AddComponent<UpgradeVisuals>(); // everyone sees what you bought
             if (IsOwner)
             {
                 Local = this;
                 EnsureFirstPersonCamera();
                 yaw = transform.eulerAngles.y;
                 SubmitNameServerRpc(Game.PlayerProfile.LocalName);
+                gameObject.AddComponent<AbilityInput>();
+                gameObject.AddComponent<CoinCollector>();
             }
             else
             {
@@ -194,6 +197,7 @@ namespace Friendslop.Player
             if (!IsOwner || !IsSpawned) return;
 
             ApplyMovement();
+            ApplyFeatherFall();
             CheckGrounded();
         }
 
@@ -255,7 +259,7 @@ namespace Friendslop.Player
 
             if (Input.GetButtonDown("Jump") && isGrounded)
             {
-                float jumpForce = shovelType != null ? shovelType.jumpForce : 6f;
+                float jumpForce = (shovelType != null ? shovelType.jumpForce : 6f) * JumpUpgradeMultiplier;
                 rb.AddForce(Vector3.up * jumpForce, ForceMode.Impulse);
             }
         }
@@ -267,7 +271,7 @@ namespace Friendslop.Player
             Vector3 velocityChange = targetVelocity - new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
 
             // Ice Floor: almost no traction, so you keep sliding and turn slowly
-            if (HasEffect(Game.PowerUpType.IceFloor))
+            if (HasEffect(Game.PowerUpType.IceFloor) || OnEnemyIcePatch)
                 velocityChange = Vector3.ClampMagnitude(velocityChange, iceAcceleration * Time.fixedDeltaTime);
 
             rb.AddForce(velocityChange, ForceMode.VelocityChange);
@@ -279,7 +283,7 @@ namespace Friendslop.Player
             isGrounded = Physics.Raycast(transform.position + Vector3.up * 0.1f, Vector3.down, 0.3f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
 
-            if (!wasGrounded && isGrounded && shovelType != null)
+            if (!wasGrounded && isGrounded && shovelType != null && !HasFeatherFall)
             {
                 transform.localScale = new Vector3(1.2f, 0.8f, 1.2f);
                 StartCoroutine(BounceBack());
@@ -397,7 +401,7 @@ namespace Friendslop.Player
         private void TryDig()
         {
             if (shovelType == null || !DiggingAllowed) return;
-            if (Time.time - lastDigTime < shovelType.digCooldown) return;
+            if (Time.time - lastDigTime < DigCooldown) return;
 
             lastDigTime = Time.time;
             netIsDigging.Value = true;
@@ -432,6 +436,8 @@ namespace Friendslop.Player
             if (!TakeServerDigToken()) return;
 
             int radius = ServerDigRadius; // includes Big Dig
+            // Dig Radius stacks (server's synced copy) add on top, up to the upgrade cap
+            if (Upgrades != null) radius = Mathf.Min(Mathf.Max(radius, Upgrades.maxDigRadius), radius + Upgrades.GetDigRadiusBonus(OwnerClientId));
             direction = direction.sqrMagnitude > 0f ? direction.normalized : Vector3.down;
 
             // Looks through players (including our own capsule) to the first block
@@ -452,7 +458,7 @@ namespace Friendslop.Player
 
         private bool TakeServerDigToken()
         {
-            float cooldown = Mathf.Max(0.05f, shovelType.digCooldown);
+            float cooldown = Mathf.Max(0.05f, DigCooldown);
             serverDigTokens = Mathf.Min(DigBurst, serverDigTokens + (Time.time - serverDigTokensAt) / cooldown);
             serverDigTokensAt = Time.time;
             if (serverDigTokens < 1f) return false;
@@ -531,7 +537,40 @@ namespace Friendslop.Player
 
         public float CurrentBuffMultiplier =>
             (HasEffect(Game.PowerUpType.SpeedBoost) ? Game.PowerUps.SpeedMultiplier : 1f) *
-            (HasEffect(Game.PowerUpType.SlowTrap) ? Game.PowerUps.SlowMultiplier : 1f);
+            (HasEffect(Game.PowerUpType.SlowTrap) ? Game.PowerUps.SlowMultiplier : 1f) *
+            (Upgrades != null ? Upgrades.GetMoveSpeedMultiplier(OwnerClientId) : 1f);
+
+        // Start (or extend) an effect on this player from outside a power-up orb (Blind Toss, Earthquake)
+        public void ApplyEffect(Game.PowerUpType type, float seconds)
+        {
+            float end = Time.time + seconds;
+            if (!effectEndsAt.TryGetValue(type, out float current) || current < end)
+                effectEndsAt[type] = end;
+        }
+
+        // ===================== Shop upgrades =====================
+        // Stacks are synced by UpgradeSystem. Movement ones apply here on the owner (movement is
+        // owner-authoritative); dig speed and radius are enforced by the server in the dig RPC.
+
+        private static Game.UpgradeSystem Upgrades => Game.UpgradeSystem.Instance;
+
+        private float JumpUpgradeMultiplier => Upgrades != null ? Upgrades.GetJumpForceMultiplier(OwnerClientId) : 1f;
+
+        public float DigCooldown => (shovelType != null ? shovelType.digCooldown : 0.25f) /
+            Mathf.Max(0.01f, Upgrades != null ? Upgrades.GetDigSpeedMultiplier(OwnerClientId) : 1f);
+
+        private bool HasFeatherFall => Upgrades != null && Upgrades.HasFeatherFall(OwnerClientId);
+
+        private bool OnEnemyIcePatch => Upgrades != null && Upgrades.IsOnEnemyIce(OwnerClientId, transform.position);
+
+        // Feather Fall: a gentle top speed while falling, so drops to the next floor are soft and steerable
+        private void ApplyFeatherFall()
+        {
+            if (!HasFeatherFall) return;
+            float maxFall = Upgrades.FeatherFallMaxSpeed;
+            var v = rb.linearVelocity;
+            if (v.y < -maxFall) rb.linearVelocity = new Vector3(v.x, -maxFall, v.z);
+        }
 
         // The local player's most recent grab, for the on-screen flash
         public Game.PowerUpType LastGrabbed { get; private set; }

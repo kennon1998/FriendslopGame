@@ -5,7 +5,7 @@ A multiplayer spleef game where every player IS a different type of shovel. Brea
 ## Game Concept
 - **Spleef**: Players stand on a grid of breakable blocks. Mine blocks under other players to make them fall!
 - **Shovel Characters**: You ARE the shovel. Each shovel type has different stats (speed, dig rate, special abilities).
-- **Roguelike Upgrades**: After each round, the winner picks from 3 random upgrades that stack across rounds.
+- **Roguelike Upgrades**: Collect coins during the round, then spend them in the shop between rounds. Upgrades stack for the rest of the match.
 - **Googly Eyes**: Every shovel has physics-based googly eyes. Non-negotiable.
 
 ## Shovel Types
@@ -15,11 +15,21 @@ A multiplayer spleef game where every player IS a different type of shovel. Brea
 4. **Snow Plow** - Wide dig area, heavy and slow
 5. **Spork** - The forbidden shovel. Chaotic energy.
 
-## Upgrade Categories
-- **Mining** (Gold): Sharper Edge, Wide Blade, Long Handle, Lucky Strike
-- **Movement** (Blue): Greased Handle, Spring Loaded, Air Scoop, Dirt Dash
-- **Chaos** (Purple): Trail Filler, Heavy Landing, Banana Peel, Growth Spurt, Shrink Ray
-- **Sabotage** (Red): Corrosive, Shockwave Dig, Dirt Chucker
+## Coins and the Shop (catch-up mechanic)
+- **Coins** sit on blocks on every floor each round: 15 on the top floor down to 5 on the bottom, so the riskier floors pay more. Walk over one to grab it. If its block breaks, the coin falls and is lost.
+- **Catch-up bonus**: getting knocked out pays bonus coins. The first one out gets 10, sliding down to 2 for the last one out before the winner. The winner gets no bonus.
+- **Wallet cap**: you can hold at most 25 unspent coins, so spend them.
+- **Shop**: after every round except the final one, everyone shops at Barkley's Dig Depot. Barkley is the dog shopkeeper; he's just for flavor. Each player gets 3 or 4 random offers. The next round starts 3 seconds after everyone presses Done, or when the 15 second timer runs out.
+- Upgrades reset when a new match starts.
+
+## Shop Upgrades (UpgradeSystem.PopulateDefaultUpgrades)
+Cost in coins, then the stack limit.
+- **Movement** (Blue): Jump Height +15% (4, max 5), Move Speed +10% (4, max 5), Feather Fall: gentle fall, no landing bump (3, one-time)
+- **Mining** (Gold): Dig Speed +20% (5, max 5), Dig Radius +1 block (5, max 3)
+- **Utility** (Green): Block Decay Immunity: blocks you step on crumble 50% slower (5, max 3), Coin Magnet: 3 block reach (6, one-time), Ghost Step [G]: blocks you walk on don't start crumbling for 5s, once per round (8, one-time)
+- **Sabotage** (Red): one tool at a time (buying another replaces it), each usable once per round. Earthquake [Q]: every block on your floor cracks to 50% (10). Blind Toss [E]: dirt in the nearest cat's eyes, 3s blur (8). Ice Patch [R]: the 3x3 blocks under you turn to ice for 5s and everyone else slides (9)
+
+You can tell upgrades apart at a glance: Dig Radius makes the blade wider, Move Speed adds motion lines, Jump Height adds spring legs, and a sabotage tool shows as a badge over your head.
 
 ## Setup in Unity
 
@@ -57,7 +67,6 @@ A multiplayer spleef game where every player IS a different type of shovel. Brea
 
 4. Create UI:
    - Add a Canvas with `LobbyUI` script
-   - Add a second Canvas (or panel) with `UpgradeSelectUI` script
    - Wire up buttons and text fields
 
 ### Testing Locally
@@ -79,12 +88,16 @@ Scripts/
     BlockMining.cs         - Minecraft-style mining timer per block
     ArenaManager.cs        - Arena generation and management
     GameManager.cs         - Round flow, scoring, win conditions
-    UpgradeSystem.cs       - Roguelike upgrade definitions and stacking
+    UpgradeSystem.cs       - Coins, shop offers and purchases, upgrade stacks (server-authoritative)
+    UpgradeSystem.Abilities.cs - Ghost Step and sabotage keys (Q/E/R/G), checked on the server
+    ArenaManager.Coins.cs  - Coins on blocks: spawning, pickup claims, falling with broken blocks
   Network/
     NetworkSetup.cs        - Host/join, transport config, player spawning
   Camera/
     SpleefCamera.cs        - Follow cam with spectator mode
   UI/
     LobbyUI.cs             - Connection and lobby interface
-    UpgradeSelectUI.cs     - Post-round upgrade card selection
+    ShopUI.cs              - Between-rounds shop with Barkley the dog
+    CoinHud.cs             - Coin counter and ability keys during a round
+    UpgradeSelectUI.cs     - Retired stub (kept so old scenes don't show a missing script)
 ```

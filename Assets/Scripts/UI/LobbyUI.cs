@@ -64,6 +64,8 @@ namespace Friendslop.UI
             CreateNameInput();
             PauseMenu.Ensure(); // Esc menu works from the first screen onward
             DeathScreen.Ensure();
+            ShopUI.Ensure();
+            CoinHud.Ensure();
 
             // Coming back from a game (the scene was reloaded)
             if (!string.IsNullOrEmpty(Network.NetworkSetup.PendingMenuMessage))

@@ -4,187 +4,496 @@ using System.Collections.Generic;
 
 namespace Friendslop.Game
 {
+    public enum UpgradeCategory
+    {
+        Mining,
+        Movement,
+        Utility,
+        Sabotage,
+    }
+
+    public enum UpgradeType
+    {
+        JumpHeight,
+        MoveSpeed,
+        DigSpeed,
+        DigRadius,
+        FeatherFall,
+        DecayResist,
+        CoinMagnet,
+        GhostStep,
+        Earthquake,
+        BlindToss,
+        IcePatch,
+    }
+
     [System.Serializable]
     public class SpleefUpgrade
     {
         public string upgradeName;
         public string description;
         public UpgradeType type;
+        public UpgradeCategory category;
+        [Tooltip("Strength per stack (unit depends on the upgrade, see its accessor)")]
         public float value;
+        public int cost = 4;
+        [Tooltip("1 = one-time buy")]
         public int maxStacks = 5;
-        public Sprite icon;
+        [Tooltip("Short text icon on the shop card")]
+        public string icon = "?";
+
+        public bool IsSabotage => category == UpgradeCategory.Sabotage;
     }
 
-    public enum UpgradeType
+    // One upgrade a player owns. Synced to everyone: the owner moves with it, others draw it.
+    public struct UpgradeStack : INetworkSerializeByMemcpy, System.IEquatable<UpgradeStack>
     {
-        MiningSpeed,
-        MiningRadius,
-        MiningRange,
-        InstantMine,
-        MoveSpeed,
-        JumpHeight,
-        DoubleJump,
-        DashAbility,
-        BlockRegen,
-        Earthquake,
-        Slippery,
-        BigShovel,
-        TinyTerror,
-        WeakenBlocks,
-        KnockbackDig,
-        ThrowDirt,
+        public ulong clientId;
+        public int type;
+        public int stacks;
+        public bool usedThisRound; // activated ones (Ghost Step, sabotage) work once per round
+        public UpgradeType Type => (UpgradeType)type;
+        public bool Equals(UpgradeStack other) =>
+            clientId == other.clientId && type == other.type && stacks == other.stacks && usedThisRound == other.usedThisRound;
     }
 
-    public class UpgradeSystem : NetworkBehaviour
+    public struct Wallet : INetworkSerializeByMemcpy, System.IEquatable<Wallet>
     {
-        [Header("Available Upgrades")]
-        public List<SpleefUpgrade> allUpgrades = new();
+        public ulong clientId;
+        public int coins;
+        public int roundPickups; // coins picked up this round (shop summary)
+        public int roundBonus;   // catch-up coins from this round
+        public bool shopDone;
+        public bool Equals(Wallet other) =>
+            clientId == other.clientId && coins == other.coins && roundPickups == other.roundPickups &&
+            roundBonus == other.roundBonus && shopDone == other.shopDone;
+    }
 
-        [Header("Selection Settings")]
-        public int choicesPerRound = 3;
+    // Coins, the between-rounds shop and the upgrades it sells. Server-authoritative: clients only
+    // ask (buy, done, use ability) and every rule is checked here. Upgrades last for one match.
+    public partial class UpgradeSystem : NetworkBehaviour
+    {
+        // (Renamed from allUpgrades when the pick-3 cards became the coin shop, so old scene data can't stick)
+        [Header("Shop Items")]
+        public List<SpleefUpgrade> shopItems = new();
 
-        private Dictionary<ulong, Dictionary<UpgradeType, int>> playerUpgradeStacks = new();
+        [Header("Shop")]
+        public int minOffers = 3;
+        public int maxOffers = 4;
 
-        public override void OnNetworkSpawn()
+        [Header("Coins")]
+        [Tooltip("Unspent coins can't go above this, so players spend instead of hoarding")]
+        public int maxCoins = 25;
+        [Tooltip("Catch-up bonus for the first cat out each round...")]
+        public int firstOutBonus = 10;
+        [Tooltip("...sliding down to this for the last one out before the winner (the winner gets none)")]
+        public int lastOutBonus = 2;
+
+        [Header("Limits")]
+        [Tooltip("Dig radius cap including Dig Radius stacks (4 = 7x7 crater)")]
+        public int maxDigRadius = 4;
+
+        public static UpgradeSystem Instance { get; private set; }
+
+        private NetworkList<UpgradeStack> stacks;
+        private NetworkList<Wallet> wallets;
+        private GameManager gameManager;
+
+        // Server: what each player was offered in the current shop; purchases must come from here
+        private readonly Dictionary<ulong, int[]> serverOffers = new();
+
+        // This machine's offers, sent privately when the shop opens (indices into shopItems)
+        public int[] LocalOffers { get; private set; } = System.Array.Empty<int>();
+
+        // Local player only: drive the HUD pops, sounds and the shopkeeper's lines
+        public event System.Action OnShopOpened;
+        public event System.Action<int, bool, string> OnPurchaseResult; // item index, ok, reason
+        public event System.Action<int, int, bool> OnCoinsAwarded;      // gained, offered, isBonus
+
+        private void Awake()
         {
-            if (IsServer)
+            Instance = this;
+            stacks = new NetworkList<UpgradeStack>();
+            wallets = new NetworkList<Wallet>();
+            PopulateDefaultUpgrades(); // every peer: clients need names, costs and values too
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            ClearAbilityState();
+        }
+
+        private void Update()
+        {
+            if (IsServer && IsSpawned) UpdateAbilitiesOnServer();
+            AnimateAbilityVisuals();
+        }
+
+        private GameManager Game
+        {
+            get
             {
-                PopulateDefaultUpgrades();
+                if (gameManager == null) gameManager = FindAnyObjectByType<GameManager>();
+                return gameManager;
             }
+        }
+
+        // ===================== Lookups (any peer) =====================
+
+        public SpleefUpgrade Item(UpgradeType type)
+        {
+            foreach (var item in shopItems)
+                if (item.type == type) return item;
+            return null;
+        }
+
+        private float ValueOf(UpgradeType type) => Item(type)?.value ?? 0f;
+
+        private int StackIndex(ulong clientId, UpgradeType type)
+        {
+            if (!IsSpawned) return -1;
+            for (int i = 0; i < stacks.Count; i++)
+                if (stacks[i].clientId == clientId && stacks[i].type == (int)type) return i;
+            return -1;
         }
 
         public int GetUpgradeLevel(ulong clientId, UpgradeType type)
         {
-            if (playerUpgradeStacks.TryGetValue(clientId, out var upgrades))
+            int i = StackIndex(clientId, type);
+            return i >= 0 ? stacks[i].stacks : 0;
+        }
+
+        // Jump is an impulse and height grows with its square, so +15% height = sqrt(1.15) force
+        public float GetJumpForceMultiplier(ulong clientId) =>
+            Mathf.Sqrt(1f + ValueOf(UpgradeType.JumpHeight) * GetUpgradeLevel(clientId, UpgradeType.JumpHeight));
+
+        public float GetMoveSpeedMultiplier(ulong clientId) =>
+            1f + ValueOf(UpgradeType.MoveSpeed) * GetUpgradeLevel(clientId, UpgradeType.MoveSpeed);
+
+        // Divides the shovel's dig cooldown
+        public float GetDigSpeedMultiplier(ulong clientId) =>
+            1f + ValueOf(UpgradeType.DigSpeed) * GetUpgradeLevel(clientId, UpgradeType.DigSpeed);
+
+        public int GetDigRadiusBonus(ulong clientId) =>
+            Mathf.RoundToInt(ValueOf(UpgradeType.DigRadius)) * GetUpgradeLevel(clientId, UpgradeType.DigRadius);
+
+        public bool HasFeatherFall(ulong clientId) => GetUpgradeLevel(clientId, UpgradeType.FeatherFall) > 0;
+
+        // Feather Fall's value is the fastest you can fall (m/s)
+        public float FeatherFallMaxSpeed => Mathf.Max(1f, ValueOf(UpgradeType.FeatherFall));
+
+        // Multiplies how long a block this player starts crumbling takes to break (1 stack = twice as long)
+        public float GetDecayTimeMultiplier(ulong clientId) =>
+            1f + ValueOf(UpgradeType.DecayResist) * GetUpgradeLevel(clientId, UpgradeType.DecayResist);
+
+        // Coin Magnet's value is the reach in blocks (1 block = 1m)
+        public float GetCoinPickupRadius(ulong clientId, float touchRadius) =>
+            GetUpgradeLevel(clientId, UpgradeType.CoinMagnet) > 0 ? Mathf.Max(touchRadius, ValueOf(UpgradeType.CoinMagnet)) : touchRadius;
+
+        // The one sabotage tool this player carries, or null
+        public SpleefUpgrade GetSabotage(ulong clientId)
+        {
+            if (!IsSpawned) return null;
+            for (int i = 0; i < stacks.Count; i++)
             {
-                return upgrades.TryGetValue(type, out int stacks) ? stacks : 0;
+                if (stacks[i].clientId != clientId || stacks[i].stacks <= 0) continue;
+                var item = Item(stacks[i].Type);
+                if (item != null && item.IsSabotage) return item;
             }
-            return 0;
+            return null;
         }
 
-        public float GetMiningSpeedMultiplier(ulong clientId)
+        public bool IsAbilityUsed(ulong clientId, UpgradeType type)
         {
-            int level = GetUpgradeLevel(clientId, UpgradeType.MiningSpeed);
-            return 1f + (level * 0.3f);
+            int i = StackIndex(clientId, type);
+            return i >= 0 && stacks[i].usedThisRound;
         }
 
-        public float GetMoveSpeedMultiplier(ulong clientId)
+        private int WalletIndex(ulong clientId)
         {
-            int level = GetUpgradeLevel(clientId, UpgradeType.MoveSpeed);
-            float slippery = GetUpgradeLevel(clientId, UpgradeType.Slippery) > 0 ? 0.3f : 0f;
-            return 1f + (level * 0.15f) + slippery;
+            if (!IsSpawned) return -1;
+            for (int i = 0; i < wallets.Count; i++)
+                if (wallets[i].clientId == clientId) return i;
+            return -1;
         }
 
-        public float GetJumpMultiplier(ulong clientId)
+        public Wallet GetWallet(ulong clientId)
         {
-            int level = GetUpgradeLevel(clientId, UpgradeType.JumpHeight);
-            return 1f + (level * 0.25f);
+            int i = WalletIndex(clientId);
+            return i >= 0 ? wallets[i] : new Wallet { clientId = clientId };
         }
 
-        public int GetMiningRadius(ulong clientId)
-        {
-            return 1 + GetUpgradeLevel(clientId, UpgradeType.MiningRadius);
-        }
+        public int GetCoins(ulong clientId) => GetWallet(clientId).coins;
 
-        public bool HasDoubleJump(ulong clientId)
+        // How many connected players have confirmed in the current shop
+        public int ShoppersDoneCount(out int total)
         {
-            return GetUpgradeLevel(clientId, UpgradeType.DoubleJump) > 0;
-        }
-
-        public bool HasDash(ulong clientId)
-        {
-            return GetUpgradeLevel(clientId, UpgradeType.DashAbility) > 0;
-        }
-
-        public int[] GenerateChoices(ulong clientId)
-        {
-            List<int> validIndices = new();
-
-            for (int i = 0; i < allUpgrades.Count; i++)
+            total = 0;
+            int done = 0;
+            if (Game == null) return 0;
+            foreach (var p in Game.Players)
             {
-                var upgrade = allUpgrades[i];
-                int currentStacks = GetUpgradeLevel(clientId, upgrade.type);
-                if (currentStacks < upgrade.maxStacks)
+                total++;
+                if (GetWallet(p.clientId).shopDone) done++;
+            }
+            return done;
+        }
+
+        // ===================== Server: wallets =====================
+
+        private int EnsureWallet(ulong clientId)
+        {
+            int i = WalletIndex(clientId);
+            if (i >= 0) return i;
+            wallets.Add(new Wallet { clientId = clientId });
+            return wallets.Count - 1;
+        }
+
+        // Returns how many coins actually fit under the cap
+        public int AddCoins(ulong clientId, int amount, bool isBonus)
+        {
+            if (!IsServer || amount <= 0) return 0;
+            int i = EnsureWallet(clientId);
+            var w = wallets[i];
+            int gained = Mathf.Clamp(maxCoins - w.coins, 0, amount);
+            w.coins += gained;
+            if (isBonus) w.roundBonus += gained;
+            else w.roundPickups += gained;
+            wallets[i] = w;
+            CoinsAwardedClientRpc(gained, amount, isBonus, To(clientId));
+            return gained;
+        }
+
+        // Catch-up: the earlier you're out, the more you get. outIndex 0 = first out this round.
+        public void GrantEliminationBonus(ulong clientId, int outIndex, int playersAtStart)
+        {
+            if (!IsServer) return;
+            int losers = playersAtStart - 1; // everyone except the winner
+            float t = losers <= 1 ? 0f : Mathf.Clamp01(outIndex / (float)(losers - 1));
+            int bonus = Mathf.RoundToInt(Mathf.Lerp(firstOutBonus, lastOutBonus, t));
+            int gained = AddCoins(clientId, bonus, isBonus: true);
+            Debug.Log($"[Friendslop] {Game?.NameOf(clientId)} out #{outIndex + 1}: +{gained} catch-up coins");
+        }
+
+        // ===================== Server: match / round lifecycle =====================
+
+        // New match (or Remake): everyone starts from scratch
+        public void ResetAllUpgrades()
+        {
+            if (!IsServer) return;
+            stacks.Clear();
+            wallets.Clear();
+            serverOffers.Clear();
+            ClearAbilitiesClientRpc();
+            Debug.Log("[Friendslop] Upgrades and coins reset for a new match");
+        }
+
+        public void OnRoundStarting()
+        {
+            if (!IsServer) return;
+            serverOffers.Clear();
+            for (int i = 0; i < stacks.Count; i++)
+            {
+                if (!stacks[i].usedThisRound) continue;
+                var s = stacks[i];
+                s.usedThisRound = false;
+                stacks[i] = s;
+            }
+            for (int i = 0; i < wallets.Count; i++)
+            {
+                var w = wallets[i];
+                w.roundPickups = 0;
+                w.roundBonus = 0;
+                w.shopDone = false;
+                wallets[i] = w;
+            }
+            ClearAbilitiesClientRpc();
+        }
+
+        public void RemovePlayer(ulong clientId)
+        {
+            if (!IsServer) return;
+            for (int i = stacks.Count - 1; i >= 0; i--)
+                if (stacks[i].clientId == clientId) stacks.RemoveAt(i);
+            int w = WalletIndex(clientId);
+            if (w >= 0) wallets.RemoveAt(w);
+            serverOffers.Remove(clientId);
+        }
+
+        // ===================== Server: shop =====================
+
+        public void OpenShop()
+        {
+            if (!IsServer) return;
+            serverOffers.Clear();
+            foreach (var clientId in NetworkManager.ConnectedClientsIds)
+            {
+                int w = EnsureWallet(clientId);
+                var wallet = wallets[w];
+                wallet.shopDone = false;
+                wallets[w] = wallet;
+
+                var offers = RollOffers(clientId);
+                serverOffers[clientId] = offers;
+                ShopOffersClientRpc(offers, To(clientId));
+            }
+            Debug.Log($"[Friendslop] Shop open for {serverOffers.Count} players");
+        }
+
+        // Players who joined during the shop have no offers and don't hold anyone up
+        public bool AllShoppersDone()
+        {
+            foreach (var clientId in NetworkManager.ConnectedClientsIds)
+                if (serverOffers.ContainsKey(clientId) && !GetWallet(clientId).shopDone) return false;
+            return true;
+        }
+
+        public void CloseShop()
+        {
+            if (!IsServer) return;
+            serverOffers.Clear();
+        }
+
+        // 3 or 4 random items this player can still buy (not maxed; not the sabotage they already carry)
+        private int[] RollOffers(ulong clientId)
+        {
+            var valid = new List<int>();
+            for (int i = 0; i < shopItems.Count; i++)
+            {
+                var item = shopItems[i];
+                if (GetUpgradeLevel(clientId, item.type) >= item.maxStacks) continue;
+                valid.Add(i);
+            }
+            for (int i = valid.Count - 1; i > 0; i--)
+            {
+                int j = Random.Range(0, i + 1);
+                (valid[i], valid[j]) = (valid[j], valid[i]);
+            }
+            int count = Mathf.Min(Random.Range(minOffers, maxOffers + 1), valid.Count);
+            return valid.GetRange(0, count).ToArray();
+        }
+
+        // offerSlot indexes this player's own offer list, so a client can't buy what it wasn't offered
+        [ServerRpc(RequireOwnership = false)]
+        public void BuyServerRpc(int offerSlot, ServerRpcParams rpcParams = default)
+        {
+            ulong sender = rpcParams.Receive.SenderClientId;
+            string error = TryBuy(sender, offerSlot, out int itemIndex);
+            PurchaseResultClientRpc(itemIndex, error == null, error ?? "", To(sender));
+        }
+
+        private string TryBuy(ulong clientId, int offerSlot, out int itemIndex)
+        {
+            itemIndex = -1;
+            if (Game == null || Game.CurrentState != GameState.Shop) return "The shop is closed";
+            if (!serverOffers.TryGetValue(clientId, out var offers)) return "Nothing on offer for you";
+            if (offerSlot < 0 || offerSlot >= offers.Length) return "Not on offer";
+            itemIndex = offers[offerSlot];
+            if (itemIndex < 0 || itemIndex >= shopItems.Count) return "Not on offer";
+
+            int w = EnsureWallet(clientId);
+            var wallet = wallets[w];
+            if (wallet.shopDone) return "You're done shopping";
+
+            var item = shopItems[itemIndex];
+            int level = GetUpgradeLevel(clientId, item.type);
+            if (level >= item.maxStacks) return "Already maxed out";
+            if (wallet.coins < item.cost) return "Not enough coins";
+
+            wallet.coins -= item.cost;
+            wallets[w] = wallet;
+
+            // One sabotage tool at a time: a new one replaces the old
+            if (item.IsSabotage)
+            {
+                for (int i = stacks.Count - 1; i >= 0; i--)
                 {
-                    validIndices.Add(i);
+                    if (stacks[i].clientId != clientId || stacks[i].type == (int)item.type) continue;
+                    var other = Item(stacks[i].Type);
+                    if (other != null && other.IsSabotage) stacks.RemoveAt(i);
                 }
             }
 
-            for (int i = validIndices.Count - 1; i > 0; i--)
+            int s = StackIndex(clientId, item.type);
+            if (s >= 0)
             {
-                int j = Random.Range(0, i + 1);
-                (validIndices[i], validIndices[j]) = (validIndices[j], validIndices[i]);
+                var row = stacks[s];
+                row.stacks++;
+                stacks[s] = row;
+            }
+            else
+            {
+                stacks.Add(new UpgradeStack { clientId = clientId, type = (int)item.type, stacks = 1 });
             }
 
-            int count = Mathf.Min(choicesPerRound, validIndices.Count);
-            int[] result = new int[count];
-            for (int i = 0; i < count; i++)
-            {
-                result[i] = validIndices[i];
-            }
-            return result;
+            Debug.Log($"[Friendslop] {Game.NameOf(clientId)} bought {item.upgradeName} (level {level + 1}) for {item.cost}, {wallet.coins} left");
+            return null;
         }
 
         [ServerRpc(RequireOwnership = false)]
-        public void SelectUpgradeServerRpc(int upgradeIndex, ServerRpcParams rpcParams = default)
+        public void DoneShoppingServerRpc(ServerRpcParams rpcParams = default)
         {
-            ulong clientId = rpcParams.Receive.SenderClientId;
+            if (Game == null || Game.CurrentState != GameState.Shop) return;
+            ulong sender = rpcParams.Receive.SenderClientId;
+            int w = WalletIndex(sender);
+            if (w < 0 || wallets[w].shopDone) return;
+            var wallet = wallets[w];
+            wallet.shopDone = true;
+            wallets[w] = wallet;
+        }
 
-            if (upgradeIndex < 0 || upgradeIndex >= allUpgrades.Count)
-                return;
+        // ===================== Client notifications (local player only) =====================
 
-            var upgrade = allUpgrades[upgradeIndex];
+        private static ClientRpcParams To(ulong clientId) => new ClientRpcParams
+        {
+            Send = new ClientRpcSendParams { TargetClientIds = new[] { clientId } }
+        };
 
-            if (!playerUpgradeStacks.ContainsKey(clientId))
-                playerUpgradeStacks[clientId] = new Dictionary<UpgradeType, int>();
-
-            if (!playerUpgradeStacks[clientId].ContainsKey(upgrade.type))
-                playerUpgradeStacks[clientId][upgrade.type] = 0;
-
-            if (playerUpgradeStacks[clientId][upgrade.type] < upgrade.maxStacks)
-            {
-                playerUpgradeStacks[clientId][upgrade.type]++;
-                NotifyUpgradeAppliedClientRpc(clientId, upgrade.upgradeName,
-                    playerUpgradeStacks[clientId][upgrade.type]);
-
-                Debug.Log($"[Friendslop] Player {clientId} picked: {upgrade.upgradeName} " +
-                          $"(Level {playerUpgradeStacks[clientId][upgrade.type]})");
-            }
+        [ClientRpc]
+        private void ShopOffersClientRpc(int[] offers, ClientRpcParams rpcParams = default)
+        {
+            LocalOffers = offers ?? System.Array.Empty<int>();
+            OnShopOpened?.Invoke();
         }
 
         [ClientRpc]
-        private void NotifyUpgradeAppliedClientRpc(ulong clientId, string upgradeName, int level)
+        private void PurchaseResultClientRpc(int itemIndex, bool ok, string reason, ClientRpcParams rpcParams = default)
         {
-            Debug.Log($"[Friendslop] Player {clientId} upgraded: {upgradeName} to level {level}");
+            Audio.SoundFx.Play2D(ok ? Audio.Sound.ShopBuy : Audio.Sound.ShopDenied, 0.7f);
+            OnPurchaseResult?.Invoke(itemIndex, ok, reason);
         }
 
-        public void ResetAllUpgrades()
+        [ClientRpc]
+        private void CoinsAwardedClientRpc(int gained, int offered, bool isBonus, ClientRpcParams rpcParams = default)
         {
-            playerUpgradeStacks.Clear();
+            if (isBonus) Audio.SoundFx.Play2D(Audio.Sound.CoinBonus, 0.7f);
+            else Audio.SoundFx.Play2D(Audio.Sound.CoinPickup, gained > 0 ? 0.6f : 0.3f, Random.Range(0.97f, 1.06f));
+            OnCoinsAwarded?.Invoke(gained, offered, isBonus);
         }
+
+        // ===================== Data =====================
 
         private void PopulateDefaultUpgrades()
         {
-            if (allUpgrades.Count > 0) return;
+            if (shopItems.Count > 0) return;
 
-            allUpgrades = new List<SpleefUpgrade>
+            shopItems = new List<SpleefUpgrade>
             {
-                new() { upgradeName = "Sharper Edge", description = "Mine 30% faster", type = UpgradeType.MiningSpeed, value = 0.3f, maxStacks = 5 },
-                new() { upgradeName = "Wide Blade", description = "Mine in a wider area", type = UpgradeType.MiningRadius, value = 1f, maxStacks = 2 },
-                new() { upgradeName = "Long Handle", description = "Mine from further away", type = UpgradeType.MiningRange, value = 1f, maxStacks = 3 },
-                new() { upgradeName = "Lucky Strike", description = "10% chance to instantly break", type = UpgradeType.InstantMine, value = 0.1f, maxStacks = 3 },
-                new() { upgradeName = "Greased Handle", description = "Move 15% faster", type = UpgradeType.MoveSpeed, value = 0.15f, maxStacks = 5 },
-                new() { upgradeName = "Spring Loaded", description = "Jump 25% higher", type = UpgradeType.JumpHeight, value = 0.25f, maxStacks = 3 },
-                new() { upgradeName = "Air Scoop", description = "Double jump!", type = UpgradeType.DoubleJump, value = 1f, maxStacks = 1 },
-                new() { upgradeName = "Dirt Dash", description = "Press shift to dash", type = UpgradeType.DashAbility, value = 1f, maxStacks = 1 },
-                new() { upgradeName = "Trail Filler", description = "Blocks briefly regen behind you", type = UpgradeType.BlockRegen, value = 2f, maxStacks = 1 },
-                new() { upgradeName = "Heavy Landing", description = "Landing shakes nearby blocks", type = UpgradeType.Earthquake, value = 1f, maxStacks = 2 },
-                new() { upgradeName = "Banana Peel", description = "Move faster but slide around", type = UpgradeType.Slippery, value = 1f, maxStacks = 1 },
-                new() { upgradeName = "Growth Spurt", description = "Get bigger (more power, bigger target)", type = UpgradeType.BigShovel, value = 0.2f, maxStacks = 3 },
-                new() { upgradeName = "Shrink Ray", description = "Get smaller (nimble but weaker)", type = UpgradeType.TinyTerror, value = 0.15f, maxStacks = 3 },
-                new() { upgradeName = "Corrosive", description = "Blocks near you slowly weaken", type = UpgradeType.WeakenBlocks, value = 1f, maxStacks = 2 },
-                new() { upgradeName = "Shockwave Dig", description = "Breaking blocks pushes players away", type = UpgradeType.KnockbackDig, value = 5f, maxStacks = 2 },
-                new() { upgradeName = "Dirt Chucker", description = "Fling dirt at other players", type = UpgradeType.ThrowDirt, value = 1f, maxStacks = 1 },
+                // Movement
+                new() { upgradeName = "Jump Height", description = "Jump 15% higher", type = UpgradeType.JumpHeight, category = UpgradeCategory.Movement, value = 0.15f, cost = 4, maxStacks = 5, icon = "^" },
+                new() { upgradeName = "Move Speed", description = "Run 10% faster", type = UpgradeType.MoveSpeed, category = UpgradeCategory.Movement, value = 0.1f, cost = 4, maxStacks = 5, icon = ">>" },
+                new() { upgradeName = "Feather Fall", description = "Float down gently and land without the bump", type = UpgradeType.FeatherFall, category = UpgradeCategory.Movement, value = 6f, cost = 3, maxStacks = 1, icon = "v" },
+                // Mining
+                new() { upgradeName = "Dig Speed", description = "Dig 20% faster", type = UpgradeType.DigSpeed, category = UpgradeCategory.Mining, value = 0.2f, cost = 5, maxStacks = 5, icon = "!" },
+                new() { upgradeName = "Dig Radius", description = "Dig 1 more block out in every direction", type = UpgradeType.DigRadius, category = UpgradeCategory.Mining, value = 1f, cost = 5, maxStacks = 3, icon = "[ ]" },
+                // Utility
+                new() { upgradeName = "Block Decay Immunity", description = "Blocks you step on crumble 50% slower", type = UpgradeType.DecayResist, category = UpgradeCategory.Utility, value = 1f, cost = 5, maxStacks = 3, icon = "#" },
+                new() { upgradeName = "Coin Magnet", description = "Grab coins from 3 blocks away", type = UpgradeType.CoinMagnet, category = UpgradeCategory.Utility, value = 3f, cost = 6, maxStacks = 1, icon = "U" },
+                new() { upgradeName = "Ghost Step", description = "For 5s, blocks you walk on don't start crumbling. Once per round", type = UpgradeType.GhostStep, category = UpgradeCategory.Utility, value = 5f, cost = 8, maxStacks = 1, icon = "o o" },
+                // Sabotage (one equipped at a time)
+                new() { upgradeName = "Earthquake", description = "Crack every block on your floor to half broken. Once per round", type = UpgradeType.Earthquake, category = UpgradeCategory.Sabotage, value = 0.5f, cost = 10, maxStacks = 1, icon = "/\\/" },
+                new() { upgradeName = "Blind Toss", description = "Throw dirt at the nearest cat: 3s of blurry eyes. Once per round", type = UpgradeType.BlindToss, category = UpgradeCategory.Sabotage, value = 3f, cost = 8, maxStacks = 1, icon = "@" },
+                new() { upgradeName = "Ice Patch", description = "The 3x3 blocks around you turn to ice for 5s; everyone else slides. Once per round", type = UpgradeType.IcePatch, category = UpgradeCategory.Sabotage, value = 5f, cost = 9, maxStacks = 1, icon = "*" },
             };
         }
     }
