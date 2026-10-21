@@ -79,3 +79,9 @@ Commit hashes in brackets link each entry to git history.
 
 ### Controller
 - Full gamepad support: Input System action asset, right-stick look, controller-navigable menus, button prompts that follow the device you're using [e278cc2]
+
+### Map tweaks
+- Changelog started (this file) [1c6f75d]
+- Map vote off for now: every round is a random map, never the same one twice in a row [f8faf36]
+- Stone Garden pillars are scattered randomly instead of mirrored [f8faf36]
+- Funnel slopes are slippery: no grip, no jumping back up, you slide down to the next layer [f8faf36]
