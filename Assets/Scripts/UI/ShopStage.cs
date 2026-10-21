@@ -8,7 +8,7 @@ using Friendslop.Player;
 
 namespace Friendslop.UI
 {
-    // The 3D shop: a small cafe built from the Mnostva props, high above the arena, with Barkley
+    // The 3D shop: a small cafe built from the Mnostva props, high above the arena, with Ollie
     // (the RSG German Shepherd) behind the counter and your offers spinning on pedestals in front
     // of him. Local scenery on every peer; ShopUI drives it and FirstPersonCamera hands it the
     // camera while it's showing. Purely visual: buying still goes through UpgradeSystem.
@@ -19,7 +19,7 @@ namespace Friendslop.UI
 
         [Tooltip("Where the shop room is built (far from the arena, so nothing in it is ever seen)")]
         public Vector3 origin = new Vector3(0f, 400f, 0f);
-        // Framed so a 4.2m Barkley's head fits above the counter while the offers stay above the cards
+        // Framed so a 4.2m Ollie's head fits above the counter while the offers stay above the cards
         public float fieldOfView = 55f;
         public Vector3 cameraOffset = new Vector3(0f, 2.5f, -4f);
         public Vector3 lookAtOffset = new Vector3(0f, 2.06f, 1.0f);
@@ -99,7 +99,7 @@ namespace Friendslop.UI
             if (camera != null) camera.fieldOfView = fieldOfView;
         }
 
-        // Where Barkley's speech bubble points, in screen pixels (GUI coordinates), or null
+        // Where Ollie's speech bubble points, in screen pixels (GUI coordinates), or null
         public Vector2? DogHeadOnScreen()
         {
             var cam = UnityEngine.Camera.main;
@@ -166,7 +166,7 @@ namespace Friendslop.UI
             displays[slot].available = available;
         }
 
-        // A purchase: that item hops in a shower of confetti and Barkley gets excited
+        // A purchase: that item hops in a shower of confetti and Ollie gets excited
         public void Celebrate(int itemIndex)
         {
             happyAt = Time.unscaledTime;
@@ -209,7 +209,7 @@ namespace Friendslop.UI
                 d.spin.localScale = Vector3.Lerp(d.spin.localScale, Vector3.one * scale, 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime));
             }
 
-            // Barkley bounces when happy
+            // Ollie bounces when happy
             if (dog != null)
             {
                 float happy = now - happyAt;
@@ -227,7 +227,7 @@ namespace Friendslop.UI
             room.position = origin;
 
             // Walls, floor and the back of the shop come later (BuildBackOfRoom, from FitDog),
-            // once Barkley is sized, so the back wall always sits behind his tail
+            // once Ollie is sized, so the back wall always sits behind his tail
 
             // Counter: the two cafe cabinets side by side
             var left = Prop(assets.counterLeft, Vector3.zero, assets.propYaw);
@@ -256,9 +256,9 @@ namespace Friendslop.UI
             room.gameObject.SetActive(false);
         }
 
-        // Back wall's z (room space) when Barkley fits in front of it; the room only ever gets deeper
+        // Back wall's z (room space) when Ollie fits in front of it; the room only ever gets deeper
         const float MinBackZ = 3.55f;
-        [Tooltip("Gap between Barkley's tail (at its farthest, mid-animation) and the back wall")]
+        [Tooltip("Gap between Ollie's tail (at its farthest, mid-animation) and the back wall")]
         public float dogClearanceFromWall = 0.7f;
 
         // Walls, floor, ceiling and everything along the back wall
@@ -279,7 +279,7 @@ namespace Friendslop.UI
             Prop(assets.wallShelf, new Vector3(-2.3f, 1.55f, backZ - 0.13f), assets.propYaw);
             Prop(assets.menuBoard, new Vector3(0f, 2.15f, backZ - 0.13f), assets.propYaw);
             Prop(assets.wallSign, new Vector3(1.4f, 2.4f, backZ - 0.13f), assets.propYaw);
-            BuildSign(backZ);
+            // (The shop name is drawn by ShopUI at the top of the screen, where the speech bubble can't cover it)
 
             // A deeper room gets a lamp at the back so it isn't a dark cave behind him
             if (backZ > MinBackZ + 0.5f)
@@ -316,7 +316,7 @@ namespace Friendslop.UI
             Block("Ceiling", new Vector3(0f, h + 0.05f, midZ), new Vector3(9.2f, 0.1f, length), new Color(0.85f, 0.75f, 0.6f));
         }
 
-        // Tall enough for Barkley's head with some headroom
+        // Tall enough for Ollie's head with some headroom
         private float RoomHeight => Mathf.Max(4f, assets.dogHeightMeters + 0.8f);
 
         private void Block(string name, Vector3 local, Vector3 size, Color color)
@@ -324,25 +324,6 @@ namespace Friendslop.UI
             var go = UpgradeFx.Part(room, PrimitiveType.Cube, color, UpgradeFx.Look.Plain, local, Vector3.zero, size, shadows: true);
             go.name = name;
             go.GetComponent<Renderer>().receiveShadows = true;
-        }
-
-        private void BuildSign(float backZ)
-        {
-            var go = new GameObject("ShopSign");
-            go.transform.SetParent(room, false);
-            go.transform.localPosition = new Vector3(0f, RoomHeight - 0.65f, backZ - 0.1f);
-            go.transform.localRotation = Quaternion.identity; // text faces -Z, toward the camera
-            var text = go.AddComponent<TextMeshPro>();
-            var font = Resources.Load<TMP_FontAsset>("Fonts & Materials/Bangers SDF");
-            if (font != null) text.font = font;
-            text.text = "BARKLEY'S DIG DEPOT";
-            text.fontSize = 4.5f;
-            text.alignment = TextAlignmentOptions.Center;
-            text.textWrappingMode = TextWrappingModes.NoWrap;
-            text.color = new Color(1f, 0.8f, 0.25f);
-            text.outlineWidth = 0.25f;
-            text.outlineColor = new Color32(70, 35, 15, 255);
-            text.rectTransform.sizeDelta = new Vector2(8f, 1.2f);
         }
 
         private void BuildLights()
@@ -396,7 +377,7 @@ namespace Friendslop.UI
         private void BuildDog()
         {
             var go = Instantiate(assets.dog, room);
-            go.name = "Barkley";
+            go.name = "Ollie";
             foreach (var c in go.GetComponentsInChildren<Collider>()) DestroyImmediate(c);
             dog = go.transform;
             FixDogMaterials(go);

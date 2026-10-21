@@ -4,19 +4,19 @@ using Friendslop.Game;
 
 namespace Friendslop.UI
 {
-    // Between-rounds shop screen. Barkley the shopkeeper dog (pixel art, pure flavor) sits behind a
+    // Between-rounds shop screen. Ollie the shopkeeper dog (pixel art, pure flavor) sits behind a
     // wooden counter with your 3-4 offers on it. Buying and "done" are requests; UpgradeSystem
     // decides. Drawn with IMGUI like the scoreboard, laid out at 1920x1080 and scaled to fit.
     public class ShopUI : MonoBehaviour
     {
         [Tooltip("Characters per second for the speech bubble")]
         public float typeSpeed = 45f;
-        [Tooltip("Barkley says something new after this long with nothing happening")]
+        [Tooltip("Ollie says something new after this long with nothing happening")]
         public float idleLineSeconds = 6f;
 
         static readonly string[] Greetings =
         {
-            "Welcome to Barkley's Dig Depot, no cap!",
+            "Welcome to Ollie's Shop, no cap!",
             "Sniff sniff... you smell like coins. Bussin.",
             "Chat, is this a customer? W.",
             "Yo! Shovel drip restocked fr fr.",
@@ -200,6 +200,8 @@ namespace Friendslop.UI
             if (room)
             {
                 Fill(new Rect(0, oy + 690f * s, Screen.width, Screen.height), new Color(0.05f, 0.03f, 0.02f, 0.55f));
+                // Hung at the very top of the screen: the speech bubble never goes above y = 160
+                DrawSign();
             }
             else
             {
@@ -244,7 +246,7 @@ namespace Friendslop.UI
             Fill(new Rect(sign.x + 6f * s, sign.y + 6f * s, sign.width, sign.height), new Color(0f, 0f, 0f, 0.35f));
             Fill(sign, new Color(0.25f, 0.14f, 0.07f));
             Fill(new Rect(sign.x + 6f * s, sign.y + 6f * s, sign.width - 12f * s, sign.height - 12f * s), new Color(0.6f, 0.39f, 0.2f));
-            GUI.Label(sign, "BARKLEY'S DIG DEPOT", signStyle);
+            GUI.Label(sign, "OLLIE'S SHOP", signStyle);
             // Hanging ropes
             Fill(R(700, 0, 6, 26), new Color(0.2f, 0.12f, 0.06f));
             Fill(R(1214, 0, 6, 26), new Color(0.2f, 0.12f, 0.06f));
@@ -277,7 +279,7 @@ namespace Friendslop.UI
             GUI.color = Color.white;
         }
 
-        // Barkley: 20x18 pixel art at 12px a pixel, lower half hidden by the counter
+        // Ollie: 20x18 pixel art at 12px a pixel, lower half hidden by the counter
         private const float Px = 12f;
         private const float DogX = 840f, DogY = 150f, CounterY = 330f;
 
@@ -313,7 +315,7 @@ namespace Friendslop.UI
         {
             var bubble = R(1110, 150, 560, 116);
             var tail = R(1092, 192, 34, 34);
-            // In the 3D room, float it up and to the right of Barkley's head
+            // In the 3D room, float it up and to the right of Ollie's head
             var head = room ? ShopStage.Current.DogHeadOnScreen() : null;
             if (head.HasValue)
             {
@@ -322,7 +324,7 @@ namespace Friendslop.UI
                 bubble = new Rect(bx, by, 560f * s, 116f * s);
                 tail = new Rect(bx - 12f * s, by + bubble.height - 34f * s, 34f * s, 34f * s);
             }
-            // Tail: a white diamond poking toward Barkley
+            // Tail: a white diamond poking toward Ollie
             var matrix = GUI.matrix;
             GUIUtility.RotateAroundPivot(45f, tail.center);
             Fill(tail, Color.white);
@@ -351,7 +353,7 @@ namespace Friendslop.UI
                 for (int t = 1; t < 4; t++) Fill(R(px + t * Px, CounterY - 12f, 2f, 14f), new Color(0.7f, 0.55f, 0.4f));
             }
 
-            // The goods on display: one little box per offer, on either side of Barkley
+            // The goods on display: one little box per offer, on either side of Ollie
             float[] spots = { 300f, 560f, 1300f, 1560f };
             for (int i = 0; i < offers.Length && i < spots.Length; i++)
             {
@@ -381,7 +383,7 @@ namespace Friendslop.UI
         {
             if (offers.Length == 0)
             {
-                GUI.Label(R(0, top + 100, 1920, 60), "Barkley has nothing for you this time. You'll be in the next round!", labelStyle);
+                GUI.Label(R(0, top + 100, 1920, 60), "Ollie has nothing for you this time. You'll be in the next round!", labelStyle);
                 return;
             }
 

@@ -22,7 +22,7 @@ namespace Friendslop.UI
         [Tooltip("Extra turn if the dog doesn't face the counter")]
         public float dogYawOffset = 0f;
         // (Renamed when doubled from dogHeight = 2.1 so the value saved in the asset can't stick)
-        [Tooltip("How tall Barkley stands (meters); the counter is about 1m. The room grows to fit him.")]
+        [Tooltip("How tall Ollie stands (meters); the counter is about 1m. The room grows to fit him.")]
         public float dogHeightMeters = 4.2f;
         [Tooltip("Gap from the middle of the counter to his nose (meters)")]
         public float dogDistanceBehindCounter = 0.55f;
