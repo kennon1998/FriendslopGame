@@ -45,5 +45,6 @@ steam_appid.txt
 # Agent scratch
 /.claude/settings.local.json
 /.claude/local/
+/.claude/worktrees/
 /TestResults/
 build.log

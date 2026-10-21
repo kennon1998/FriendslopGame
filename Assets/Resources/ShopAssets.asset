@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2136b5044afaaba408882dccf11a305c, type: 3}
+  m_Name: ShopAssets
+  m_EditorClassIdentifier: Assembly-CSharp::Friendslop.UI.ShopAssets
+  dog: {fileID: 4248197375101405997, guid: 2658abc5fee3a7548a90543920743983, type: 3}
+  dogAlbedo: {fileID: 2800000, guid: 7b480727826483a4f95b1ce86c1f39e8, type: 3}
+  dogNormal: {fileID: 2800000, guid: b6bd4a92d7ab8794aa4e5150176d46f2, type: 3}
+  dogAnimator: {fileID: 9100000, guid: 6a4eff0454e024842ac47cbaa97ab501, type: 2}
+  dogIdleState: 1 type_Idle Breathing
+  dogHappyState: 1 type_Idle_Playing
+  dogYawOffset: 0
+  counterLeft: {fileID: 2042022406911526363, guid: 1aa81bca8a883c34293bafd8f4ff79f2, type: 3}
+  counterRight: {fileID: 7951587487806075536, guid: 60dd2dc5064faf743a85d9ec1d57ea22, type: 3}
+  register: {fileID: 6641815192814609977, guid: 8b24fa8284a133048a6f7a6c4d6e5baf, type: 3}
+  coffeeMachine: {fileID: 7248225253176770852, guid: 11baf85d76fc07e47ab0be87f9bdd1e9, type: 3}
+  table: {fileID: 3706661519769841491, guid: 3f4da2bbbc1535848815280b98c93896, type: 3}
+  chair: {fileID: 5710544661133610424, guid: ff83738de82555b45aaaea1e5ffafed3, type: 3}
+  floorShelf: {fileID: 7781292293044183584, guid: 8a101a195e5fbc949bb922e87777de78, type: 3}
+  wallShelf: {fileID: 3256740411901371928, guid: 87ffcc6570eace4449a40abec3ab0235, type: 3}
+  menuBoard: {fileID: 5639216847247514633, guid: 3e8ed16e677edfb459ca7b7ffb545304, type: 3}
+  wallSign: {fileID: 8194081427618432757, guid: 7687942f44828ae41b9b4ec445cd7187, type: 3}
+  plant: {fileID: 8330023466902097441, guid: 4da2c840dca2d21489efc67c014c28b8, type: 3}
+  carpet: {fileID: 2636730870281121946, guid: 6eedf3f31ac777c4483d01f2884d2ec3, type: 3}
+  cookieStand: {fileID: 7001572663521343547, guid: 73138ca6ad9eb794abb9e2128fb47ea3, type: 3}
+  cupStand: {fileID: 6740813550581058399, guid: 49f2069154449724e955061231f34515, type: 3}
+  clutter:
+  - {fileID: 6048300827377825811, guid: 2e3fd63abe164324b84b66a85b8cbc4d, type: 3}
+  - {fileID: 6104819879134182367, guid: 4f28af47bbd470f44a8c8e74c8ba7cff, type: 3}
+  - {fileID: 5892079471080234133, guid: 5e738d8cae8b9d04188c7e2715f83d57, type: 3}
+  - {fileID: 4597959521194420300, guid: 99eaa1f8bd487924abc000694b2da55e, type: 3}
+  - {fileID: 2062169480744830951, guid: 7ab71422777b915408a5c37e19fb3bfe, type: 3}
+  - {fileID: 8535386279751717007, guid: 5f88ae6c9b12c8646ba7db7a63bd61cb, type: 3}
+  - {fileID: 7146522555533697530, guid: baf587367d5f44f46b9920d7c1e3964f, type: 3}
+  - {fileID: 541426855329018148, guid: 83c9be3c10f12e1489ec3b0abe1fb162, type: 3}
+  propYaw: 180
