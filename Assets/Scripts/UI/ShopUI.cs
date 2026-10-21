@@ -126,7 +126,18 @@ namespace Friendslop.UI
 
             if (IsOpen && Time.unscaledTime - lineAt > idleLineSeconds + line.Length / typeSpeed)
                 Say(Pick(IdleLines));
+
+            // Card pictures are photographed here, outside OnGUI
+            if (IsOpen && upgrades != null)
+            {
+                artTypes.Clear();
+                foreach (int index in upgrades.LocalOffers)
+                    if (ItemAt(index) is SpleefUpgrade item) artTypes.Add(item.type);
+                CardArt.Prepare(artTypes);
+            }
         }
+
+        private readonly System.Collections.Generic.List<UpgradeType> artTypes = new();
 
         private void OnDestroy()
         {
@@ -176,7 +187,7 @@ namespace Friendslop.UI
         private float s, ox, oy;
         private Rect R(float x, float y, float w, float h) => new Rect(ox + x * s, oy + y * s, w * s, h * s);
 
-        private GUIStyle signStyle, bigStyle, labelStyle, smallStyle, cardTitle, cardText, cardSmall, buttonStyle, buttonSmallStyle, bubbleText, glyphStyle, roundBox;
+        private GUIStyle signStyle, bigStyle, labelStyle, smallStyle, buttonStyle, bubbleText, glyphStyle, roundBox;
         private float styleScale = -1f;
         private Texture2D dogOpen, dogBlink, tailUp, tailSide, coinIcon, roundTex;
 
@@ -199,7 +210,7 @@ namespace Friendslop.UI
             bool room = ShopStage.Active;
             if (room)
             {
-                Fill(new Rect(0, oy + 690f * s, Screen.width, Screen.height), new Color(0.05f, 0.03f, 0.02f, 0.55f));
+                Fill(new Rect(0, oy + 668f * s, Screen.width, Screen.height), new Color(0.05f, 0.03f, 0.02f, 0.55f));
                 // Hung at the very top of the screen: the speech bubble never goes above y = 160
                 DrawSign();
             }
@@ -213,7 +224,7 @@ namespace Friendslop.UI
             DrawTimer(done);
             DrawWallet(wallet);
             DrawBubble(room);
-            DrawCards(offers, wallet, done, room ? 712f : 400f);
+            DrawCards(offers, wallet, done, room ? 690f : 380f);
             DrawFooter(done, room);
         }
 
@@ -379,6 +390,17 @@ namespace Friendslop.UI
             _ => Color.gray,
         };
 
+        // ===================== Trading cards =====================
+        // Each offer is a collectible card: yellow border, body in the upgrade's type color, name
+        // and price across the top (where a monster card has its HP), a framed picture of the item
+        // (CardArt), a type line, the ability text, then rarity and card number. Rare cards shimmer.
+
+        const float CardW = 236f, CardH = 330f; // layout units, trading-card proportions
+
+        private GUIStyle cardName, cardNameSmall, cardHp, cardType, cardAbility, cardBody, cardFoot, cardFootRight, cardButton, cardButtonSmall, cardEnergy;
+        private float cardStyleScale = -1f;
+        private Texture2D fadeTex, spotTex;
+
         private void DrawCards(int[] offers, Wallet wallet, bool done, float top)
         {
             if (offers.Length == 0)
@@ -387,9 +409,13 @@ namespace Friendslop.UI
                 return;
             }
 
-            const float w = 340f, h = 300f, gap = 26f;
+            // Smaller in the 3D room (the counter needs the top of the screen); bigger on the 2D screen
+            bool room = ShopStage.Active;
+            float k = room ? 1f : 1.35f;
+            EnsureCardStyles(k);
+            float w = CardW * k, h = CardH * k, gap = 24f * k;
             float total = offers.Length * w + (offers.Length - 1) * gap;
-            float x = (1920f - total) / 2f - (ShopStage.Active ? 110f : 0f); // leave room for the Done button
+            float x = (1920f - total) / 2f - (room ? 110f : 0f); // leave room for the Done button
             var sabotage = upgrades.GetSabotage(Me);
             int hovered = -1;
 
@@ -400,54 +426,21 @@ namespace Friendslop.UI
                 int level = upgrades.GetUpgradeLevel(Me, item.type);
                 int price = item.PriceAt(level);
                 bool maxed = level >= item.maxStacks;
-                Color cat = CategoryColor(item.category);
 
-                var card = R(x, top, w, h);
-                if (card.Contains(Event.current.mousePosition)) hovered = slot;
-                bool lift = hovered == slot;
-                if (lift) card.y -= 8f * s;
-                Rounded(new Rect(card.x + 8f * s, card.y + 8f * s, card.width, card.height), new Color(0f, 0f, 0f, 0.3f));
-                Rounded(card, lift ? new Color(1f, 0.98f, 0.9f) : new Color(0.97f, 0.93f, 0.84f));
-                float y0 = card.y / s - oy / s; // card top in layout units (follows the hover lift)
-                Fill(R(x, y0 + 14, w, 36), cat);
-                GUI.color = new Color(0.1f, 0.06f, 0.03f);
-                GUI.Label(R(x, y0 + 14, w, 36), $"{item.icon}   {item.category.ToString().ToUpperInvariant()}", cardSmall);
-
-                GUI.color = new Color(0.12f, 0.08f, 0.05f);
-                GUI.Label(R(x + 12, y0 + 56, w - 24, 42), item.upgradeName, cardTitle);
-                GUI.color = new Color(0.25f, 0.18f, 0.12f);
-                GUI.Label(R(x + 18, y0 + 98, w - 36, 80), item.description, cardText);
-
-                // Stacks you already have
-                string stackText;
-                if (item.IsSabotage)
-                    stackText = sabotage == item ? "Equipped" : sabotage != null ? $"Replaces your {sabotage.upgradeName}" : "Sabotage: one at a time";
-                else if (item.maxStacks == 1)
-                    stackText = level > 0 ? "Owned" : "One-time buy";
-                else
-                    stackText = $"Owned {level} / {item.maxStacks}";
-                var key = Player.AbilityInput.KeyFor(item.type);
-                if (key != KeyCode.None) stackText += $"   -   key {key}";
-                GUI.color = new Color(0.35f, 0.25f, 0.15f);
-                GUI.Label(R(x + 12, y0 + 182, w - 24, 28), stackText, cardSmall);
-                GUI.color = Color.white;
-
-                // Price (climbs with each stack you own) and buy button
-                GUI.DrawTexture(R(x + 20, y0 + 226, 44, 44), coinIcon);
-                GUI.color = new Color(0.45f, 0.3f, 0.05f);
-                GUI.Label(R(x + 66, y0 + 222, 70, 52), maxed ? "-" : price.ToString(), cardTitle);
-                GUI.color = Color.white;
+                if (R(x, top, w, h).Contains(Event.current.mousePosition)) hovered = slot;
+                bool hot = hovered == slot;
+                float y = top - (hot ? 14f : 0f); // hovered card lifts
+                DrawCard(item, offers[slot], x, y, k, level, price, maxed, sabotage, hot);
 
                 string label = maxed ? (item.IsSabotage ? "EQUIPPED" : item.maxStacks == 1 ? "OWNED" : "MAXED")
                     : done ? "DONE"
                     : wallet.coins < price ? $"NEED {price - wallet.coins} MORE"
                     : "BUY";
                 bool canBuy = label == "BUY" && Time.unscaledTime >= buyBusyUntil;
-                if (ShopStage.Active) ShopStage.Current.SetAvailable(slot, !maxed && wallet.coins >= price);
+                if (room) ShopStage.Current.SetAvailable(slot, !maxed && wallet.coins >= price);
                 GUI.enabled = canBuy;
                 GUI.backgroundColor = canBuy ? new Color(0.35f, 0.85f, 0.4f) : new Color(0.6f, 0.6f, 0.6f);
-                bool longLabel = label.Length > 7;
-                if (GUI.Button(R(x + 140, y0 + 222, w - 160, 54), label, longLabel ? buttonSmallStyle : buttonStyle))
+                if (GUI.Button(R(x + 16f * k, y + 290f * k, (CardW - 32f) * k, 30f * k), label, label.Length > 7 ? cardButtonSmall : cardButton))
                 {
                     buyBusyUntil = Time.unscaledTime + 0.6f; // until the server answers
                     upgrades.BuyServerRpc(slot);
@@ -457,7 +450,146 @@ namespace Friendslop.UI
             }
 
             // Lifts the matching item on the 3D counter
-            if (ShopStage.Active && Event.current.type == EventType.Repaint) ShopStage.Current.SetHovered(hovered);
+            if (room && Event.current.type == EventType.Repaint) ShopStage.Current.SetHovered(hovered);
+        }
+
+        private void DrawCard(SpleefUpgrade item, int itemIndex, float x, float y, float k, int level, int price, bool maxed, SpleefUpgrade sabotage, bool hot)
+        {
+            Rect C(float lx, float ly, float lw, float lh) => R(x + lx * k, y + ly * k, lw * k, lh * k);
+            Color type = CategoryColor(item.category);
+            var ink = new Color(0.13f, 0.09f, 0.06f);
+
+            // Shadow, yellow border, body: pale type color fading deeper toward the bottom
+            Rounded(C(6, 9, CardW, CardH), new Color(0f, 0f, 0f, 0.35f));
+            Rounded(C(0, 0, CardW, CardH), hot ? new Color(1f, 0.9f, 0.4f) : new Color(1f, 0.8f, 0.18f));
+            Rounded(C(9, 9, CardW - 18, CardH - 18), Color.Lerp(type, Color.white, 0.6f));
+            GUI.color = type;
+            GUI.DrawTexture(C(11, 120, CardW - 22, CardH - 133), fadeTex);
+            GUI.color = Color.white;
+
+            // Header: name on the left, price on the right
+            GUI.color = ink;
+            GUI.Label(C(17, 12, CardW - 96, 28), item.upgradeName, item.upgradeName.Length > 13 ? cardNameSmall : cardName);
+            GUI.color = new Color(0.75f, 0.12f, 0.06f);
+            GUI.Label(C(CardW - 64, 11, 40, 28), maxed ? "-" : price.ToString(), cardHp);
+            GUI.color = Color.white;
+            GUI.DrawTexture(C(CardW - 82, 16, 20, 20), coinIcon);
+
+            // Picture: a gold frame around a spotlit backdrop in the type's colors, the item on top
+            var art = C(17, 41, CardW - 34, 116);
+            float b = 3f * k * s;
+            Fill(new Rect(art.x - b, art.y - b, art.width + 2f * b, art.height + 2f * b), new Color(0.86f, 0.74f, 0.4f));
+            Fill(art, type * 0.55f + new Color(0f, 0f, 0f, 0.45f));
+            GUI.color = Color.Lerp(type, Color.white, 0.55f);
+            GUI.DrawTexture(art, spotTex);
+            GUI.color = Color.white;
+            var picture = CardArt.Get(item.type);
+            if (picture != null) GUI.DrawTexture(art, picture, ScaleMode.ScaleToFit);
+            else
+            {
+                GUI.color = ink;
+                GUI.Label(art, item.icon, glyphStyle);
+                GUI.color = Color.white;
+            }
+            int rarity = item.cost <= 7 ? 0 : item.cost <= 11 ? 1 : 2;
+            if (rarity == 2) DrawFoilShine(art, itemIndex);
+
+            // Type line under the picture
+            Fill(C(17, 160, CardW - 34, 18), new Color(0f, 0f, 0f, 0.15f));
+            string kind = item.IsSabotage ? "Sabotage  ·  one at a time"
+                : item.maxStacks > 1 ? $"{item.category} upgrade  ·  Lv {level}/{item.maxStacks}"
+                : $"{item.category} upgrade  ·  {(level > 0 ? "owned" : "one of a kind")}";
+            GUI.color = ink;
+            GUI.Label(C(17, 160, CardW - 34, 18), kind, cardType);
+
+            // Ability: an energy symbol in the type color, a name, then what it does
+            GUI.color = Color.white;
+            Rounded(C(18, 184, 22, 22), type);
+            GUI.color = ink;
+            GUI.Label(C(18, 184, 22, 22), item.icon, cardEnergy);
+            GUI.color = new Color(0.75f, 0.12f, 0.06f);
+            GUI.Label(C(46, 183, CardW - 64, 24), AbilityName(item.category), cardAbility);
+            GUI.color = ink;
+            GUI.Label(C(19, 209, CardW - 38, 60), item.description, cardBody);
+
+            // Bottom row: key or what it replaces, then rarity and card number
+            Fill(C(17, 270, CardW - 34, 1.5f), new Color(0f, 0f, 0f, 0.25f));
+            var key = Player.AbilityInput.KeyFor(item.type);
+            string foot = item.IsSabotage && sabotage != null && sabotage != item ? $"Replaces {sabotage.upgradeName}"
+                : key != KeyCode.None ? $"Use: key {key}"
+                : "Always on";
+            GUI.Label(C(18, 272, CardW - 100, 16), foot, cardFoot);
+            string symbol = rarity == 0 ? "●" : rarity == 1 ? "◆" : "★";
+            GUI.Label(C(CardW - 100, 272, 82, 16), $"{symbol}  {itemIndex + 1:000}/{upgrades.shopItems.Count:000}", cardFootRight);
+            GUI.color = Color.white;
+        }
+
+        private static string AbilityName(UpgradeCategory category) => category switch
+        {
+            UpgradeCategory.Mining => "Dig Power",
+            UpgradeCategory.Movement => "Agility",
+            UpgradeCategory.Utility => "Survival",
+            UpgradeCategory.Sabotage => "Mischief",
+            _ => "Ability",
+        };
+
+        // Holographic rare: a diagonal band of light sweeping across the picture
+        private void DrawFoilShine(Rect art, int seed)
+        {
+            float cycle = (Time.unscaledTime * 0.45f + seed * 0.37f) % 1.6f - 0.3f; // -0.3 .. 1.3 across
+            GUI.BeginGroup(art);
+            const int rows = 14;
+            float rowH = art.height / rows, band = art.width * 0.16f;
+            for (int i = 0; i < rows; i++)
+            {
+                float bx = cycle * art.width + (rows - i) * rowH * 0.45f - art.height * 0.3f;
+                GUI.color = new Color(1f, 1f, 1f, 0.22f);
+                GUI.DrawTexture(new Rect(bx, i * rowH, band, rowH + 1f), Texture2D.whiteTexture);
+                GUI.color = new Color(0.7f, 0.9f, 1f, 0.15f);
+                GUI.DrawTexture(new Rect(bx + band * 1.3f, i * rowH, band * 0.35f, rowH + 1f), Texture2D.whiteTexture);
+            }
+            GUI.color = Color.white;
+            GUI.EndGroup();
+        }
+
+        private void EnsureCardStyles(float k)
+        {
+            if (fadeTex == null)
+            {
+                // Clear at the top to solid at the bottom: deepens the card body downward
+                fadeTex = new Texture2D(1, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int i = 0; i < 64; i++) fadeTex.SetPixel(0, i, new Color(1f, 1f, 1f, Mathf.Lerp(0.85f, 0f, i / 63f)));
+                fadeTex.Apply();
+                // Soft round glow behind the picture
+                const int n = 64;
+                spotTex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int py = 0; py < n; py++)
+                for (int px = 0; px < n; px++)
+                {
+                    float d = Vector2.Distance(new Vector2(px, py), new Vector2(n / 2f, n / 2f)) / (n / 2f);
+                    spotTex.SetPixel(px, py, new Color(1f, 1f, 1f, Mathf.Clamp01(1f - d) * 0.9f));
+                }
+                spotTex.Apply();
+            }
+
+            float scale = s * k;
+            if (Mathf.Approximately(cardStyleScale, scale)) return;
+            cardStyleScale = scale;
+            int F(float size) => Mathf.Max(7, Mathf.RoundToInt(size * scale));
+            cardName = new GUIStyle(GUI.skin.label) { fontSize = F(19), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Clip };
+            cardNameSmall = new GUIStyle(cardName) { fontSize = F(15) };
+            cardHp = new GUIStyle(GUI.skin.label) { fontSize = F(22), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };
+            cardType = new GUIStyle(GUI.skin.label) { fontSize = F(12), fontStyle = FontStyle.Italic, alignment = TextAnchor.MiddleCenter };
+            cardAbility = new GUIStyle(GUI.skin.label) { fontSize = F(16), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
+            cardBody = new GUIStyle(GUI.skin.label) { fontSize = F(14), alignment = TextAnchor.UpperLeft, wordWrap = true };
+            cardFoot = new GUIStyle(GUI.skin.label) { fontSize = F(12), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Clip };
+            cardFootRight = new GUIStyle(cardFoot) { alignment = TextAnchor.MiddleRight };
+            cardEnergy = new GUIStyle(GUI.skin.label) { fontSize = F(11), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            cardButton = new GUIStyle(GUI.skin.button) { fontSize = F(17), fontStyle = FontStyle.Bold };
+            cardButtonSmall = new GUIStyle(cardButton) { fontSize = F(13) };
+            // White text, so GUI.color picks the ink color per label
+            foreach (var style in new[] { cardName, cardNameSmall, cardHp, cardType, cardAbility, cardBody, cardFoot, cardFootRight, cardEnergy })
+                style.normal.textColor = Color.white;
         }
 
         private void DrawFooter(bool done, bool room)
@@ -472,7 +604,7 @@ namespace Friendslop.UI
                 owned.Append(item.maxStacks > 1 ? $"{item.upgradeName} x{level}" : item.upgradeName);
             }
             GUI.color = new Color(1f, 1f, 1f, 0.8f);
-            GUI.Label(R(0, room ? 1028 : 760, 1920, 34), owned.Length > 0 ? $"Your upgrades:   {owned}" : "No upgrades yet. Every 10 blocks you dig is a coin!", smallStyle);
+            GUI.Label(R(0, room ? 1042 : 846, 1920, 34), owned.Length > 0 ? $"Your upgrades:   {owned}" : "No upgrades yet. Every 10 blocks you dig is a coin!", smallStyle);
             GUI.color = Color.white;
 
             // 3D room: Done sits to the right of the cards; 2D: centered underneath
@@ -519,11 +651,7 @@ namespace Friendslop.UI
             bigStyle = new GUIStyle(GUI.skin.label) { fontSize = F(52), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             labelStyle = new GUIStyle(GUI.skin.label) { fontSize = F(28), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             smallStyle = new GUIStyle(GUI.skin.label) { fontSize = F(22), alignment = TextAnchor.MiddleCenter };
-            cardTitle = new GUIStyle(GUI.skin.label) { fontSize = F(32), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-            cardText = new GUIStyle(GUI.skin.label) { fontSize = F(23), alignment = TextAnchor.UpperCenter, wordWrap = true };
-            cardSmall = new GUIStyle(GUI.skin.label) { fontSize = F(21), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = F(28), fontStyle = FontStyle.Bold };
-            buttonSmallStyle = new GUIStyle(buttonStyle) { fontSize = F(20) }; // long labels like "NEED 12 MORE" fit the button
             bubbleText = new GUIStyle(GUI.skin.label) { fontSize = F(30), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, wordWrap = true };
             glyphStyle = new GUIStyle(GUI.skin.label) { fontSize = F(40), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             glyphStyle.normal.textColor = new Color(0.1f, 0.06f, 0.03f);
@@ -531,7 +659,7 @@ namespace Friendslop.UI
             roundBox = new GUIStyle { border = new RectOffset(16, 16, 16, 16) };
             roundBox.normal.background = roundTex;
             // The default label text is light gray; these draw on light cards, so let GUI.color decide
-            foreach (var style in new[] { cardTitle, cardText, cardSmall, bubbleText, labelStyle, smallStyle, bigStyle })
+            foreach (var style in new[] { bubbleText, labelStyle, smallStyle, bigStyle })
                 style.normal.textColor = Color.white;
         }
 
