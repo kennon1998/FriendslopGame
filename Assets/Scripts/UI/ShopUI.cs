@@ -226,6 +226,7 @@ namespace Friendslop.UI
             DrawBubble(room);
             DrawCards(offers, wallet, done, room ? 690f : 380f);
             DrawFooter(done, room);
+            PadNav.DrawHints(s);
         }
 
         private void Fill(Rect r, Color c)
@@ -427,7 +428,7 @@ namespace Friendslop.UI
                 int price = item.PriceAt(level);
                 bool maxed = level >= item.maxStacks;
 
-                if (R(x, top, w, h).Contains(Event.current.mousePosition)) hovered = slot;
+                if (R(x, top, w, h).Contains(Event.current.mousePosition) || PadNav.IsFocused($"shop.buy{slot}")) hovered = slot;
                 bool hot = hovered == slot;
                 float y = top - (hot ? 14f : 0f); // hovered card lifts
                 DrawCard(item, offers[slot], x, y, k, level, price, maxed, wallet.coins >= price, sabotage, hot);
@@ -440,7 +441,7 @@ namespace Friendslop.UI
                 if (room) ShopStage.Current.SetAvailable(slot, !maxed && wallet.coins >= price);
                 GUI.enabled = canBuy;
                 GUI.backgroundColor = canBuy ? new Color(0.35f, 0.85f, 0.4f) : new Color(0.6f, 0.6f, 0.6f);
-                if (GUI.Button(R(x + 16f * k, y + 290f * k, (CardW - 32f) * k, 30f * k), label, label.Length > 7 ? cardButtonSmall : cardButton))
+                if (PadNav.Button($"shop.buy{slot}", R(x + 16f * k, y + 290f * k, (CardW - 32f) * k, 30f * k), label, label.Length > 7 ? cardButtonSmall : cardButton))
                 {
                     buyBusyUntil = Time.unscaledTime + 0.6f; // until the server answers
                     upgrades.BuyServerRpc(slot);
@@ -523,9 +524,9 @@ namespace Friendslop.UI
 
             // Bottom row: key or what it replaces, then rarity and card number
             Fill(C(17, 270, CardW - 34, 1.5f), new Color(0f, 0f, 0f, 0.25f));
-            var key = Player.AbilityInput.KeyFor(item.type);
+            string key = Player.AbilityInput.PromptFor(item.type); // key or gamepad button
             string foot = item.IsSabotage && sabotage != null && sabotage != item ? $"Replaces {sabotage.upgradeName}"
-                : key != KeyCode.None ? $"Use: key {key}"
+                : key.Length > 0 ? $"Use: {key}"
                 : "Always on";
             GUI.Label(C(18, 272, CardW - 100, 16), foot, cardFoot);
             string symbol = rarity == 0 ? "●" : rarity == 1 ? "◆" : "★";
@@ -621,7 +622,7 @@ namespace Friendslop.UI
             if (!done)
             {
                 GUI.backgroundColor = new Color(1f, 0.8f, 0.3f);
-                if (GUI.Button(doneRect, room ? "DONE\nSHOPPING" : "DONE SHOPPING", buttonStyle))
+                if (PadNav.Button("shop.done", doneRect, room ? "DONE\nSHOPPING" : "DONE SHOPPING", buttonStyle))
                 {
                     doneClicked = true;
                     upgrades.DoneShoppingServerRpc();

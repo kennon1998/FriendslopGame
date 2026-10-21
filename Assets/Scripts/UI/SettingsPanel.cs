@@ -12,11 +12,19 @@ namespace Friendslop.UI
         private float styleScale = -1f;
         private string message;
         private float messageUntil; // unscaled: time may be frozen by a pause
+        private readonly string idPrefix; // controller focus ids ("pause." keeps the pause menu modal)
+
+        public SettingsPanel(string idPrefix) => this.idPrefix = idPrefix;
 
         // Returns true when Back is clicked
         public bool Draw(float s)
         {
             EnsureStyles(s);
+            if (PadNav.Cancel()) // B / Circle
+            {
+                GameSettings.Save();
+                return true;
+            }
             float w = 1200f * s, h = 720f * s;
             var panel = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
             GUI.color = new Color(0.08f, 0.09f, 0.12f, 0.96f);
@@ -38,7 +46,7 @@ namespace Friendslop.UI
             GameSettings.MusicVolume = Slider(ref ly, leftX, colW, rowH, s, "Music volume", GameSettings.MusicVolume, 0f, 1f, $"{GameSettings.MusicVolume * 100f:0}%");
             ly += 16f * s;
             Section(ref ly, leftX, colW, s, "CONTROLS");
-            GameSettings.MouseSensitivity = Slider(ref ly, leftX, colW, rowH, s, "Mouse sensitivity", GameSettings.MouseSensitivity, 0.1f, 3f, $"{GameSettings.MouseSensitivity:0.00}x");
+            GameSettings.MouseSensitivity = Slider(ref ly, leftX, colW, rowH, s, "Look sensitivity", GameSettings.MouseSensitivity, 0.1f, 3f, $"{GameSettings.MouseSensitivity:0.00}x");
             GameSettings.FieldOfView = Mathf.Round(Slider(ref ly, leftX, colW, rowH, s, "Field of view", GameSettings.FieldOfView, 55f, 110f, $"{GameSettings.FieldOfView:0}°"));
 
             // ---- Right column: display + graphics ----
@@ -76,17 +84,18 @@ namespace Friendslop.UI
                 ok.normal.textColor = new Color(0.5f, 1f, 0.6f);
                 GUI.Label(new Rect(leftX, bottomY - 36f * s, fullW, 28f * s), message, ok);
             }
-            if (GUI.Button(new Rect(leftX, bottomY, half, bh), "RESET TO DEFAULTS", button))
+            if (PadNav.Button(idPrefix + "reset", new Rect(leftX, bottomY, half, bh), "RESET TO DEFAULTS", button))
             {
                 GameSettings.ResetToDefaults();
                 message = "Settings reset to defaults";
                 messageUntil = Time.unscaledTime + 2f;
             }
-            if (GUI.Button(new Rect(leftX + half + 20f * s, bottomY, half, bh), "BACK", button))
+            if (PadNav.Button(idPrefix + "back", new Rect(leftX + half + 20f * s, bottomY, half, bh), "BACK", button))
             {
                 GameSettings.Save();
                 return true;
             }
+            PadNav.DrawHints(s);
             return false;
         }
 
@@ -116,10 +125,12 @@ namespace Friendslop.UI
             y += 44f * s;
         }
 
+        // Each widget also takes controller focus (PadNav): left/right on sliders and pickers, A on toggles
+
         private float Slider(ref float y, float x, float w, float rowH, float s, string name, float value, float min, float max, string shown)
         {
             GUI.Label(new Rect(x, y, w * 0.42f, rowH), name, label);
-            float result = GUI.HorizontalSlider(new Rect(x + w * 0.44f, y + rowH * 0.4f, w * 0.38f, rowH * 0.3f), value, min, max);
+            float result = PadNav.Slider(idPrefix + name, new Rect(x, y, w, rowH), new Rect(x + w * 0.44f, y + rowH * 0.4f, w * 0.38f, rowH * 0.3f), value, min, max);
             GUI.Label(new Rect(x + w * 0.82f, y, w * 0.18f, rowH), shown, valueStyle);
             y += rowH + 6f * s;
             return result;
@@ -128,7 +139,7 @@ namespace Friendslop.UI
         private bool Toggle(ref float y, float x, float w, float rowH, float s, string name, bool value)
         {
             GUI.Label(new Rect(x, y, w * 0.42f, rowH), name, label);
-            bool clicked = GUI.Button(new Rect(x + w * 0.44f, y + 4f * s, w * 0.56f, rowH - 8f * s), value ? "ON" : "OFF", button);
+            bool clicked = PadNav.Button(idPrefix + name, new Rect(x + w * 0.44f, y + 4f * s, w * 0.56f, rowH - 8f * s), value ? "ON" : "OFF", button);
             y += rowH + 6f * s;
             return clicked ? !value : value;
         }
@@ -138,7 +149,7 @@ namespace Friendslop.UI
         {
             GUI.Label(new Rect(x, y, w * 0.42f, rowH), name, label);
             float bx = x + w * 0.44f, bw = w * 0.56f, arrow = 46f * s;
-            int result = index;
+            int result = PadNav.Picker(idPrefix + name, new Rect(bx, y + 4f * s, bw, rowH - 8f * s), index, count);
             if (GUI.Button(new Rect(bx, y + 4f * s, arrow, rowH - 8f * s), "<", button) && index > 0) result = index - 1;
             GUI.Label(new Rect(bx + arrow, y, bw - 2f * arrow, rowH), text, labelCenter);
             if (GUI.Button(new Rect(bx + bw - arrow, y + 4f * s, arrow, rowH - 8f * s), ">", button) && index < count - 1) result = index + 1;

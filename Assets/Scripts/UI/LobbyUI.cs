@@ -163,6 +163,8 @@ namespace Friendslop.UI
 
         private void Update()
         {
+            UpdateControllerSelection();
+
             if (gameManager == null)
             {
                 gameManager = FindFirstObjectByType<Game.GameManager>();
@@ -234,9 +236,48 @@ namespace Friendslop.UI
         private GUIStyle boardTitle, boardRow, boardRowDim, boardHeader;
         private float boardScale;
 
+        // ----- Controller on the uGUI screens -----
+
+        // The join and game-over screens are uGUI: the EventSystem (InputSystemUIInputModule) moves
+        // between buttons once one is selected, so select one when a gamepad is picked up. The lobby
+        // shares the screen with the IMGUI vote panel, so there PadNav drives both and the Start
+        // button is one of its targets (OnGUI below); nothing is uGUI-selected, or A would press twice.
+        private void UpdateControllerSelection()
+        {
+            var events = UnityEngine.EventSystems.EventSystem.current;
+            if (events == null || !Player.GameInput.UsingGamepad) return;
+
+            if (lobbyPanel != null && lobbyPanel.activeSelf)
+            {
+                if (events.currentSelectedGameObject != null) events.SetSelectedGameObject(null);
+                return;
+            }
+
+            Selectable want = null;
+            if (connectionPanel != null && connectionPanel.activeSelf) want = hostButton;
+            else if (gameOverPanel != null && gameOverPanel.activeSelf && playAgainButton != null && playAgainButton.gameObject.activeInHierarchy) want = playAgainButton;
+            var current = events.currentSelectedGameObject;
+            if (want != null && (current == null || !current.activeInHierarchy))
+                events.SetSelectedGameObject(want.gameObject);
+        }
+
+        // Screen rectangle of a uGUI element, in IMGUI coordinates (y down)
+        private static Rect GuiRect(RectTransform rt)
+        {
+            var corners = new Vector3[4];
+            rt.GetWorldCorners(corners); // overlay canvas: world = screen pixels
+            float xMin = corners[0].x, yMin = corners[0].y, xMax = corners[2].x, yMax = corners[2].y;
+            return new Rect(xMin, Screen.height - yMax, xMax - xMin, yMax - yMin);
+        }
+
         private void OnGUI()
         {
-            if (!Input.GetKey(KeyCode.Tab)) return;
+            // Lobby: the host's Start button as a controller target next to the vote panel
+            if (lobbyPanel != null && lobbyPanel.activeSelf && startGameButton != null && startGameButton.gameObject.activeInHierarchy
+                && startGameButton.interactable && PadNav.Region("lobby.start", GuiRect((RectTransform)startGameButton.transform)))
+                OnStartGameClicked();
+
+            if (!Player.GameInput.ScoreboardHeld) return; // Tab / View (Share)
             if (gameManager == null || !gameManager.IsSpawned) return;
 
             // Everything is laid out at 1080p and scaled to the actual screen

@@ -138,7 +138,7 @@ namespace Friendslop.UI
                 GUI.color = used ? new Color(0.45f, 0.45f, 0.45f) : active ? new Color(0.8f, 0.9f, 1f) : new Color(1f, 0.85f, 0.3f);
                 GUI.DrawTexture(key, Texture2D.whiteTexture);
                 GUI.color = Color.white;
-                GUI.Label(key, Player.AbilityInput.KeyFor(type).ToString(), abilityKey);
+                GUI.Label(key, Player.AbilityInput.PromptFor(type), abilityKey); // key or gamepad button
 
                 string state = active ? "ACTIVE" : used ? "used" : "ready";
                 GUI.color = used ? new Color(1f, 1f, 1f, 0.45f) : Color.white;

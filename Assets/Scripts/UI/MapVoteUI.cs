@@ -56,7 +56,7 @@ namespace Friendslop.UI
 
                 var row = R(x + 14f, y, w - 28f, rowH);
                 GUI.backgroundColor = mine ? new Color(1f, 0.75f, 0.25f) : new Color(0.85f, 0.85f, 0.9f);
-                if (GUI.Button(row, GUIContent.none) && !mine) arena.VoteMapServerRpc(choice);
+                if (PadNav.Button($"vote.{i}", row, GUIContent.none, GUI.skin.button) && !mine) arena.VoteMapServerRpc(choice);
                 GUI.backgroundColor = Color.white;
                 GUI.Label(R(x + 30f, y + 4f, w - 120f, 32f), info.name, mapName);
                 GUI.Label(R(x + 30f, y + 32f, w - 120f, 26f), info.tagline, tagline);

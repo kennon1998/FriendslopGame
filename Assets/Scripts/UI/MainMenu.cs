@@ -21,7 +21,7 @@ namespace Friendslop.UI
 
         private enum Page { Main, Settings, Credits }
         private Page page = Page.Main;
-        private readonly SettingsPanel settings = new();
+        private readonly SettingsPanel settings = new("menu.settings.");
         private RectTransform title;
 
         private GUIStyle button, heading, big, small;
@@ -57,7 +57,8 @@ namespace Friendslop.UI
                 title.gameObject.SetActive(page != Page.Settings); // the settings panel covers the middle
             }
 
-            if (Input.GetKeyDown(KeyCode.Escape) && page != Page.Main)
+            // Esc / Start / B: back to the main page (settings handles its own B)
+            if (page != Page.Main && (Player.GameInput.PausePressed || (page == Page.Credits && PadNav.Cancel())))
             {
                 if (page == Page.Settings) GameSettings.Save();
                 page = Page.Main;
@@ -107,7 +108,7 @@ namespace Friendslop.UI
             switch (page)
             {
                 case Page.Main: DrawMain(s); break;
-                case Page.Credits: DrawCredits(s); break;
+                case Page.Credits: DrawCredits(s); PadNav.DrawHints(s); break;
                 case Page.Settings:
                     float ps = Mathf.Max(0.45f, Mathf.Min(Screen.width / 1240f, Screen.height / 760f));
                     if (settings.Draw(ps)) page = Page.Main;
@@ -123,14 +124,15 @@ namespace Friendslop.UI
             float y = Screen.height * 0.43f;
 
             GUI.backgroundColor = new Color(1f, 0.7f, 0.25f);
-            if (GUI.Button(new Rect(x, y, w, h), "PLAY", button)) SceneLoader.Load(SceneLoader.ArenaScene);
+            if (PadNav.Button("menu.play", new Rect(x, y, w, h), "PLAY", button)) SceneLoader.Load(SceneLoader.ArenaScene);
             GUI.backgroundColor = Color.white;
             y += h + gap;
-            if (GUI.Button(new Rect(x, y, w, h), "SETTINGS", button)) page = Page.Settings;
+            if (PadNav.Button("menu.settings", new Rect(x, y, w, h), "SETTINGS", button)) page = Page.Settings;
             y += h + gap;
-            if (GUI.Button(new Rect(x, y, w, h), "CREDITS", button)) page = Page.Credits;
+            if (PadNav.Button("menu.credits", new Rect(x, y, w, h), "CREDITS", button)) page = Page.Credits;
             y += h + gap;
-            if (GUI.Button(new Rect(x, y, w, h), "QUIT", button)) SceneLoader.Quit();
+            if (PadNav.Button("menu.quit", new Rect(x, y, w, h), "QUIT", button)) SceneLoader.Quit();
+            PadNav.DrawHints(s);
         }
 
         private void DrawCredits(float s)
@@ -147,7 +149,7 @@ namespace Friendslop.UI
             GUI.Label(new Rect(panel.x, panel.y + 270f * s, w, 40f * s), "Thanks for playing!", small);
 
             float bw = 320f * s, bh = 70f * s;
-            if (GUI.Button(new Rect(panel.x + (w - bw) / 2f, panel.yMax - bh - 30f * s, bw, bh), "BACK", button))
+            if (PadNav.Button("menu.credits.back", new Rect(panel.x + (w - bw) / 2f, panel.yMax - bh - 30f * s, bw, bh), "BACK", button))
                 page = Page.Main;
         }
 

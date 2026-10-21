@@ -30,8 +30,12 @@ namespace Friendslop.UI
 
         private void Update()
         {
-            if (Input.GetKeyDown(KeyCode.Escape))
+            if (Player.GameInput.PausePressed) // Esc / Start
                 SetOpen(!IsOpen);
+            else if (IsOpen && !showSettings && PadNav.Cancel()) // B closes it (in settings, B is "back")
+                SetOpen(false);
+            // While open, the controller can't wander onto the shop or vote panel behind it
+            PadNav.ModalPrefix = IsOpen ? "pause." : null;
 
             if (gameManager == null) gameManager = FindAnyObjectByType<GameManager>();
 
@@ -57,6 +61,7 @@ namespace Friendslop.UI
 
         private void OnDisable()
         {
+            PadNav.ModalPrefix = null;
             if (IsOpen && gameManager != null && gameManager.IsSpawned)
                 gameManager.SetPauseServerRpc(false);
             IsOpen = false;
@@ -132,7 +137,7 @@ namespace Friendslop.UI
             DrawMenu(s);
         }
 
-        private readonly SettingsPanel settings = new();
+        private readonly SettingsPanel settings = new("pause.settings.");
         private bool showSettings;
 
         // A column of big buttons: resume, settings, then whatever leaving options fit the situation
@@ -159,8 +164,8 @@ namespace Friendslop.UI
             float bx = panel.x + 40f * s, bw = w - 80f * s, y = panel.y + 150f * s;
             Rect Next() { var r = new Rect(bx, y, bw, bh); y += bh + spacing; return r; }
 
-            if (GUI.Button(Next(), "RESUME  (Esc)", button)) SetOpen(false);
-            if (GUI.Button(Next(), "SETTINGS", button)) showSettings = true;
+            if (PadNav.Button("pause.resume", Next(), $"RESUME  ({Player.GameInput.PromptFor(Player.Prompt.Pause)})", button)) SetOpen(false);
+            if (PadNav.Button("pause.settings", Next(), "SETTINGS", button)) showSettings = true;
 
             if (canRemake)
             {
@@ -178,13 +183,14 @@ namespace Friendslop.UI
             if (online && ConfirmButton(Next(), "leave", isHost ? "END GAME" : "LEAVE GAME")) Leave(false);
 
             // Off-line (the join screen): back to the title screen. In a game, leave first.
-            if (!online && GUI.Button(Next(), "MAIN MENU", button))
+            if (!online && PadNav.Button("pause.mainmenu", Next(), "MAIN MENU", button))
             {
                 SetOpen(false);
                 SceneLoader.Load(SceneLoader.MainMenuScene);
             }
 
-            if (GUI.Button(Next(), "QUIT GAME", button)) SceneLoader.Quit();
+            if (PadNav.Button("pause.quit", Next(), "QUIT GAME", button)) SceneLoader.Quit();
+            PadNav.DrawHints(s);
         }
 
         private void Leave(bool hostNewLobby)
@@ -203,7 +209,7 @@ namespace Friendslop.UI
         private bool ConfirmButton(Rect r, string action, string text)
         {
             bool armed = confirmAction == action && Time.unscaledTime < confirmUntil;
-            if (!GUI.Button(r, armed ? "CLICK TO CONFIRM" : text, button)) return false;
+            if (!PadNav.Button("pause." + action, r, armed ? (PadNav.Active ? "PRESS AGAIN TO CONFIRM" : "CLICK TO CONFIRM") : text, button)) return false;
             if (armed)
             {
                 confirmAction = null;

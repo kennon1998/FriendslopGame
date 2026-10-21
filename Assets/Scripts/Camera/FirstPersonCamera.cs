@@ -10,7 +10,6 @@ namespace Friendslop.Camera
     {
         [Header("View")]
         public bool firstPerson = false;
-        public KeyCode toggleViewKey = KeyCode.V;
         [Tooltip("Third-person camera offset from the eyes: right, up, back")]
         public Vector3 thirdPersonOffset = new Vector3(0.45f, 0.35f, -2.2f);
         [Tooltip("Keeps the third-person camera from clipping into blocks")]
@@ -62,7 +61,7 @@ namespace Friendslop.Camera
                 return;
             }
 
-            if (Input.GetKeyDown(toggleViewKey))
+            if (Player.GameInput.ToggleViewPressed) // V / right stick click
                 firstPerson = !firstPerson;
 
             // Own body: hidden (shadow only) from inside, visible from behind

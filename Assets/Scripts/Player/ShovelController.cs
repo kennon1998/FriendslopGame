@@ -243,9 +243,10 @@ namespace Friendslop.Player
         private void HandleLook()
         {
             if (!LookActive) return;
-            float sens = mouseSensitivity * Game.GameSettings.MouseSensitivity;
-            yaw += Input.GetAxis("Mouse X") * sens;
-            pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * sens, -85f, 85f);
+            // Mouse or right stick (GameInput)
+            Vector2 look = GameInput.LookDegrees(mouseSensitivity, Game.GameSettings.MouseSensitivity);
+            yaw += look.x;
+            pitch = Mathf.Clamp(pitch - look.y, -85f, 85f);
         }
 
         private void GatherInput()
@@ -257,12 +258,13 @@ namespace Friendslop.Player
                 return;
             }
 
-            float h = Input.GetAxisRaw("Horizontal");
-            float v = Input.GetAxisRaw("Vertical");
+            // WASD / arrows / left stick
+            Vector2 stick = GameInput.Move;
+            float h = stick.x, v = stick.y;
             if (HasEffect(Game.PowerUpType.ReverseControls)) h = -h;
             moveInput = Vector3.ClampMagnitude(Quaternion.Euler(0f, yaw, 0f) * new Vector3(h, 0f, v), 1f);
 
-            if (Input.GetButtonDown("Jump") && isGrounded)
+            if (GameInput.JumpPressed && isGrounded)
             {
                 float jumpForce = (shovelType != null ? shovelType.jumpForce : 6f) * JumpUpgradeMultiplier;
                 if (HasEffect(Game.PowerUpType.SuperJump))
@@ -408,7 +410,7 @@ namespace Friendslop.Player
         private void HandleDigInput()
         {
             // Only while the cursor is captured, so clicking menus never digs
-            if (LookActive && (Input.GetMouseButton(0) || Input.GetButton("Fire1")))
+            if (LookActive && GameInput.DigHeld) // left mouse / right trigger
             {
                 TryDig();
             }
