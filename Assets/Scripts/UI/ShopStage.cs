@@ -31,6 +31,7 @@ namespace Friendslop.UI
         private Transform dog;
         private Animator dogAnimator;
         private float dogBaseY, happyAt = -100f;
+        private Vector3 dogHead = new Vector3(0f, 2f, 1.6f); // room space, measured once he's sized
         private float counterTop = 1f, counterZ = 0.65f, counterHalfWidth = 1f;
 
         private class Display
@@ -102,8 +103,7 @@ namespace Friendslop.UI
         {
             var cam = UnityEngine.Camera.main;
             if (dog == null || cam == null) return null;
-            var head = origin + new Vector3(0f, counterTop + 0.65f, 1.4f);
-            var sp = cam.WorldToScreenPoint(head);
+            var sp = cam.WorldToScreenPoint(origin + dogHead + Vector3.up * (dog.localPosition.y - dogBaseY));
             if (sp.z < 0f) return null;
             return new Vector2(sp.x, Screen.height - sp.y);
         }
@@ -284,8 +284,6 @@ namespace Friendslop.UI
             Block("LeftWainscot", new Vector3(-4.54f, 0.5f, 0.6f), new Vector3(0.04f, 1f, 8.2f), trimColor);
             Block("RightWainscot", new Vector3(4.54f, 0.5f, 0.6f), new Vector3(0.04f, 1f, 8.2f), trimColor);
             Block("Ceiling", new Vector3(0f, 4.05f, 0.6f), new Vector3(9.2f, 0.1f, 8.2f), new Color(0.85f, 0.75f, 0.6f));
-            // Barkley stands on a hidden step so his head and chest clear the counter
-            Block("DogStep", new Vector3(0f, 0.2f, 1.45f), new Vector3(1.2f, 0.4f, 1.1f), trimColor);
         }
 
         private void Block(string name, Vector3 local, Vector3 size, Color color)
@@ -398,10 +396,15 @@ namespace Friendslop.UI
             yield return null;
             if (dog == null) yield break;
             var b = WorldBounds(dog);
-            if (b.size.y > 0.01f) dog.localScale *= 1.05f / b.size.y; // about 1m tall: head and chest over the counter
+            if (b.size.y > 0.01f) dog.localScale *= Mathf.Max(0.3f, assets.dogHeight) / b.size.y;
             b = WorldBounds(dog);
-            dog.position += origin + new Vector3(0f, 0.4f, 1.45f) - new Vector3(b.center.x, b.min.y, b.center.z);
+            // Stands on the floor facing us, his nose just behind the counter (his tail can go
+            // through the back wall; the wall hides it)
+            float z = counterZ + assets.dogDistanceBehindCounter + b.extents.z;
+            dog.position += origin + new Vector3(0f, 0f, z) - new Vector3(b.center.x, b.min.y, b.center.z);
             dogBaseY = dog.localPosition.y;
+            b = WorldBounds(dog);
+            dogHead = new Vector3(0f, b.max.y - origin.y - 0.15f, b.min.z - origin.z + 0.3f); // top front: his head
         }
 
         // The pack only has HDRP materials (pink here); rebuild Built-in Standard ones from its textures

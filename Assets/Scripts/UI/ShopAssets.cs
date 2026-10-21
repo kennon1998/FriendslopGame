@@ -21,6 +21,10 @@ namespace Friendslop.UI
         public string dogHappyState = "1 type_Idle_Playing";
         [Tooltip("Extra turn if the dog doesn't face the counter")]
         public float dogYawOffset = 0f;
+        [Tooltip("How tall Barkley stands (meters); the counter is about 1m")]
+        public float dogHeight = 2.1f;
+        [Tooltip("Gap from the middle of the counter to his nose (meters)")]
+        public float dogDistanceBehindCounter = 0.55f;
 
         [Header("Cafe props (Mnostva FREE Interiors 2)")]
         public GameObject counterLeft;   // Cafe_Cabinet_1
