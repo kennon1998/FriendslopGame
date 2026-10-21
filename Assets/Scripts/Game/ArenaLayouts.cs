@@ -9,6 +9,8 @@ namespace Friendslop.Game
         Funnel,
         StoneGarden,
         Hellfire,
+        Bridges,
+        SwissCheese,
     }
 
     public struct MapInfo
@@ -29,13 +31,15 @@ namespace Friendslop.Game
     // answer; anything random takes a seed that the host picks and syncs (ArenaManager.Maps).
     public static class ArenaLayouts
     {
-        public static readonly MapType[] All = { MapType.Classic, MapType.Funnel, MapType.StoneGarden, MapType.Hellfire };
+        public static readonly MapType[] All = { MapType.Classic, MapType.Funnel, MapType.StoneGarden, MapType.Hellfire, MapType.Bridges, MapType.SwissCheese };
 
         public static MapInfo Info(MapType map) => map switch
         {
             MapType.Funnel => new MapInfo { name = "The Funnel", tagline = "Tight squeeze" },
             MapType.StoneGarden => new MapInfo { name = "Stone Garden", tagline = "Watch the pillars" },
             MapType.Hellfire => new MapInfo { name = "Hellfire Arena", tagline = "Floor is lava... literally" },
+            MapType.Bridges => new MapInfo { name = "Bridges", tagline = "Cut them off" },
+            MapType.SwissCheese => new MapInfo { name = "Swiss Cheese", tagline = "Mind the holes" },
             _ => new MapInfo { name = "Classic", tagline = "The original box" },
         };
 
@@ -45,6 +49,8 @@ namespace Friendslop.Game
             MapType.Funnel => 30,
             MapType.StoneGarden => 24,
             MapType.Hellfire => 20,
+            MapType.Bridges => BridgesCore + 2, // room to shift each layer a block either way
+            MapType.SwissCheese => 25,
             _ => classicSize,
         };
 
@@ -86,6 +92,65 @@ namespace Friendslop.Game
                 if (px * px + pz * pz > r * r) return false;
             }
             return true;
+        }
+
+        // ===================== Bridges =====================
+
+        // A 25x25 layout: a 7x7 platform in each corner, joined by an X of two 3-block-wide
+        // bridges crossing in the middle. Each platform hangs on one bridge arm, so cutting that
+        // arm strands it. Every layer is the same shape shifted by up to a block, so dropping
+        // through never lands quite where you'd expect.
+        public const int BridgesCore = 25;
+        const int BridgesPlatform = 7;
+        static readonly Vector2Int[] BridgeOffsets =
+        {
+            new Vector2Int(0, 0), new Vector2Int(1, 1), new Vector2Int(-1, 0), new Vector2Int(0, -1), new Vector2Int(1, -1),
+        };
+
+        public static bool BridgesCell(int layer, int x, int z)
+        {
+            var o = BridgeOffsets[layer % BridgeOffsets.Length];
+            int cx = x - 1 - o.x, cz = z - 1 - o.y; // into the 25x25 core (the grid has a 1-cell margin)
+            const int n = BridgesCore, p = BridgesPlatform;
+            if (cx < 0 || cz < 0 || cx >= n || cz >= n) return false;
+            bool platform = (cx < p || cx >= n - p) && (cz < p || cz >= n - p);
+            bool bridge = Mathf.Abs(cx - cz) <= 1 || Mathf.Abs(cx + cz - (n - 1)) <= 1;
+            return platform || bridge;
+        }
+
+        // World position (x, z) of the middle of a top-layer corner platform: 0..3 = (-,-) (+,-) (-,+) (+,+)
+        public static Vector2 BridgesPlatformCenter(int platform)
+        {
+            var o = BridgeOffsets[0];
+            float grid = BridgesCore + 2;
+            float c = -grid / 2f + 1f + BridgesPlatform / 2f; // middle of the low corner platform
+            float far = c + (BridgesCore - BridgesPlatform);
+            return new Vector2(((platform & 1) == 0 ? c : far) + o.x, ((platform & 2) == 0 ? c : far) + o.y);
+        }
+
+        // ===================== Swiss Cheese =====================
+
+        // A full 25x25 grid with 15% of blocks missing from the start, in different random spots on
+        // every layer (and a fresh pattern each time the map comes up). The top layer's spawn ring
+        // is always solid so nobody spawns over a hole.
+        public const float SwissHoleChance = 0.15f;
+
+        public static bool SwissCell(int layer, int x, int z, int seed, int gridSize)
+        {
+            if (layer == 0)
+            {
+                float wx = -gridSize / 2f + x + 0.5f, wz = -gridSize / 2f + z + 0.5f;
+                float d = Mathf.Sqrt(wx * wx + wz * wz);
+                if (d > 3.8f && d < 6.2f) return true;
+            }
+            unchecked
+            {
+                uint h = (uint)seed * 73856093u ^ (uint)layer * 19349663u ^ (uint)x * 83492791u ^ (uint)z * 2654435761u;
+                h ^= h >> 13;
+                h *= 0x5bd1e995u;
+                h ^= h >> 15;
+                return (h & 0xFFFF) / 65536f >= SwissHoleChance;
+            }
         }
 
         // ===================== Stone Garden pillars =====================

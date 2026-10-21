@@ -43,6 +43,8 @@ namespace Friendslop.Game
         private bool HasBlock(int floor, int x, int z)
         {
             var map = CurrentMap;
+            if (map == MapType.Bridges) return ArenaLayouts.BridgesCell(floor, x, z);
+            if (map == MapType.SwissCheese) return ArenaLayouts.SwissCell(floor, x, z, MapSeed, ArenaWidth);
             if (!ArenaLayouts.IsRound(map)) return true;
             float cx = -ArenaWidth / 2f + x + 0.5f, cz = -ArenaDepth / 2f + z + 0.5f;
             if (ArenaLayouts.Coverage(cx, cz, ArenaLayouts.LayerRadius(map, floor)) < 0.2f) return false; // just a sliver
@@ -96,6 +98,20 @@ namespace Friendslop.Game
             PlaceDeathZone();
             BuildHellfire(); // fire nozzles and spike balls (ArenaManager.Hellfire)
             BuildPillars();
+        }
+
+        // Where player `index` starts a round (NetworkSetup). Most maps: a ring of radius 5 around
+        // the middle. Bridges has nothing there, so players start on the corner platforms.
+        public Vector3 SpawnPosition(int index, int maxPlayers)
+        {
+            if (CurrentMap == MapType.Bridges)
+            {
+                Vector2 c = ArenaLayouts.BridgesPlatformCenter(index % 4);
+                float side = index / 4 % 2 == 0 ? -1.3f : 1.3f; // a second player on a platform stands beside the first
+                return new Vector3(c.x + side, 1.5f, c.y);
+            }
+            float angle = index * 360f / Mathf.Max(1, maxPlayers) * Mathf.Deg2Rad;
+            return new Vector3(Mathf.Cos(angle) * 5f, 1.5f, Mathf.Sin(angle) * 5f);
         }
 
         // Four lamps per lower floor, around its edge

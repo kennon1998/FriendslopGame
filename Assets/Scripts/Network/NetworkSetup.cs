@@ -245,6 +245,10 @@ namespace Friendslop.Network
                 return spawnPoints[index % spawnPoints.Length].position;
             }
 
+            // The current map knows where there's ground to stand on (ArenaManager.Maps)
+            if (Game.ArenaManager.Instance != null)
+                return Game.ArenaManager.Instance.SpawnPosition(index, maxPlayers);
+
             float angle = (index * 360f / maxPlayers) * Mathf.Deg2Rad;
             float radius = 5f;
             return new Vector3(
