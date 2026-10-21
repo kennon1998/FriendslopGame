@@ -33,6 +33,11 @@ namespace Friendslop.Audio
             ambient = MakeSource("Ambient");
         }
 
+        private void OnDestroy()
+        {
+            if (instance == this) instance = null;
+        }
+
         private void Start()
         {
             // Compose the round loops now (in the menu) rather than as the countdown starts

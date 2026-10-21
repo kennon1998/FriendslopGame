@@ -36,10 +36,11 @@ namespace Friendslop.UI
 
         public bool IsShowing => Time.time - shownAt < holdSeconds + fadeSeconds;
 
+        private static DeathScreen instance;
+
         public static void Ensure()
         {
-            if (FindAnyObjectByType<DeathScreen>() == null)
-                new GameObject("DeathScreen").AddComponent<DeathScreen>();
+            if (instance == null) instance = new GameObject("DeathScreen").AddComponent<DeathScreen>();
         }
 
         private void Update()
@@ -57,6 +58,7 @@ namespace Friendslop.UI
 
         private void OnDestroy()
         {
+            if (instance == this) instance = null;
             if (gameManager != null)
             {
                 gameManager.OnPlayerEliminated -= OnEliminated;

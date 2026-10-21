@@ -79,6 +79,11 @@ namespace Friendslop.Audio
             }
         }
 
+        private void OnDestroy()
+        {
+            if (instance == this) instance = null;
+        }
+
         public static void Play2D(Sound sound, float volume = 1f, float pitch = 1f) =>
             Instance.PlayInternal(sound, null, volume, pitch);
 

@@ -89,10 +89,11 @@ namespace Friendslop.UI
         private float lineAt;
         private float happyAt = -100f;
 
+        private static ShopUI instance;
+
         public static void Ensure()
         {
-            if (FindAnyObjectByType<ShopUI>() == null)
-                new GameObject("ShopUI").AddComponent<ShopUI>();
+            if (instance == null) instance = new GameObject("ShopUI").AddComponent<ShopUI>();
         }
 
         private void Update()
@@ -141,6 +142,7 @@ namespace Friendslop.UI
 
         private void OnDestroy()
         {
+            if (instance == this) instance = null;
             if (upgrades != null) upgrades.OnPurchaseResult -= OnPurchaseResult;
         }
 

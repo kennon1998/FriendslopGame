@@ -13,10 +13,16 @@ namespace Friendslop.UI
         private GUIStyle title, mapName, tagline, count, small;
         private float styleScale = -1f;
 
+        private static MapVoteUI instance;
+
         public static void Ensure()
         {
-            if (FindAnyObjectByType<MapVoteUI>() == null)
-                new GameObject("MapVoteUI").AddComponent<MapVoteUI>();
+            if (instance == null) instance = new GameObject("MapVoteUI").AddComponent<MapVoteUI>();
+        }
+
+        private void OnDestroy()
+        {
+            if (instance == this) instance = null;
         }
 
         private void OnGUI()

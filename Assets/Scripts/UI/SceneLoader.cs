@@ -30,6 +30,11 @@ namespace Friendslop.UI
             if (!instance.busy) instance.StartCoroutine(instance.LoadRoutine(sceneName));
         }
 
+        private void OnDestroy()
+        {
+            if (instance == this) instance = null;
+        }
+
         public static void Quit()
         {
             Game.GameSettings.Save();

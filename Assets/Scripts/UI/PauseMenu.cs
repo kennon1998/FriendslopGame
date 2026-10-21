@@ -17,15 +17,21 @@ namespace Friendslop.UI
         private GUIStyle title, small, button, banner;
         private float styleScale = -1f;
 
+        private static PauseMenu instance;
+
         public static void Ensure()
         {
-            if (FindAnyObjectByType<PauseMenu>() == null)
-                new GameObject("PauseMenu").AddComponent<PauseMenu>();
+            if (instance == null) instance = new GameObject("PauseMenu").AddComponent<PauseMenu>();
         }
 
         private void Awake()
         {
             GameSettings.ApplyAll();
+        }
+
+        private void OnDestroy()
+        {
+            if (instance == this) instance = null;
         }
 
         private void Update()

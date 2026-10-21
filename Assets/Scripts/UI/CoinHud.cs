@@ -25,10 +25,11 @@ namespace Friendslop.UI
         private readonly List<Pop> pops = new();
         private float bumpAt = -100f;
 
+        private static CoinHud instance;
+
         public static void Ensure()
         {
-            if (FindAnyObjectByType<CoinHud>() == null)
-                new GameObject("CoinHud").AddComponent<CoinHud>();
+            if (instance == null) instance = new GameObject("CoinHud").AddComponent<CoinHud>();
         }
 
         private void Update()
@@ -44,6 +45,7 @@ namespace Friendslop.UI
 
         private void OnDestroy()
         {
+            if (instance == this) instance = null;
             if (upgrades != null) upgrades.OnCoinsAwarded -= OnCoinsAwarded;
         }
 
