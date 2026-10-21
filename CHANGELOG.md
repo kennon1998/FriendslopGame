@@ -1,0 +1,81 @@
+# Changelog
+
+Every change to Friendslop Spleef, oldest first. New entries go at the bottom.
+Commit hashes in brackets link each entry to git history.
+
+## 2026-10-20
+
+### Getting a round working
+- Initial project: Unity 6, Netcode for GameObjects, Claude Code setup [9beb43d]
+- SceneSetup compile fixes; every player gets a visible procedural shovel model [ebe8d18]
+- A full round is playable end to end [7cbb3ae]
+- First-person view with a shovel swing animation [4361312]
+- Textured blocks; the texture set rotates each round [1b3a984]
+- Full-size cube blocks, slimmer body, highlight on the block you're aiming at [5f0b863]
+
+### Cats
+- Support for a custom player model from Resources/PlayerModel [189962f]
+- Cat player model with walk / idle leg animation [43f76e3]
+- Older scenes upgrade to the first-person camera at runtime; DX11; diagnostics [68cf816]
+- Over-the-shoulder third person by default; V toggles first person [e39d5d0]
+- The cat carries its shovel in its mouth (seen in third person and by others) [787234b]
+
+### Online and the arena
+- Online play through Unity Relay join codes [100d021]
+- 3-floor 20x20 arena, scores and names, box walls, power-ups, prefab ID fix [a9a9e60]
+- 5 floors; blocks you walk on crumble; panorama walls; power-up orbs expire [e775a2f]
+- One power-up orb per floor, slower decay, bigger scoreboard [ebc0f51]
+
+### Polish and menus
+- App icon, sounds, floor lighting, a real pause menu with settings, twice as many orbs [ea032d5]
+- Pause menu Save Settings and Reset to Defaults with confirmation [6129616]
+- Frame limit, FPS counter, shadows toggle; GPU-instanced blocks, less garbage [4de9512]
+- Prank "crypto miner" death screen [f7913df]
+- Per-player cat colors; orbs last 5 seconds [4c82ffa]
+- Pausing pauses everyone; two-column pause menu; slower death screen [039a0ad]
+- Roof light, lower input latency, desync fixes, fun-font nameplates [526f3dc]
+- Menu background art behind the name / join screens [79e77d9]
+- Pause menu Leave / Remake / Host New; name filter; pause time limit; Big Dig nerf; brighter cat colors [3a71141]
+- Server-side dig rate limit; prank screen cleaned of real miner / antivirus names [a57dc7f]
+
+### Coins and the shop
+- Coins on blocks, catch-up bonus for early knockouts, between-round shop with Barkley the dog [2eba0f9]
+- 3D cafe shop with a German Shepherd shopkeeper; pricier shop, fewer coins, richer upgrade visuals [0a30fec]
+- Shopkeeper twice as big, standing behind the counter; size and spacing tunable [04cab56]
+- Dig Radius breaks +1 block per stack in the facing direction; matches are 10 rounds and end on the prank screen [5f0379d]
+
+## 2026-10-21
+
+### Economy, decay and the shop
+- Copy button and tan box for the lobby join code [0cb1c94]
+- Every 10 blocks you dig pays 1 coin; decayed blocks pay nothing; decay 50% faster [0cb1c94]
+- Stronger upgrades; shopkeeper doubled to 4.2m; lava under the bottom floor [0cb1c94]
+- Shop art packs (cafe props, dog model) added to the repo [451e50e]
+- Coins only come from mining and the catch-up bonus; Coin Magnet removed from the shop [b402816]
+- Decay another 50% faster; shopkeeper speaks game-themed brain rot; shop room deep enough for his tail; "NEED X MORE" fits its button [6f0b076]
+- Shopkeeper renamed Ollie; shop renamed Ollie's Shop, sign moved to the top of the screen [43421b8]
+
+### Audio
+- Juicier synthesized sounds (block crumble, Mario-style coin, weighted swing, brass fanfare, bark) [464672f]
+- Procedural music: chiptune during rounds, calm loop in menus and the shop; round ambience [464672f]
+- Footsteps, landing thuds and a falling-out whoop; music volume slider [464672f]
+
+### Menus
+- Main menu scene: wobbling title over an orbiting arena, Ollie in the corner, Play / Settings / Credits / Quit [d405f4a]
+- One settings screen shared by the main menu and pause menu (volumes, resolution, fullscreen, quality, sensitivity) [d405f4a]
+- Fade-to-black scene loading [d405f4a]
+
+### Visual and audio fixes
+- Seamless, smoother lava texture [fc0616e]
+- Less static in sounds and music (soft clipping, gentler noise, no stacking 25 copies of one sound) [fc0616e]
+
+### Shop cards
+- Shop offers are collectible trading cards with a rendered picture of each upgrade, rarity and holo shine [d5c696d]
+- Card price turns white when you can afford it [04f7436]
+
+### Maps
+- Map vote in the lobby and shop; new maps The Funnel (shrinking round layers with slopes) and Stone Garden (round layers with stone pillars) [9407ab0]
+- Stone Garden pillars run through every layer from the pit to the roof, so there's nowhere safe to stand on them [81b977a]
+
+### Controller
+- Full gamepad support: Input System action asset, right-stick look, controller-navigable menus, button prompts that follow the device you're using [e278cc2]
