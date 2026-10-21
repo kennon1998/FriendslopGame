@@ -85,3 +85,9 @@ Commit hashes in brackets link each entry to git history.
 - Map vote off for now: every round is a random map, never the same one twice in a row [f8faf36]
 - Stone Garden pillars are scattered randomly instead of mirrored [f8faf36]
 - Funnel slopes are slippery: no grip, no jumping back up, you slide down to the next layer [f8faf36]
+
+### More maps
+- Hellfire Arena: fire jets along the walls (knockback, 3 hits sets you on fire), lava cracks that erupt and take out neighboring blocks, swinging spike balls; all faster on lower layers [3c9a323]
+- Bridges: corner platforms joined by an X of narrow bridges; cut a bridge to strand a platform; each layer slightly offset [8ecfc3c]
+- Swiss Cheese: full grid with 15% of blocks missing at random, different holes on every layer [8ecfc3c]
+- Players spawn where the map has ground (corner platforms on Bridges) [8ecfc3c]
