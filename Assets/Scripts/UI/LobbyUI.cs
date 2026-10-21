@@ -54,6 +54,7 @@ namespace Friendslop.UI
 
             CreateNameInput();
             PauseMenu.Ensure(); // Esc menu works from the first screen onward
+            DeathScreen.Ensure();
         }
 
         // ----- Username (required before hosting or joining) -----
