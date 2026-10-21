@@ -125,6 +125,7 @@ namespace Friendslop.Game
 
             BuildWalls(); // local scenery, identical on every peer
             BuildFloorLights();
+            BuildRoof();
             PlaceDeathZone();
             RefreshPickupVisuals();
 
@@ -215,7 +216,10 @@ namespace Friendslop.Game
             wasPlaying = playing;
 
             stoodOn.Clear();
-            if (playing)
+            // The server starts timers from each player's own step reports (ReportStepServerRpc),
+            // which match what that player actually saw. Clients guess from positions, only to
+            // show the cracking; their guesses never break anything.
+            if (playing && !IsServer)
             {
                 foreach (var player in Player.ShovelController.All)
                 {
@@ -255,6 +259,24 @@ namespace Friendslop.Game
             foreach (var block in finished) decay.Remove(block);
         }
 
+        // A player's own machine reports the block it just stepped onto; the timer starts now
+        [ServerRpc(RequireOwnership = false)]
+        public void ReportStepServerRpc(ulong blockObjectId, ServerRpcParams rpcParams = default)
+        {
+            if (gameManager == null || gameManager.CurrentState != GameState.Playing || gameManager.IsPaused) return;
+            if (!NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(blockObjectId, out var obj)) return;
+            var block = obj.GetComponent<BreakableBlock>();
+            if (block == null || block.IsBroken || decay.ContainsKey(block)) return;
+
+            // Sanity check: the reporter has to be roughly on top of it
+            ulong sender = rpcParams.Receive.SenderClientId;
+            if (!NetworkManager.ConnectedClients.TryGetValue(sender, out var client) || client.PlayerObject == null) return;
+            Vector3 delta = client.PlayerObject.transform.position - block.transform.position;
+            if (new Vector2(delta.x, delta.z).magnitude > 2.5f || Mathf.Abs(delta.y) > 2.5f) return;
+
+            decay[block] = 0f;
+        }
+
         private void ClearDecay()
         {
             foreach (var block in decay.Keys)
@@ -263,7 +285,7 @@ namespace Friendslop.Game
         }
 
         // Straight down from the feet: only the block directly underneath, never its neighbors
-        private static BreakableBlock BlockUnder(Vector3 feet)
+        public static BreakableBlock BlockUnder(Vector3 feet)
         {
             if (Physics.Raycast(feet + Vector3.up * 0.1f, Vector3.down, out RaycastHit hit, 0.35f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
@@ -506,7 +528,8 @@ namespace Friendslop.Game
             float halfW = gridWidth * blockSize / 2f;
             float halfD = gridDepth * blockSize / 2f;
             float bottom = KillPlaneY - 2f;
-            float top = TopSurfaceY + wallHeightAboveTop;
+            // Walls reach the roof, which sits higher above the top floor than the floors are apart
+            float top = TopSurfaceY + Mathf.Max(wallHeightAboveTop, roofHeightAboveTop + 0.5f);
             float height = top - bottom;
             float midY = (top + bottom) / 2f;
             float t = wallThickness;
@@ -527,6 +550,62 @@ namespace Friendslop.Game
                 PanoramaPanel("Panorama_East", new Vector3(halfW - inset, midY, 0f), 90f, gridDepth * blockSize, height, texture, 1);
                 PanoramaPanel("Panorama_South", new Vector3(0f, midY, -halfD + inset), 180f, gridWidth * blockSize, height, texture, 2);
                 PanoramaPanel("Panorama_West", new Vector3(-halfW + inset, midY, 0f), 270f, gridDepth * blockSize, height, texture, 3);
+            }
+        }
+
+        [Header("Roof Light")]
+        [Tooltip("Height of the glowing roof above the top floor (floors are floorGap apart)")]
+        public float roofHeightAboveTop = 10f;
+        public Color roofColor = new Color(1f, 0.96f, 0.88f);
+        [Tooltip("How bright the roof panel itself looks")]
+        public float roofGlow = 1.6f;
+        [Tooltip("Lamps hung under the roof that actually light the top floor")]
+        public float roofLightIntensity = 1.3f;
+        public float roofLightRange = 20f;
+
+        private void BuildRoof()
+        {
+            if (wallRoot == null) return;
+            float y = TopSurfaceY + roofHeightAboveTop;
+            float width = gridWidth * blockSize, depth = gridDepth * blockSize;
+
+            // Glowing panel facing down. One-sided, so the spectator camera above sees straight
+            // through it; no shadows, so it doesn't darken the arena or block the sun's shadows.
+            var panel = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            panel.name = "RoofLight";
+            Destroy(panel.GetComponent<Collider>());
+            panel.transform.SetParent(wallRoot, false);
+            panel.transform.position = new Vector3(0f, y, 0f);
+            panel.transform.rotation = Quaternion.Euler(-90f, 0f, 0f); // visible face points down
+            panel.transform.localScale = new Vector3(width, depth, 1f);
+
+            var glowTemplate = Resources.Load<Material>("Materials/GlowTemplate");
+            var mat = glowTemplate != null ? new Material(glowTemplate) : new Material(Shader.Find("Standard"));
+            mat.color = roofColor;
+            mat.EnableKeyword("_EMISSION");
+            mat.SetColor("_EmissionColor", roofColor * roofGlow);
+            var r = panel.GetComponent<Renderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            // A solid lid so nobody escapes over the walls (thin, invisible)
+            var lid = new GameObject("RoofCollider").AddComponent<BoxCollider>();
+            lid.transform.SetParent(wallRoot, false);
+            lid.transform.position = new Vector3(0f, y + 0.25f, 0f);
+            lid.size = new Vector3(width, 0.5f, depth);
+
+            // 2x2 lamps just under the roof light the top floor evenly
+            for (int ix = -1; ix <= 1; ix += 2)
+            for (int iz = -1; iz <= 1; iz += 2)
+            {
+                var lamp = new GameObject("RoofLamp").AddComponent<Light>();
+                lamp.transform.SetParent(wallRoot, false);
+                lamp.transform.position = new Vector3(ix * width / 4f, y - 0.5f, iz * depth / 4f);
+                lamp.type = LightType.Point;
+                lamp.color = roofColor;
+                lamp.intensity = roofLightIntensity;
+                lamp.range = roofLightRange;
+                lamp.shadows = LightShadows.None;
             }
         }
 

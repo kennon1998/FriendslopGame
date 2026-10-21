@@ -60,6 +60,15 @@ namespace Friendslop.Player
 
         private NetworkVariable<Vector3> netPosition = new(writePerm: NetworkVariableWritePermission.Owner);
         private NetworkVariable<Quaternion> netRotation = new(writePerm: NetworkVariableWritePermission.Owner);
+        // Sent with position so other machines can predict slightly ahead instead of trailing
+        private NetworkVariable<Vector3> netVelocity = new(writePerm: NetworkVariableWritePermission.Owner);
+
+        [Header("Remote Smoothing")]
+        [Tooltip("How far ahead (seconds) other players are predicted from their last known speed")]
+        public float remoteLead = 0.06f;
+        [Tooltip("Smoothing time for other players' movement")]
+        public float remoteSmoothTime = 0.05f;
+        private Vector3 remoteSmoothVelocity;
         private NetworkVariable<bool> netIsDigging = new(writePerm: NetworkVariableWritePermission.Owner);
 
         public override void OnNetworkSpawn()
@@ -118,6 +127,7 @@ namespace Friendslop.Player
             else
             {
                 rb.isKinematic = true;
+                UI.Nameplate.Attach(transform, OwnerClientId, bodyHeight); // you don't need your own
             }
         }
 
@@ -172,9 +182,11 @@ namespace Friendslop.Player
             UpdateTarget();
             HandleDigInput();
             CheckPickups();
+            ReportStep();
 
             netPosition.Value = transform.position;
             netRotation.Value = transform.rotation;
+            netVelocity.Value = rb.linearVelocity;
         }
 
         private void FixedUpdate()
@@ -193,8 +205,19 @@ namespace Friendslop.Player
 
             if (!IsOwner)
             {
-                transform.position = Vector3.Lerp(transform.position, netPosition.Value, Time.deltaTime * 15f);
-                transform.rotation = Quaternion.Slerp(transform.rotation, netRotation.Value, Time.deltaTime * 15f);
+                // Predict a little ahead along their velocity, then smooth toward it.
+                // Big jumps (respawn teleports) snap instead of sliding across the arena.
+                Vector3 target = netPosition.Value + netVelocity.Value * remoteLead;
+                if ((target - transform.position).sqrMagnitude > 9f)
+                {
+                    transform.position = target;
+                    remoteSmoothVelocity = Vector3.zero;
+                }
+                else
+                {
+                    transform.position = Vector3.SmoothDamp(transform.position, target, ref remoteSmoothVelocity, remoteSmoothTime);
+                }
+                transform.rotation = Quaternion.Slerp(transform.rotation, netRotation.Value, 1f - Mathf.Exp(-25f * Time.deltaTime));
             }
 
             // Forward chop while digging: seen by others, and by you in third person
@@ -381,6 +404,10 @@ namespace Friendslop.Player
             OnDig?.Invoke();
             Audio.SoundFx.Play2D(Audio.Sound.DigSwing, 0.5f, Random.Range(0.9f, 1.15f));
 
+            // Clients break the block on their own screen right away; the server confirms (or the
+            // block pops back if it disagrees). The host is the server, so it never needs to guess.
+            if (!IsServer && targetBlock != null) targetBlock.PredictBreak();
+
             DigRequestServerRpc(EyePosition, AimDirection());
 
             StartCoroutine(ResetDigFlag());
@@ -444,6 +471,25 @@ namespace Friendslop.Player
         }
 
         private float spawnTime;
+
+        // ===================== Step reports (block decay) =====================
+
+        private Game.BreakableBlock lastStepBlock;
+
+        // Tell the server the moment we step onto a new block, from our exact position
+        private void ReportStep()
+        {
+            // Outside a live round, forget the last block, so standing still when "GO" hits
+            // still counts as stepping on it
+            if (!DiggingAllowed) { lastStepBlock = null; return; }
+
+            var block = Game.ArenaManager.BlockUnder(transform.position);
+            if (block == lastStepBlock) return;
+            lastStepBlock = block;
+            if (block == null || block.IsBroken) return;
+            var arena = Game.ArenaManager.Instance;
+            if (arena != null) arena.ReportStepServerRpc(block.NetworkObjectId);
+        }
 
         // ===================== Name =====================
 
@@ -634,6 +680,7 @@ namespace Friendslop.Player
             rb.position = position;
             transform.position = position;
             netPosition.Value = position;
+            netVelocity.Value = Vector3.zero;
         }
 
         [ServerRpc]

@@ -30,6 +30,11 @@ namespace Friendslop.Network
             if (playerPrefab != null) NetworkManager.Singleton.AddNetworkPrefab(playerPrefab);
             if (blockPrefab != null) NetworkManager.Singleton.AddNetworkPrefab(blockPrefab);
 
+            // Lower latency: 60 network ticks/s (default 30) and 100 Hz physics (default 50).
+            // Every player must run the same build (Netcode checks the tick rate on join).
+            NetworkManager.Singleton.NetworkConfig.TickRate = 60;
+            Time.fixedDeltaTime = 0.01f;
+
             var transport = NetworkManager.Singleton.GetComponent<UnityTransport>();
             if (transport != null)
             {

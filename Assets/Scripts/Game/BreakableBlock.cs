@@ -130,8 +130,44 @@ namespace Friendslop.Game
             SetTint(blockRenderer, tint);
         }
 
+        // ----- Client-side prediction for your own digs -----
+
+        [Tooltip("If the server hasn't confirmed a predicted break by then, the block comes back")]
+        public float predictionTimeout = 0.7f;
+        private bool predicted;
+        private Coroutine predictionRoutine;
+
+        // Break it on this screen immediately (no wait for the round trip to the host)
+        public void PredictBreak()
+        {
+            if (IsServer || netBroken.Value || predicted || breakRoutine != null) return;
+            predicted = true;
+            if (blockCollider != null) blockCollider.enabled = false;
+            breakRoutine = StartCoroutine(BreakAnimation());
+            predictionRoutine = StartCoroutine(PredictionTimeout());
+        }
+
+        private System.Collections.IEnumerator PredictionTimeout()
+        {
+            yield return new WaitForSecondsRealtime(predictionTimeout);
+            predictionRoutine = null;
+            if (predicted && !netBroken.Value)
+            {
+                // The host said no (out of reach, round not live...): put it back
+                predicted = false;
+                Restore();
+            }
+        }
+
         private void OnBrokenStateChanged(bool prev, bool current)
         {
+            if (current && !prev && predicted)
+            {
+                // Server confirmed what we already showed
+                predicted = false;
+                if (predictionRoutine != null) { StopCoroutine(predictionRoutine); predictionRoutine = null; }
+                return;
+            }
             if (current && !prev)
             {
                 // Collider goes immediately so players start falling right away
@@ -211,6 +247,8 @@ namespace Friendslop.Game
                 breakRoutine = null;
             }
             decayAmount = 0f;
+            predicted = false;
+            if (predictionRoutine != null) { StopCoroutine(predictionRoutine); predictionRoutine = null; }
             transform.position = restPosition;
             transform.localScale = restScale;
             if (blockRenderer != null)
