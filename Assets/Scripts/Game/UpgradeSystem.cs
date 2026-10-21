@@ -92,6 +92,8 @@ namespace Friendslop.Game
         public int firstOutBonusCoins = 6;
         [Tooltip("...sliding down to this for the last one out before the winner (the winner gets none)")]
         public int lastOutBonusCoins = 1;
+        [Tooltip("Blocks you dig per coin earned (decayed blocks don't count)")]
+        public int blocksPerMinedCoin = 10;
 
         public static UpgradeSystem Instance { get; private set; }
 
@@ -262,6 +264,23 @@ namespace Friendslop.Game
             CoinsAwardedClientRpc(amount, isBonus, To(clientId));
         }
 
+        // Server: blocks each player has dug toward their next mining coin (carries across rounds)
+        private readonly Dictionary<ulong, int> minedTowardCoin = new();
+
+        // Every blocksPerMinedCoin dug blocks pays one coin
+        public void AddMinedBlock(ulong clientId)
+        {
+            if (!IsServer) return;
+            minedTowardCoin.TryGetValue(clientId, out int mined);
+            mined++;
+            if (mined >= Mathf.Max(1, blocksPerMinedCoin))
+            {
+                mined = 0;
+                AddCoins(clientId, 1, isBonus: false);
+            }
+            minedTowardCoin[clientId] = mined;
+        }
+
         // Catch-up: the earlier you're out, the more you get. outIndex 0 = first out this round.
         public void GrantEliminationBonus(ulong clientId, int outIndex, int playersAtStart)
         {
@@ -282,6 +301,7 @@ namespace Friendslop.Game
             stacks.Clear();
             wallets.Clear();
             serverOffers.Clear();
+            minedTowardCoin.Clear();
             ClearAbilitiesClientRpc();
             Debug.Log("[Friendslop] Upgrades and coins reset for a new match");
         }
@@ -316,6 +336,7 @@ namespace Friendslop.Game
             int w = WalletIndex(clientId);
             if (w >= 0) wallets.RemoveAt(w);
             serverOffers.Remove(clientId);
+            minedTowardCoin.Remove(clientId);
         }
 
         // ===================== Server: shop =====================
@@ -479,20 +500,20 @@ namespace Friendslop.Game
             shopItems = new List<SpleefUpgrade>
             {
                 // Movement
-                new() { upgradeName = "Jump Height", description = "Jump 15% higher", type = UpgradeType.JumpHeight, category = UpgradeCategory.Movement, value = 0.15f, cost = 6, maxStacks = 5, icon = "^" },
-                new() { upgradeName = "Move Speed", description = "Run 10% faster", type = UpgradeType.MoveSpeed, category = UpgradeCategory.Movement, value = 0.1f, cost = 6, maxStacks = 5, icon = ">>" },
-                new() { upgradeName = "Feather Fall", description = "Float down gently and land without the bump", type = UpgradeType.FeatherFall, category = UpgradeCategory.Movement, value = 6f, cost = 5, maxStacks = 1, icon = "v" },
+                new() { upgradeName = "Jump Height", description = "Jump 25% higher", type = UpgradeType.JumpHeight, category = UpgradeCategory.Movement, value = 0.25f, cost = 6, maxStacks = 5, icon = "^" },
+                new() { upgradeName = "Move Speed", description = "Run 15% faster", type = UpgradeType.MoveSpeed, category = UpgradeCategory.Movement, value = 0.15f, cost = 6, maxStacks = 5, icon = ">>" },
+                new() { upgradeName = "Feather Fall", description = "Float down gently and land without the bump", type = UpgradeType.FeatherFall, category = UpgradeCategory.Movement, value = 4f, cost = 5, maxStacks = 1, icon = "v" },
                 // Mining
-                new() { upgradeName = "Dig Speed", description = "Dig 20% faster", type = UpgradeType.DigSpeed, category = UpgradeCategory.Mining, value = 0.2f, cost = 7, maxStacks = 5, icon = "!" },
+                new() { upgradeName = "Dig Speed", description = "Dig 35% faster", type = UpgradeType.DigSpeed, category = UpgradeCategory.Mining, value = 0.35f, cost = 7, maxStacks = 5, icon = "!" },
                 new() { upgradeName = "Dig Radius", description = "Each dig breaks 1 more block, in the direction you face", type = UpgradeType.DigRadius, category = UpgradeCategory.Mining, value = 1f, cost = 9, costPerStack = 3, maxStacks = 3, icon = "[ ]" },
                 // Utility
-                new() { upgradeName = "Block Decay Immunity", description = "Blocks you step on crumble 50% slower", type = UpgradeType.DecayResist, category = UpgradeCategory.Utility, value = 1f, cost = 7, maxStacks = 3, icon = "#" },
-                new() { upgradeName = "Coin Magnet", description = "Grab coins from 3 blocks away", type = UpgradeType.CoinMagnet, category = UpgradeCategory.Utility, value = 3f, cost = 9, maxStacks = 1, icon = "U" },
-                new() { upgradeName = "Ghost Step", description = "For 5s, blocks you walk on don't start crumbling. Once per round", type = UpgradeType.GhostStep, category = UpgradeCategory.Utility, value = 5f, cost = 11, maxStacks = 1, icon = "o o" },
+                new() { upgradeName = "Block Decay Immunity", description = "Blocks you step on take 2.5x as long to crumble", type = UpgradeType.DecayResist, category = UpgradeCategory.Utility, value = 1.5f, cost = 7, maxStacks = 3, icon = "#" },
+                new() { upgradeName = "Coin Magnet", description = "Grab coins from 5 blocks away", type = UpgradeType.CoinMagnet, category = UpgradeCategory.Utility, value = 5f, cost = 9, maxStacks = 1, icon = "U" },
+                new() { upgradeName = "Ghost Step", description = "For 8s, blocks you walk on don't start crumbling. Once per round", type = UpgradeType.GhostStep, category = UpgradeCategory.Utility, value = 8f, cost = 11, maxStacks = 1, icon = "o o" },
                 // Sabotage (one equipped at a time)
-                new() { upgradeName = "Earthquake", description = "Crack every block on your floor to half broken. Once per round", type = UpgradeType.Earthquake, category = UpgradeCategory.Sabotage, value = 0.5f, cost = 15, maxStacks = 1, icon = "/\\/" },
-                new() { upgradeName = "Blind Toss", description = "Throw dirt at the nearest cat: 3s of blurry eyes. Once per round", type = UpgradeType.BlindToss, category = UpgradeCategory.Sabotage, value = 3f, cost = 12, maxStacks = 1, icon = "@" },
-                new() { upgradeName = "Ice Patch", description = "The 3x3 blocks around you turn to ice for 5s; everyone else slides. Once per round", type = UpgradeType.IcePatch, category = UpgradeCategory.Sabotage, value = 5f, cost = 13, maxStacks = 1, icon = "*" },
+                new() { upgradeName = "Earthquake", description = "Crack every block on your floor to 70% broken. Once per round", type = UpgradeType.Earthquake, category = UpgradeCategory.Sabotage, value = 0.7f, cost = 15, maxStacks = 1, icon = "/\\/" },
+                new() { upgradeName = "Blind Toss", description = "Throw dirt at the nearest cat: 5s of blurry eyes. Once per round", type = UpgradeType.BlindToss, category = UpgradeCategory.Sabotage, value = 5f, cost = 12, maxStacks = 1, icon = "@" },
+                new() { upgradeName = "Ice Patch", description = "The 3x3 blocks around you turn to ice for 8s; everyone else slides. Once per round", type = UpgradeType.IcePatch, category = UpgradeCategory.Sabotage, value = 8f, cost = 13, maxStacks = 1, icon = "*" },
             };
         }
     }

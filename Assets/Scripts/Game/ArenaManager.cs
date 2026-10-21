@@ -46,17 +46,17 @@ namespace Friendslop.Game
         public float wallTextureTileSize = 4f;
 
         [Header("Block Decay")]
-        // (Renamed when slowed from 1-5s to 2-6s so old in-editor values don't stick)
+        // (Renamed at each change, 1-5s -> 2-6s -> 50% faster, so old in-editor values don't stick)
         [Tooltip("Seconds from first being stepped on until a top-floor block breaks")]
-        public float decayTopFloorSeconds = 2f;
+        public float topFloorDecaySeconds = 2f / 1.5f;
         [Tooltip("Seconds on the bottom floor; floors in between scale evenly")]
-        public float decayBottomFloorSeconds = 6f;
+        public float bottomFloorDecaySeconds = 6f / 1.5f;
 
         [Header("Power Ups (one orb per floor, each on its own timer)")]
-        // (Renamed when doubled from 6-18s to 3-9s so old in-editor values don't stick)
+        // (Renamed at each change, 6-18s -> 3-9s -> 2-6s, so old in-editor values don't stick)
         [Tooltip("Random delay before a floor's next orb appears (after round start, a grab, or a despawn)")]
-        public float orbSpawnDelayMin = 3f;
-        public float orbSpawnDelayMax = 9f;
+        public float orbSpawnDelayMinSeconds = 2f;
+        public float orbSpawnDelayMaxSeconds = 6f;
         [Tooltip("An orb nobody grabs vanishes after this many seconds")]
         public float orbLifetimeSeconds = 5f; // (renamed from powerUpLifetime=4 so the old value cannot stick)
         [Tooltip("How close (body center to orb) counts as touching it")]
@@ -128,6 +128,7 @@ namespace Friendslop.Game
             BuildWalls(); // local scenery, identical on every peer
             BuildFloorLights();
             BuildRoof();
+            BuildLava();
             PlaceDeathZone();
             RefreshPickupVisuals();
             RefreshCoinVisuals();
@@ -152,6 +153,7 @@ namespace Friendslop.Game
         {
             AnimatePickups();
             AnimateCoins();
+            AnimateLava();
             if (!IsSpawned) return;
 
             if (gameManager == null) gameManager = FindAnyObjectByType<GameManager>();
@@ -210,9 +212,9 @@ namespace Friendslop.Game
 
         public float DecaySecondsFor(Vector3 blockPosition)
         {
-            if (floorCount <= 1) return decayTopFloorSeconds;
+            if (floorCount <= 1) return topFloorDecaySeconds;
             float t = Mathf.Clamp01(LayerOf(blockPosition) / (float)(floorCount - 1));
-            return Mathf.Lerp(decayTopFloorSeconds, decayBottomFloorSeconds, t);
+            return Mathf.Lerp(topFloorDecaySeconds, bottomFloorDecaySeconds, t);
         }
 
         private bool wasPlaying;
@@ -369,7 +371,7 @@ namespace Friendslop.Game
         {
             EnsureSpawnTimers();
             if (floor >= 0 && floor < nextSpawnAt.Length)
-                nextSpawnAt[floor] = Time.time + Random.Range(orbSpawnDelayMin, orbSpawnDelayMax);
+                nextSpawnAt[floor] = Time.time + Random.Range(orbSpawnDelayMinSeconds, orbSpawnDelayMaxSeconds);
         }
 
         // ===================== Blocks =====================
@@ -526,10 +528,12 @@ namespace Friendslop.Game
                 block.ApplyAppearance();
         }
 
-        public void OnBlockBroken(BreakableBlock block)
+        public void OnBlockBroken(BreakableBlock block, ulong minerId)
         {
             brokenBlocks++;
             DropCoinsOn(block); // a coin sitting on it falls and is lost
+            // Only digging pays; decayed blocks pass NoMiner and earn nothing
+            if (minerId != BreakableBlock.NoMiner) UpgradeSystem.Instance?.AddMinedBlock(minerId);
         }
 
         public void ResetArena()
@@ -735,6 +739,106 @@ namespace Friendslop.Game
                     light.renderMode = LightRenderMode.Auto;
                 }
             }
+        }
+
+        [Header("Lava (under the bottom floor)")]
+        [Tooltip("How far below the bottom floor's blocks the lava sits; stays above the kill plane so you visibly sink in")]
+        public float lavaDepthBelowBottom = 2.5f;
+        [Tooltip("World meters one copy of the lava texture covers")]
+        public float lavaTileSize = 5f;
+        public float lavaFlowSpeed = 0.04f;
+        public float lavaGlow = 1.4f;
+        public Color lavaLightColor = new Color(1f, 0.4f, 0.1f);
+
+        private Material lavaMaterial;
+
+        // Purely visual (no collider): you fall through it into the death zone just below
+        private void BuildLava()
+        {
+            if (wallRoot == null) return;
+            float width = gridWidth * blockSize, depth = gridDepth * blockSize;
+            float y = -(floorCount - 1) * floorGap - blockHeight / 2f - lavaDepthBelowBottom;
+            y = Mathf.Max(y, KillPlaneY + 0.5f);
+
+            var lava = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            lava.name = "Lava";
+            Destroy(lava.GetComponent<Collider>());
+            lava.transform.SetParent(wallRoot, false);
+            lava.transform.position = new Vector3(0f, y, 0f);
+            lava.transform.rotation = Quaternion.Euler(90f, 0f, 0f); // visible face points up
+            lava.transform.localScale = new Vector3(width, depth, 1f);
+
+            var texture = CreateLavaTexture(128);
+            var glowTemplate = Resources.Load<Material>("Materials/GlowTemplate");
+            lavaMaterial = glowTemplate != null ? new Material(glowTemplate) : new Material(Shader.Find("Standard"));
+            lavaMaterial.name = "Lava";
+            lavaMaterial.color = Color.white;
+            lavaMaterial.mainTexture = texture;
+            lavaMaterial.mainTextureScale = new Vector2(width / lavaTileSize, depth / lavaTileSize);
+            lavaMaterial.SetFloat("_Glossiness", 0.6f);
+            lavaMaterial.EnableKeyword("_EMISSION");
+            lavaMaterial.SetTexture("_EmissionMap", texture); // glows in its own colors, crust stays dark
+            lavaMaterial.SetColor("_EmissionColor", Color.white * lavaGlow);
+            var r = lava.GetComponent<Renderer>();
+            r.sharedMaterial = lavaMaterial;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            // An orange glow coming up off it onto the bottom floor
+            for (int ix = -1; ix <= 1; ix += 2)
+            for (int iz = -1; iz <= 1; iz += 2)
+            {
+                var glow = new GameObject("LavaGlow").AddComponent<Light>();
+                glow.transform.SetParent(wallRoot, false);
+                glow.transform.position = new Vector3(ix * width / 4f, y + 0.8f, iz * depth / 4f);
+                glow.type = LightType.Point;
+                glow.color = lavaLightColor;
+                glow.intensity = 1.2f;
+                glow.range = 9f;
+                glow.shadows = LightShadows.None;
+            }
+        }
+
+        // Slowly drifting molten surface
+        private void AnimateLava()
+        {
+            if (lavaMaterial == null) return;
+            float t = Time.time * lavaFlowSpeed;
+            lavaMaterial.mainTextureOffset = new Vector2(t, t * 0.6f);
+        }
+
+        // Seamlessly tiling noise mapped to crust -> red -> orange -> yellow (no art needed)
+        private static Texture2D CreateLavaTexture(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "LavaNoise", wrapMode = TextureWrapMode.Repeat };
+            var crust = new Color(0.12f, 0.03f, 0.02f);
+            var red = new Color(0.6f, 0.07f, 0.01f);
+            var orange = new Color(1f, 0.38f, 0.02f);
+            var yellow = new Color(1f, 0.85f, 0.35f);
+            var pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float v = TileableNoise(x, y, size, 4f) * 0.65f + TileableNoise(x, y, size, 10f) * 0.35f;
+                Color c = v < 0.38f ? Color.Lerp(crust, red, Mathf.InverseLerp(0.25f, 0.38f, v))
+                        : v < 0.55f ? Color.Lerp(red, orange, Mathf.InverseLerp(0.38f, 0.55f, v))
+                        : Color.Lerp(orange, yellow, Mathf.InverseLerp(0.55f, 0.75f, v));
+                pixels[y * size + x] = c;
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(true);
+            return tex;
+        }
+
+        // Perlin blended across the edges so the texture repeats without seams
+        private static float TileableNoise(int x, int y, int size, float frequency)
+        {
+            float f = frequency / size;
+            float u = x / (float)size, v = y / (float)size;
+            float a = Mathf.PerlinNoise(x * f, y * f);
+            float b = Mathf.PerlinNoise((x - size) * f + 100f, y * f);
+            float c = Mathf.PerlinNoise(x * f, (y - size) * f + 100f);
+            float d = Mathf.PerlinNoise((x - size) * f + 100f, (y - size) * f + 100f);
+            return Mathf.Lerp(Mathf.Lerp(a, b, u), Mathf.Lerp(c, d, u), v);
         }
 
         private void PanoramaPanel(string name, Vector3 center, float yaw, float width, float height, Texture2D texture, int quarter)

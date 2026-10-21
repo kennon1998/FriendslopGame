@@ -15,6 +15,10 @@ namespace Friendslop.Audio
         ReverseControls,
         IceFloor,
         SpeedBoost,
+        Bat,            // you got the bat
+        BatHit,         // someone got launched (positional)
+        SuperJump,
+        LongShovel,
         OrbSpawn,
         OrbVanish,
         BlockBreak,
@@ -79,6 +83,9 @@ namespace Friendslop.Audio
             PowerUpType.ReverseControls => Sound.ReverseControls,
             PowerUpType.IceFloor => Sound.IceFloor,
             PowerUpType.SpeedBoost => Sound.SpeedBoost,
+            PowerUpType.Bat => Sound.Bat,
+            PowerUpType.SuperJump => Sound.SuperJump,
+            PowerUpType.LongShovel => Sound.LongShovel,
             _ => Sound.Grab,
         };
 
@@ -167,6 +174,18 @@ namespace Friendslop.Audio
 
                 case Sound.SpeedBoost: // quick zip upward
                     return Tone(300f, 1600f, 0.3f, Wave.Saw, 0.25f);
+
+                case Sound.Bat: // two swishes through the air
+                    return Mix(Noise(0.14f, 0.4f, lowpass: 0.2f, attack: 0.5f), Delay(Noise(0.14f, 0.45f, lowpass: 0.25f, attack: 0.5f), 0.18f));
+
+                case Sound.BatHit: // cartoon BONK: wooden knock plus a falling boing
+                    return Mix(Noise(0.06f, 0.8f, lowpass: 0.35f), Tone(320f, 160f, 0.08f, Wave.Square, 0.3f), Tone(900f, 300f, 0.35f, Wave.Sine, 0.35f, vibratoHz: 18f, vibratoDepth: 0.1f));
+
+                case Sound.SuperJump: // springy boing upward
+                    return Tone(180f, 720f, 0.4f, Wave.Sine, 0.45f, vibratoHz: 14f, vibratoDepth: 0.12f);
+
+                case Sound.LongShovel: // stretchy rising slide
+                    return Mix(Tone(150f, 1200f, 0.7f, Wave.Triangle, 0.3f), Tone(300f, 2400f, 0.7f, Wave.Sine, 0.12f));
 
                 case Sound.OrbSpawn: // soft ping
                     return Note(1175f, 0.35f, 0f, 0.35f);

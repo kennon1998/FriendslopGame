@@ -202,6 +202,12 @@ namespace Friendslop.UI
                 eliminatedText.gameObject.SetActive(false);
                 resultHideAt = 0f;
             }
+
+            if (copyLabelResetAt > 0f && Time.time > copyLabelResetAt && copyCodeLabel != null)
+            {
+                copyCodeLabel.text = "COPY";
+                copyLabelResetAt = 0f;
+            }
         }
 
         // ----- Round results -----
@@ -310,7 +316,7 @@ namespace Friendslop.UI
                 string code = await networkSetup.HostOnlineAsync();
                 GUIUtility.systemCopyBuffer = code;
                 ShowPanel(lobbyPanel);
-                SetJoinCode($"Join code: <b>{code}</b>\n<size=60%>(copied - send it to your friend)</size>");
+                SetJoinCode($"Join code: <b>{code}</b>\n<size=60%>(copied - send it to your friend)</size>", code);
                 SetStatus("");
             }
             catch (System.Exception e)
@@ -381,7 +387,10 @@ namespace Friendslop.UI
         private void ShowClientLobby()
         {
             ShowPanel(lobbyPanel);
-            SetJoinCode(networkSetup.Session != null ? $"In game {networkSetup.Session.Code}\n<size=60%>Waiting for the host to start</size>" : "Waiting for the host to start");
+            if (networkSetup.Session != null)
+                SetJoinCode($"In game {networkSetup.Session.Code}\n<size=60%>Waiting for the host to start</size>", networkSetup.Session.Code);
+            else
+                SetJoinCode("Waiting for the host to start");
             if (startGameButton != null)
                 startGameButton.gameObject.SetActive(false);
         }
@@ -399,11 +408,83 @@ namespace Friendslop.UI
             if (statusText != null) statusText.text = message;
         }
 
-        private void SetJoinCode(string message)
+        // ----- Join code box (tan backing + copy button) -----
+
+        private static readonly Vector2 JoinCodePosition = new Vector2(0f, -150f);
+        private static readonly Color CodeBoxTan = new Color(0.82f, 0.71f, 0.55f, 0.95f);
+        private static readonly Color CodeTextBrown = new Color(0.22f, 0.14f, 0.07f);
+
+        private Image joinCodeBox;
+        private Button copyCodeButton;
+        private TextMeshProUGUI copyCodeLabel;
+        private string copyableCode;
+        private float copyLabelResetAt;
+
+        // copyCode is what the Copy button puts on the clipboard; null hides the box and button
+        private void SetJoinCode(string message, string copyCode = null)
         {
-            if (joinCodeText == null && lobbyPanel != null)
-                joinCodeText = CreateLabel(lobbyPanel.transform, "JoinCodeText", new Vector2(0f, -150f), 40);
-            if (joinCodeText != null) joinCodeText.text = message;
+            if (lobbyPanel == null) return;
+            if (joinCodeText == null)
+            {
+                CreateJoinCodeBox();
+                joinCodeText = CreateLabel(lobbyPanel.transform, "JoinCodeText", JoinCodePosition, 40);
+                CreateCopyButton();
+            }
+
+            joinCodeText.text = message;
+            copyableCode = string.IsNullOrEmpty(copyCode) ? null : copyCode;
+            bool showBox = copyableCode != null;
+            joinCodeText.color = showBox ? CodeTextBrown : Color.white;
+            joinCodeBox.gameObject.SetActive(showBox);
+            copyCodeButton.gameObject.SetActive(showBox);
+            if (!showBox) return;
+
+            // Size the tan box to hug the text, then park the button just right of it
+            Vector2 textSize = joinCodeText.GetPreferredValues(message);
+            var boxRect = (RectTransform)joinCodeBox.transform;
+            boxRect.sizeDelta = new Vector2(textSize.x + 48f, textSize.y + 24f);
+            var buttonRect = (RectTransform)copyCodeButton.transform;
+            buttonRect.anchoredPosition = JoinCodePosition + new Vector2(boxRect.sizeDelta.x / 2f + 16f + buttonRect.sizeDelta.x / 2f, 0f);
+            copyCodeLabel.text = "COPY";
+        }
+
+        private void CreateJoinCodeBox()
+        {
+            var go = new GameObject("JoinCodeBox", typeof(RectTransform));
+            go.transform.SetParent(lobbyPanel.transform, false);
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = JoinCodePosition;
+            joinCodeBox = go.AddComponent<Image>();
+            joinCodeBox.color = CodeBoxTan;
+            joinCodeBox.raycastTarget = false;
+        }
+
+        private void CreateCopyButton()
+        {
+            var go = new GameObject("CopyCodeButton", typeof(RectTransform));
+            go.transform.SetParent(lobbyPanel.transform, false);
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(130f, 52f);
+            var image = go.AddComponent<Image>();
+            image.color = CodeBoxTan;
+            copyCodeButton = go.AddComponent<Button>();
+            copyCodeButton.targetGraphic = image;
+            copyCodeButton.onClick.AddListener(OnCopyCodeClicked);
+
+            copyCodeLabel = CreateLabel(go.transform, "Label", Vector2.zero, 26);
+            ((RectTransform)copyCodeLabel.transform).sizeDelta = rect.sizeDelta;
+            copyCodeLabel.color = CodeTextBrown;
+            copyCodeLabel.fontStyle = FontStyles.Bold;
+        }
+
+        private void OnCopyCodeClicked()
+        {
+            if (copyableCode == null) return;
+            GUIUtility.systemCopyBuffer = copyableCode;
+            copyCodeLabel.text = "COPIED!";
+            copyLabelResetAt = Time.time + 1.5f;
         }
 
         private static TextMeshProUGUI CreateLabel(Transform parent, string name, Vector2 position, float size)

@@ -30,7 +30,10 @@ namespace Friendslop.Player
         public float bodyRadius = 0.3f;
         public float bodyHeight = 1.2f;
 
-        public float DigReach => (shovelType != null ? shovelType.digRange : 2.5f) + reachBonus;
+        // Owner side (highlight + aim); the server uses ServerDigReach
+        public float DigReach => ReachFor(HasEffect(Game.PowerUpType.LongShovel));
+        private float ReachFor(bool longShovel) =>
+            longShovel ? Game.PowerUps.LongShovelReach : (shovelType != null ? shovelType.digRange : 2.5f) + reachBonus;
 
         // The shovel this machine controls; the camera and view model follow it
         public static ShovelController Local { get; private set; }
@@ -260,12 +263,20 @@ namespace Friendslop.Player
             if (Input.GetButtonDown("Jump") && isGrounded)
             {
                 float jumpForce = (shovelType != null ? shovelType.jumpForce : 6f) * JumpUpgradeMultiplier;
+                if (HasEffect(Game.PowerUpType.SuperJump))
+                {
+                    jumpForce *= Game.PowerUps.SuperJumpMultiplier;
+                    Audio.SoundFx.Play2D(Audio.Sound.SuperJump, 0.5f, Random.Range(0.95f, 1.1f));
+                }
                 rb.AddForce(Vector3.up * jumpForce, ForceMode.Impulse);
             }
         }
 
         private void ApplyMovement()
         {
+            // Just got batted: no steering for a moment, or the launch would be cancelled instantly
+            if (Time.time < launchedUntil) return;
+
             float speed = (shovelType != null ? shovelType.moveSpeed : 6f) * speedMultiplier * CurrentBuffMultiplier;
             Vector3 targetVelocity = moveInput * speed;
             Vector3 velocityChange = targetVelocity - new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
@@ -403,6 +414,21 @@ namespace Friendslop.Player
             if (shovelType == null || !DiggingAllowed) return;
             if (Time.time - lastDigTime < DigCooldown) return;
 
+            // Bat: swinging at a nearby cat hits them instead of digging
+            if (HasEffect(Game.PowerUpType.Bat) && Time.time - lastBatTime >= Game.PowerUps.BatCooldown)
+            {
+                var victim = FindPlayer(EyePosition, AimDirection(), Game.PowerUps.BatReach);
+                if (victim != null)
+                {
+                    lastDigTime = lastBatTime = Time.time;
+                    netIsDigging.Value = true;
+                    OnDig?.Invoke();
+                    BatHitServerRpc(victim.OwnerClientId);
+                    StartCoroutine(ResetDigFlag());
+                    return;
+                }
+            }
+
             lastDigTime = Time.time;
             netIsDigging.Value = true;
             OnDig?.Invoke();
@@ -439,10 +465,10 @@ namespace Friendslop.Player
             direction = direction.sqrMagnitude > 0f ? direction.normalized : Vector3.down;
 
             // Looks through players (including our own capsule) to the first block
-            var block = FindBlock(origin, direction, DigReach);
+            var block = FindBlock(origin, direction, ReachFor(ServerHasEffect(Game.PowerUpType.LongShovel)));
             if (block == null) return;
 
-            block.BreakBlock();
+            block.BreakBlock(OwnerClientId);
             if (radius > 1)
                 BreakNeighbors(block.transform.position, radius);
 
@@ -463,7 +489,7 @@ namespace Friendslop.Player
                 foreach (var col in Physics.OverlapSphere(center + step * i, 0.3f))
                 {
                     var next = col.GetComponent<Game.BreakableBlock>();
-                    if (next != null) next.BreakBlock();
+                    if (next != null) next.BreakBlock(OwnerClientId);
                 }
             }
         }
@@ -498,7 +524,7 @@ namespace Friendslop.Player
                     foreach (var col in hits)
                     {
                         var block = col.GetComponent<Game.BreakableBlock>();
-                        if (block != null) block.BreakBlock();
+                        if (block != null) block.BreakBlock(OwnerClientId);
                     }
                 }
             }
@@ -549,7 +575,9 @@ namespace Friendslop.Player
         // everyone uses them for visuals (mud on slowed players, the glowing Big Dig shovel).
 
         private readonly Dictionary<Game.PowerUpType, float> effectEndsAt = new();
-        private float serverBigDigEndsAt; // server only: dig radius is decided there
+        // Server only: effects whose rules the server enforces (dig radius, reach, bat hits)
+        private readonly Dictionary<Game.PowerUpType, float> serverEffectEndsAt = new();
+        private bool ServerHasEffect(Game.PowerUpType type) => serverEffectEndsAt.TryGetValue(type, out float end) && Time.time < end;
 
         public bool HasEffect(Game.PowerUpType type) => effectEndsAt.TryGetValue(type, out float end) && Time.time < end;
         public float EffectTimeLeft(Game.PowerUpType type) => effectEndsAt.TryGetValue(type, out float end) ? Mathf.Max(0f, end - Time.time) : 0f;
@@ -621,15 +649,70 @@ namespace Friendslop.Player
             }
         }
 
-        // Server-side part of an effect (only Big Dig needs one)
+        // Server-side part of a self effect (the grabber's own power-ups)
         public void ApplyPowerUpOnServer(Game.PowerUpType type, float duration)
         {
-            if (type == Game.PowerUpType.BigDig)
-                serverBigDigEndsAt = Time.time + duration;
+            serverEffectEndsAt[type] = Time.time + duration;
         }
 
         private int ServerDigRadius => Mathf.Min(Game.PowerUps.MaxDigRadius,
-            (shovelType != null ? shovelType.digRadius : 1) + (Time.time < serverBigDigEndsAt ? Game.PowerUps.BigDigRadiusBonus : 0));
+            (shovelType != null ? shovelType.digRadius : 1) + (ServerHasEffect(Game.PowerUpType.BigDig) ? Game.PowerUps.BigDigRadiusBonus : 0));
+
+        // --- Bat ---
+
+        private float lastBatTime = -100f;       // owner: local swing cooldown
+        private float serverLastBatTime = -100f; // server: the cooldown that counts
+        private float launchedUntil;             // owner: no steering until then
+
+        // First other cat along the aim ray, within range
+        private ShovelController FindPlayer(Vector3 origin, Vector3 direction, float range)
+        {
+            int count = Physics.RaycastNonAlloc(origin, direction, HitBuffer, range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            System.Array.Sort(HitBuffer, 0, count, ByDistance);
+            for (int i = 0; i < count; i++)
+            {
+                var col = HitBuffer[i].collider;
+                if (col.attachedRigidbody == rb) continue; // ourselves
+                var other = col.GetComponentInParent<ShovelController>();
+                if (other != null) return other;
+                if (col.GetComponent<Game.BreakableBlock>() != null) return null; // a block is in the way
+            }
+            return null;
+        }
+
+        // The client only names a target; the server checks the bat, range, cooldown and that
+        // the target is alive, then decides the launch velocity itself
+        [ServerRpc]
+        private void BatHitServerRpc(ulong targetClientId)
+        {
+            if (!ServerHasEffect(Game.PowerUpType.Bat) || !DiggingAllowed) return;
+            if (targetClientId == OwnerClientId) return;
+            if (Time.time - serverLastBatTime < Game.PowerUps.BatCooldown * 0.8f) return; // a little slack for lag
+            if (!NetworkManager.ConnectedClients.TryGetValue(targetClientId, out var client) || client.PlayerObject == null) return;
+            if (gameManager != null && !gameManager.IsPlayerAlive(targetClientId)) return;
+
+            var target = client.PlayerObject.GetComponent<ShovelController>();
+            if (target == null) return;
+            Vector3 delta = target.transform.position - transform.position;
+            if (delta.magnitude > Game.PowerUps.BatReach + 1.5f) return; // positions lag a bit behind
+
+            serverLastBatTime = Time.time;
+            Vector3 flat = new Vector3(delta.x, 0f, delta.z);
+            if (flat.sqrMagnitude < 0.01f) flat = transform.forward;
+            Vector3 velocity = flat.normalized * Game.PowerUps.BatLaunchSpeed + Vector3.up * Game.PowerUps.BatLaunchUp;
+            target.LaunchClientRpc(velocity);
+            Debug.Log($"[Friendslop] {gameManager?.NameOf(OwnerClientId)} batted {gameManager?.NameOf(targetClientId)}");
+        }
+
+        // Everyone hears the bonk; only the victim's own machine moves them (movement is owner-authoritative)
+        [ClientRpc]
+        private void LaunchClientRpc(Vector3 velocity)
+        {
+            Audio.SoundFx.PlayAt(Audio.Sound.BatHit, transform.position + Vector3.up * (bodyHeight / 2f));
+            if (!IsOwner) return;
+            rb.linearVelocity = velocity;
+            launchedUntil = Time.time + Game.PowerUps.BatStunSeconds;
+        }
 
         // --- Visuals, on every peer ---
 
@@ -655,8 +738,15 @@ namespace Friendslop.Player
                 locomotion = modelGen.ModelRoot.GetComponentInChildren<ModelLocomotion>();
             if (locomotion != null) locomotion.rateScale = slowed ? 0.45f : 1f;
 
-            // Big Dig: the carried shovel (and the first-person one) glows
-            bool glowing = HasEffect(Game.PowerUpType.BigDig);
+            // Big Dig / Long Shovel / Bat: the carried shovel (and the first-person one) glows in that power-up's color
+            bool glowing = false;
+            foreach (var type in GlowingEffects)
+            {
+                if (!HasEffect(type)) continue;
+                glowing = true;
+                glowColor = Game.PowerUps.Get(type).color;
+                break;
+            }
             if (glowing != glowApplied)
             {
                 SetShovelGlow(glowing);
@@ -679,7 +769,8 @@ namespace Friendslop.Player
         }
 
         private readonly List<Renderer> glowRenderers = new();
-        private static readonly Color GlowColor = new Color(1f, 0.8f, 0.2f);
+        private static readonly Game.PowerUpType[] GlowingEffects = { Game.PowerUpType.Bat, Game.PowerUpType.LongShovel, Game.PowerUpType.BigDig };
+        private Color glowColor = new Color(1f, 0.8f, 0.2f);
 
         private void SetShovelGlow(bool on)
         {
@@ -701,7 +792,7 @@ namespace Friendslop.Player
                 if (on)
                 {
                     mat.EnableKeyword("_EMISSION");
-                    mat.SetColor("_EmissionColor", GlowColor * 3f);
+                    mat.SetColor("_EmissionColor", glowColor * 3f);
                 }
                 else
                 {
@@ -715,7 +806,7 @@ namespace Friendslop.Player
         {
             float pulse = 2.5f + Mathf.Sin(Time.time * 8f) * 1f;
             foreach (var r in glowRenderers)
-                if (r != null) r.material.SetColor("_EmissionColor", GlowColor * pulse);
+                if (r != null) r.material.SetColor("_EmissionColor", glowColor * pulse);
         }
 
         private int pendingPickupClaim = -1;

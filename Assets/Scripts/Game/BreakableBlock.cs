@@ -180,11 +180,14 @@ namespace Friendslop.Game
             }
         }
 
-        public void BreakBlock()
+        public const ulong NoMiner = ulong.MaxValue;
+
+        // minerId: the player whose dig broke it (earns mining coins); NoMiner for decay and the like
+        public void BreakBlock(ulong minerId = NoMiner)
         {
             if (!IsServer || netBroken.Value) return;
             netBroken.Value = true;
-            if (ArenaManager.Instance != null) ArenaManager.Instance.OnBlockBroken(this);
+            if (ArenaManager.Instance != null) ArenaManager.Instance.OnBlockBroken(this, minerId);
         }
 
         // Earthquake: a short hard rattle in place (local and cosmetic)

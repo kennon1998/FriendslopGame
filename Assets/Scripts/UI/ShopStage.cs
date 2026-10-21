@@ -19,9 +19,10 @@ namespace Friendslop.UI
 
         [Tooltip("Where the shop room is built (far from the arena, so nothing in it is ever seen)")]
         public Vector3 origin = new Vector3(0f, 400f, 0f);
-        public float fieldOfView = 50f;
-        public Vector3 cameraOffset = new Vector3(0f, 1.75f, -2.8f);
-        public Vector3 lookAtOffset = new Vector3(0f, 1.38f, 1.0f);
+        // Framed so a 4.2m Barkley's head fits above the counter while the offers stay above the cards
+        public float fieldOfView = 55f;
+        public Vector3 cameraOffset = new Vector3(0f, 2.5f, -4f);
+        public Vector3 lookAtOffset = new Vector3(0f, 2.06f, 1.0f);
 
         private ShopAssets assets;
         private bool assetsChecked;
@@ -277,14 +278,18 @@ namespace Friendslop.UI
             // Plank lines across the floor
             for (float x = -4.4f; x <= 4.4f; x += 0.55f)
                 Block("Plank", new Vector3(x, 0.002f, 0.6f), new Vector3(0.02f, 0.002f, 8.2f), floorColor * 0.82f);
-            Block("BackWall", new Vector3(0f, 2f, 3.55f), new Vector3(9.2f, 4f, 0.1f), wallColor);
-            Block("LeftWall", new Vector3(-4.6f, 2f, 0.6f), new Vector3(0.1f, 4f, 8.2f), wallColor * 0.95f);
-            Block("RightWall", new Vector3(4.6f, 2f, 0.6f), new Vector3(0.1f, 4f, 8.2f), wallColor * 0.95f);
+            float h = RoomHeight;
+            Block("BackWall", new Vector3(0f, h / 2f, 3.55f), new Vector3(9.2f, h, 0.1f), wallColor);
+            Block("LeftWall", new Vector3(-4.6f, h / 2f, 0.6f), new Vector3(0.1f, h, 8.2f), wallColor * 0.95f);
+            Block("RightWall", new Vector3(4.6f, h / 2f, 0.6f), new Vector3(0.1f, h, 8.2f), wallColor * 0.95f);
             Block("BackWainscot", new Vector3(0f, 0.5f, 3.49f), new Vector3(9.2f, 1f, 0.04f), trimColor);
             Block("LeftWainscot", new Vector3(-4.54f, 0.5f, 0.6f), new Vector3(0.04f, 1f, 8.2f), trimColor);
             Block("RightWainscot", new Vector3(4.54f, 0.5f, 0.6f), new Vector3(0.04f, 1f, 8.2f), trimColor);
-            Block("Ceiling", new Vector3(0f, 4.05f, 0.6f), new Vector3(9.2f, 0.1f, 8.2f), new Color(0.85f, 0.75f, 0.6f));
+            Block("Ceiling", new Vector3(0f, h + 0.05f, 0.6f), new Vector3(9.2f, 0.1f, 8.2f), new Color(0.85f, 0.75f, 0.6f));
         }
+
+        // Tall enough for Barkley's head with some headroom
+        private float RoomHeight => Mathf.Max(4f, assets.dogHeightMeters + 0.8f);
 
         private void Block(string name, Vector3 local, Vector3 size, Color color)
         {
@@ -297,7 +302,7 @@ namespace Friendslop.UI
         {
             var go = new GameObject("ShopSign");
             go.transform.SetParent(room, false);
-            go.transform.localPosition = new Vector3(0f, 3.35f, 3.45f);
+            go.transform.localPosition = new Vector3(0f, RoomHeight - 0.65f, 3.45f);
             go.transform.localRotation = Quaternion.identity; // text faces -Z, toward the camera
             var text = go.AddComponent<TextMeshPro>();
             var font = Resources.Load<TMP_FontAsset>("Fonts & Materials/Bangers SDF");
@@ -317,7 +322,9 @@ namespace Friendslop.UI
             // Warm pendant lamps over the counter and a soft fill from the door
             foreach (float x in new[] { -1.2f, 1.2f })
             {
-                var cord = UpgradeFx.Part(room, PrimitiveType.Cylinder, new Color(0.15f, 0.12f, 0.1f), UpgradeFx.Look.Plain, new Vector3(x, 3.6f, 0.9f), Vector3.zero, new Vector3(0.02f, 0.45f, 0.02f));
+                // Cord runs from the bulb up to the ceiling, however tall the room is
+                float cordLength = RoomHeight - 3.05f;
+                var cord = UpgradeFx.Part(room, PrimitiveType.Cylinder, new Color(0.15f, 0.12f, 0.1f), UpgradeFx.Look.Plain, new Vector3(x, 3.05f + cordLength / 2f, 0.9f), Vector3.zero, new Vector3(0.02f, cordLength / 2f, 0.02f));
                 cord.name = "LampCord";
                 UpgradeFx.Part(room, PrimitiveType.Sphere, new Color(1f, 0.85f, 0.6f), UpgradeFx.Look.Glow, new Vector3(x, 3.05f, 0.9f), Vector3.zero, Vector3.one * 0.28f).name = "LampBulb";
                 var lamp = new GameObject("Lamp").AddComponent<Light>();
@@ -396,7 +403,7 @@ namespace Friendslop.UI
             yield return null;
             if (dog == null) yield break;
             var b = WorldBounds(dog);
-            if (b.size.y > 0.01f) dog.localScale *= Mathf.Max(0.3f, assets.dogHeight) / b.size.y;
+            if (b.size.y > 0.01f) dog.localScale *= Mathf.Max(0.3f, assets.dogHeightMeters) / b.size.y;
             b = WorldBounds(dog);
             // Stands on the floor facing us, his nose just behind the counter (his tail can go
             // through the back wall; the wall hides it)
