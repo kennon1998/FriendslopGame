@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using Unity.Netcode;
 
 namespace Friendslop.Game
@@ -56,7 +56,7 @@ namespace Friendslop.Game
         {
             if (blockRenderer == null) return;
 
-            var arena = FindFirstObjectByType<ArenaManager>();
+            var arena = ArenaManager.Instance != null ? ArenaManager.Instance : FindAnyObjectByType<ArenaManager>();
             var mat = arena != null ? arena.GetBlockMaterial(restPosition) : null;
             if (mat == null)
             {
@@ -69,8 +69,15 @@ namespace Friendslop.Game
             SetTint(blockRenderer, RestTint);
         }
 
+        // Plain white = use the shared material untouched. Clearing the property block lets
+        // GPU instancing batch the block; only highlighted/crumbling/flat-colored ones get a tint.
         private void SetTint(Renderer target, Color color)
         {
+            if (color == Color.white)
+            {
+                target.SetPropertyBlock(null);
+                return;
+            }
             props.SetColor(ColorId, color);
             target.SetPropertyBlock(props);
         }
@@ -141,7 +148,7 @@ namespace Friendslop.Game
         {
             if (!IsServer || netBroken.Value) return;
             netBroken.Value = true;
-            FindFirstObjectByType<ArenaManager>()?.OnBlockBroken();
+            if (ArenaManager.Instance != null) ArenaManager.Instance.OnBlockBroken();
         }
 
         private System.Collections.IEnumerator BreakAnimation()

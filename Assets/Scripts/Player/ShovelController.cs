@@ -300,13 +300,17 @@ namespace Friendslop.Player
         private Game.BreakableBlock targetBlock;
 
         // Same ray the server uses, so the highlighted block is exactly what a dig will hit
+        // Shared hit buffer: these casts run every frame, so avoid allocating new arrays
+        private static readonly RaycastHit[] HitBuffer = new RaycastHit[32];
+        private static readonly IComparer<RaycastHit> ByDistance = Comparer<RaycastHit>.Create((a, b) => a.distance.CompareTo(b.distance));
+
         private static Game.BreakableBlock FindBlock(Vector3 origin, Vector3 direction, float range)
         {
-            var hits = Physics.RaycastAll(origin, direction, range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
-            foreach (var hit in hits)
+            int count = Physics.RaycastNonAlloc(origin, direction, HitBuffer, range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            System.Array.Sort(HitBuffer, 0, count, ByDistance);
+            for (int i = 0; i < count; i++)
             {
-                var block = hit.collider.GetComponent<Game.BreakableBlock>();
+                var block = HitBuffer[i].collider.GetComponent<Game.BreakableBlock>();
                 if (block != null) return block;
             }
             return null;
@@ -323,10 +327,11 @@ namespace Friendslop.Player
             Vector3 camFwd = cam.transform.forward;
             Vector3 aimPoint = camPos + camFwd * 30f;
 
-            var hits = Physics.RaycastAll(camPos, camFwd, 30f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            int count = Physics.RaycastNonAlloc(camPos, camFwd, HitBuffer, 30f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             float best = float.MaxValue;
-            foreach (var hit in hits)
+            for (int i = 0; i < count; i++)
             {
+                var hit = HitBuffer[i];
                 if (hit.collider.attachedRigidbody == rb) continue; // our own body
                 if (hit.distance < best) { best = hit.distance; aimPoint = hit.point + camFwd * 0.05f; }
             }

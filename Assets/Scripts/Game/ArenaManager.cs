@@ -98,6 +98,8 @@ namespace Friendslop.Game
         private class OrbVisual
         {
             public GameObject root;
+            public Renderer[] renderers; // cached: looked up once, not every frame
+            public Light light;
             public float expiresAt;
             public float blinkPhase;
         }
@@ -195,6 +197,7 @@ namespace Friendslop.Game
         private readonly Dictionary<BreakableBlock, float> decay = new();
         private readonly HashSet<BreakableBlock> stoodOn = new();
         private readonly List<BreakableBlock> finished = new();
+        private readonly List<BreakableBlock> decayKeys = new();
 
         public float DecaySecondsFor(Vector3 blockPosition)
         {
@@ -228,8 +231,9 @@ namespace Friendslop.Game
             if (!playing) return; // timers pause during the countdown and between rounds
 
             finished.Clear();
-            var keys = new List<BreakableBlock>(decay.Keys);
-            foreach (var block in keys)
+            decayKeys.Clear();
+            decayKeys.AddRange(decay.Keys); // reused list: no garbage every frame
+            foreach (var block in decayKeys)
             {
                 if (block == null || block.IsBroken) { finished.Add(block); continue; }
 
@@ -345,18 +349,17 @@ namespace Friendslop.Game
         private int LayerOf(Vector3 position) =>
             Mathf.Clamp(Mathf.RoundToInt(-position.y / floorGap), 0, int.MaxValue);
 
+        private static bool IsEvenCell(Vector3 position) =>
+            ((Mathf.FloorToInt(position.x) + Mathf.FloorToInt(position.z)) & 1) == 0;
+
         // Deterministic from position so clients can color blocks without it being synced.
-        // With textures this is just a subtle checker tint; without, the old flat layer colors.
+        // Textured blocks return white: their checker shade is baked into a second shared
+        // material, so no per-block tint is needed and GPU instancing can batch them.
+        // Without textures this is the old flat layer colors.
         public Color GetBlockColor(Vector3 position)
         {
-            int ix = Mathf.FloorToInt(position.x);
-            int iz = Mathf.FloorToInt(position.z);
-            bool even = ((ix + iz) & 1) == 0;
-
-            if (GetMaterials().Length > 0)
-                return even ? Color.white : new Color(0.88f, 0.88f, 0.88f);
-
-            return layerColors[LayerOf(position) % layerColors.Length] * (even ? 1f : 0.85f);
+            if (GetMaterials().Length > 0) return Color.white;
+            return layerColors[LayerOf(position) % layerColors.Length] * (IsEvenCell(position) ? 1f : 0.85f);
         }
 
         // Texture rotates each level (round); each floor is offset so they never match
@@ -365,8 +368,10 @@ namespace Friendslop.Game
             var materials = GetMaterials();
             if (materials.Length == 0) return null;
             int index = (level.Value + LayerOf(position)) % materials.Length;
-            return materials[index];
+            return IsEvenCell(position) ? materials[index] : blockMaterialsDark[index];
         }
+
+        private Material[] blockMaterialsDark;
 
         public void SetLevel(int newLevel)
         {
@@ -391,6 +396,7 @@ namespace Friendslop.Game
             var template = Resources.Load<Material>("Materials/BlockTemplate");
 
             blockMaterials = new Material[albedos.Count];
+            blockMaterialsDark = new Material[albedos.Count];
             for (int i = 0; i < albedos.Count; i++)
             {
                 var mat = template != null ? new Material(template) : new Material(Shader.Find("Standard"));
@@ -409,7 +415,13 @@ namespace Friendslop.Game
                 {
                     mat.DisableKeyword("_NORMALMAP");
                 }
+                mat.color = Color.white;
+                mat.enableInstancing = true; // 2000 blocks draw in a few batches instead of 2000 calls
                 blockMaterials[i] = mat;
+
+                var dark = new Material(mat) { name = mat.name + "_dark", color = new Color(0.88f, 0.88f, 0.88f) };
+                dark.enableInstancing = true;
+                blockMaterialsDark[i] = dark;
             }
             return blockMaterials;
         }
@@ -699,7 +711,14 @@ namespace Friendslop.Game
                 alive.Add(orb.id);
                 if (!orbVisuals.ContainsKey(orb.id))
                 {
-                    orbVisuals[orb.id] = new OrbVisual { root = CreatePickupVisual(orb.position, orb.Type), expiresAt = orb.expiresAt };
+                    var root = CreatePickupVisual(orb.position, orb.Type);
+                    orbVisuals[orb.id] = new OrbVisual
+                    {
+                        root = root,
+                        renderers = root.GetComponentsInChildren<Renderer>(),
+                        light = root.GetComponent<Light>(),
+                        expiresAt = orb.expiresAt,
+                    };
                     Audio.SoundFx.PlayAt(Audio.Sound.OrbSpawn, orb.position, 0.7f);
                 }
             }
@@ -779,9 +798,8 @@ namespace Friendslop.Game
                     v.blinkPhase += Time.deltaTime * Mathf.Lerp(4f, 16f, urgency);
                     visible = (v.blinkPhase % 1f) < 0.5f;
                 }
-                foreach (var r in v.root.GetComponentsInChildren<Renderer>()) r.enabled = visible;
-                var light = v.root.GetComponent<Light>();
-                if (light != null) light.enabled = visible;
+                foreach (var r in v.renderers) if (r != null) r.enabled = visible;
+                if (v.light != null) v.light.enabled = visible;
 
                 root.Rotate(0f, 45f * Time.deltaTime, 0f, Space.World); // slow spin
                 if (root.childCount > 0)

@@ -40,6 +40,7 @@ namespace Friendslop.Game
                 PlayerPrefs.SetInt(Prefix + "Quality", value);
                 QualitySettings.SetQualityLevel(QualityLevel, true);
                 QualitySettings.vSyncCount = VSync ? 1 : 0; // quality presets carry their own vsync
+                ApplyShadows();                             // ...and their own shadow settings
             }
         }
 
@@ -47,6 +48,34 @@ namespace Friendslop.Game
         {
             get => PlayerPrefs.GetInt(Prefix + "VSync", 1) == 1;
             set { PlayerPrefs.SetInt(Prefix + "VSync", value ? 1 : 0); QualitySettings.vSyncCount = value ? 1 : 0; }
+        }
+
+        // 0 = unlimited. Ignored by Unity while V-Sync is on (the monitor sets the pace then).
+        public static readonly int[] FrameLimitOptions = { 0, 30, 60, 120, 144, 165, 240 };
+
+        public static int FrameLimit
+        {
+            get => PlayerPrefs.GetInt(Prefix + "FrameLimit", 0);
+            set { PlayerPrefs.SetInt(Prefix + "FrameLimit", Mathf.Max(0, value)); Application.targetFrameRate = value > 0 ? value : -1; }
+        }
+
+        public static bool ShowFps
+        {
+            get => PlayerPrefs.GetInt(Prefix + "ShowFps", 0) == 1;
+            set => PlayerPrefs.SetInt(Prefix + "ShowFps", value ? 1 : 0);
+        }
+
+        // Real-time shadows are the biggest graphics cost with 2000 blocks
+        public static bool Shadows
+        {
+            get => PlayerPrefs.GetInt(Prefix + "Shadows", 1) == 1;
+            set { PlayerPrefs.SetInt(Prefix + "Shadows", value ? 1 : 0); ApplyShadows(); }
+        }
+
+        private static void ApplyShadows()
+        {
+            QualitySettings.shadows = Shadows ? ShadowQuality.All : ShadowQuality.Disable;
+            if (Shadows) QualitySettings.shadowDistance = 45f; // the arena fits; no need to shadow further
         }
 
         public static bool Fullscreen
@@ -65,6 +94,8 @@ namespace Friendslop.Game
             AudioListener.volume = MasterVolume;
             QualitySettings.SetQualityLevel(QualityLevel, true);
             QualitySettings.vSyncCount = VSync ? 1 : 0;
+            ApplyShadows();
+            Application.targetFrameRate = FrameLimit > 0 ? FrameLimit : -1;
         }
 
         public static void Save() => PlayerPrefs.Save();
@@ -72,11 +103,13 @@ namespace Friendslop.Game
         // Back to the defaults above (fullscreen is left as it is)
         public static void ResetToDefaults()
         {
-            foreach (var key in new[] { "MasterVolume", "EffectsVolume", "MouseSensitivity", "FieldOfView", "Quality", "VSync" })
+            foreach (var key in new[] { "MasterVolume", "EffectsVolume", "MouseSensitivity", "FieldOfView", "Quality", "VSync", "FrameLimit", "ShowFps", "Shadows" })
                 PlayerPrefs.DeleteKey(Prefix + key);
             AudioListener.volume = MasterVolume;
             QualitySettings.SetQualityLevel(QualityLevel, true);
             QualitySettings.vSyncCount = VSync ? 1 : 0;
+            ApplyShadows();
+            Application.targetFrameRate = -1;
             PlayerPrefs.Save();
         }
     }

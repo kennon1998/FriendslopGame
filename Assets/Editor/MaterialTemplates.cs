@@ -18,8 +18,10 @@ public static class MaterialTemplates
     {
         EditorApplication.delayCall += () =>
         {
+            var existingBlock = AssetDatabase.LoadAssetAtPath<Material>(BlockPath);
+            bool blockNeedsInstancing = existingBlock != null && !existingBlock.enableInstancing;
             if (!System.IO.File.Exists(BlockPath) || !System.IO.File.Exists(PickupPath) || !System.IO.File.Exists(WallPath)
-                || !System.IO.File.Exists(GlowPath))
+                || !System.IO.File.Exists(GlowPath) || blockNeedsInstancing)
                 CreateAll();
         };
     }
@@ -37,6 +39,7 @@ public static class MaterialTemplates
         var block = new Material(standard) { name = "BlockTemplate" };
         block.SetFloat("_Glossiness", 0.1f);
         block.EnableKeyword("_NORMALMAP");
+        block.enableInstancing = true; // keeps the instanced shader variants in builds
         Save(block, BlockPath);
 
         var wall = new Material(standard) { name = "WallTemplate", color = new Color(0.82f, 0.82f, 0.85f) };
@@ -79,6 +82,7 @@ public static class MaterialTemplates
             existing.CopyPropertiesFromMaterial(mat);
             existing.shaderKeywords = mat.shaderKeywords;
             existing.renderQueue = mat.renderQueue;
+            existing.enableInstancing = mat.enableInstancing;
             existing.SetOverrideTag("RenderType", mat.GetTag("RenderType", false));
             EditorUtility.SetDirty(existing);
         }

@@ -85,11 +85,36 @@ namespace Friendslop.UI
             button = new GUIStyle(GUI.skin.button) { fontSize = Mathf.RoundToInt(26 * s), fontStyle = FontStyle.Bold };
         }
 
+        // ----- FPS counter (smoothed so it's readable) -----
+
+        private float smoothedDelta = 1f / 60f;
+        private GUIStyle fpsStyle;
+
+        private void LateUpdate()
+        {
+            smoothedDelta = Mathf.Lerp(smoothedDelta, Time.unscaledDeltaTime, 0.05f);
+        }
+
+        private void DrawFps(float s)
+        {
+            if (fpsStyle == null || fpsStyle.fontSize != Mathf.RoundToInt(20 * s))
+                fpsStyle = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(20 * s), fontStyle = FontStyle.Bold, alignment = TextAnchor.LowerRight };
+
+            float fps = 1f / Mathf.Max(0.0001f, smoothedDelta);
+            fpsStyle.normal.textColor = fps >= 55f ? new Color(0.5f, 1f, 0.5f) : fps >= 30f ? new Color(1f, 0.85f, 0.3f) : new Color(1f, 0.4f, 0.35f);
+            var r = new Rect(Screen.width - 260f * s, Screen.height - 46f * s, 240f * s, 36f * s);
+            GUI.color = new Color(0f, 0f, 0f, 0.45f);
+            GUI.DrawTexture(new Rect(r.x + 60f * s, r.y, r.width - 60f * s, r.height), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(r.x, r.y, r.width - 10f * s, r.height), $"{fps:0} FPS  {smoothedDelta * 1000f:0.0} ms", fpsStyle);
+        }
+
         private void OnGUI()
         {
+            float s = Mathf.Max(0.75f, Screen.height / 1080f);
+            if (GameSettings.ShowFps && Event.current.type == EventType.Repaint) DrawFps(s);
             if (!IsOpen) return;
 
-            float s = Mathf.Max(0.75f, Screen.height / 1080f);
             EnsureStyles(s);
             GUI.depth = -100;
 
@@ -98,7 +123,7 @@ namespace Friendslop.UI
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = Color.white;
 
-            float w = Mathf.Min(Screen.width - 40f, 720f * s), h = Mathf.Min(Screen.height - 40f, 1000f * s);
+            float w = Mathf.Min(Screen.width - 40f, 720f * s), h = Mathf.Min(Screen.height - 20f, 1060f * s);
             var panel = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
             GUI.color = new Color(0.08f, 0.09f, 0.12f, 0.95f);
             GUI.DrawTexture(panel, Texture2D.whiteTexture);
@@ -142,6 +167,24 @@ namespace Friendslop.UI
             if (fullscreen != GameSettings.Fullscreen) GameSettings.Fullscreen = fullscreen;
             bool vsync = Toggle(ref y, x, cw, rowH, s, "V-Sync", GameSettings.VSync);
             if (vsync != GameSettings.VSync) GameSettings.VSync = vsync;
+
+            // Frame limit: < value >  (V-Sync overrides it, so say so)
+            var options = GameSettings.FrameLimitOptions;
+            int current = System.Array.IndexOf(options, GameSettings.FrameLimit);
+            if (current < 0) current = 0;
+            string limitText = options[current] == 0 ? "Unlimited" : $"{options[current]} FPS";
+            if (GameSettings.VSync) limitText += "  (V-Sync on)";
+            GUI.Label(new Rect(x, y, cw * 0.45f, rowH), "Frame limit", label);
+            float fx = x + cw * 0.45f, fw = cw * 0.55f, farrow = 52f * s;
+            if (GUI.Button(new Rect(fx, y + 4f * s, farrow, rowH - 8f * s), "<", button) && current > 0) GameSettings.FrameLimit = options[current - 1];
+            GUI.Label(new Rect(fx + farrow, y, fw - 2f * farrow, rowH), limitText, new GUIStyle(label) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(22 * s) });
+            if (GUI.Button(new Rect(fx + fw - farrow, y + 4f * s, farrow, rowH - 8f * s), ">", button) && current < options.Length - 1) GameSettings.FrameLimit = options[current + 1];
+            y += rowH + 6f * s;
+
+            bool shadows = Toggle(ref y, x, cw, rowH, s, "Shadows", GameSettings.Shadows);
+            if (shadows != GameSettings.Shadows) GameSettings.Shadows = shadows;
+            bool showFps = Toggle(ref y, x, cw, rowH, s, "Show FPS", GameSettings.ShowFps);
+            if (showFps != GameSettings.ShowFps) GameSettings.ShowFps = showFps;
 
             // ---- Save / reset ----
             float saveY = panel.yMax - 152f * s;
