@@ -24,6 +24,7 @@ namespace Friendslop.UI
             if (gameManager == null) gameManager = FindAnyObjectByType<GameManager>();
             var arena = ArenaManager.Instance;
             if (gameManager == null || !gameManager.IsSpawned || arena == null || !arena.IsSpawned) return;
+            if (!arena.mapVotingEnabled) return; // random maps for now (ArenaManager.ChooseMapForRound)
             var state = gameManager.CurrentState;
             if (state != GameState.Lobby && state != GameState.Shop) return;
             if (PauseMenu.IsOpen) return;

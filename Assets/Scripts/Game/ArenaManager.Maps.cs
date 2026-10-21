@@ -133,7 +133,8 @@ namespace Friendslop.Game
             {
                 float rTop = ArenaLayouts.LayerRadius(map, layer - 1), yTop = -(layer - 1) * floorGap - blockHeight / 2f;
                 float rBottom = ArenaLayouts.LayerRadius(map, layer), yBottom = -layer * floorGap + blockHeight / 2f;
-                MeshPiece($"FunnelSlope_{layer + 1}", BlockShapes.Slope(rTop, yTop, rBottom, yBottom, 96, wallTextureTileSize), slopeMat, collider: true);
+                var slope = MeshPiece($"FunnelSlope_{layer + 1}", BlockShapes.Slope(rTop, yTop, rBottom, yBottom, 96, wallTextureTileSize), slopeMat, collider: true);
+                slope.AddComponent<SlipperySurface>(); // no grip, no jumping: you slide down to the next layer
             }
         }
 
@@ -297,11 +298,28 @@ namespace Friendslop.Game
             return null;
         }
 
-        // Server, as each round starts: the most-voted map wins (a tie, or "Random" winning, is
-        // settled at random). Nobody voted: the rotation moves on to the next map.
+        [Header("Maps")]
+        [Tooltip("Off: every round is a random map, never the same one twice in a row, and the vote panel is hidden")]
+        public bool mapVotingEnabled = false;
+
+        private MapType? lastRoundMap; // server: never the same map two rounds running
+
+        // Server, as each round starts. Voting off: a random map other than last round's.
+        // Voting on: the most-voted map wins (a tie, or "Random" winning, is settled at random);
+        // nobody voted: the rotation moves on to the next map.
         public void ChooseMapForRound()
         {
             if (!IsServer) return;
+            if (!mapVotingEnabled)
+            {
+                var pool = new List<MapType>();
+                foreach (var m in ArenaLayouts.All) if (m != lastRoundMap) pool.Add(m);
+                var pick = pool[Random.Range(0, pool.Count)];
+                lastRoundMap = pick;
+                votes.Clear();
+                SetMap(pick);
+                return;
+            }
             var tally = new int[ArenaLayouts.All.Length];
             int randomVotes = 0, total = 0;
             foreach (var v in votes)
@@ -329,6 +347,7 @@ namespace Friendslop.Game
             }
 
             votes.Clear();
+            lastRoundMap = next;
             SetMap(next);
         }
 

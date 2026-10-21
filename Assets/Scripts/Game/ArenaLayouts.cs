@@ -87,44 +87,28 @@ namespace Friendslop.Game
 
         // ===================== Stone Garden pillars =====================
 
-        // 8-12 clusters: 2-3 picked in one quarter of the circle, then copied around in
-        // 90 degree turns, so every spawn point sees the same garden. The top layer keeps the
-        // spawn ring (radius ~5) clear; the middle stays open; clusters never touch each other.
+        // 8-12 clusters scattered anywhere in the circle (no mirroring, so every garden is
+        // different). Fairness rules still hold: the spawn ring (radius ~5) and the middle stay
+        // clear, there's a lane along the wall, and clusters never touch each other.
         public static List<PillarCluster> Pillars(int layer, int seed, int gridSize, float radius)
         {
             var rng = new System.Random(seed * 7919 + layer * 104729 + 17);
             var result = new List<PillarCluster>();
             var taken = new HashSet<int>(); // cells occupied, including a one-cell margin
-            int perQuarter = 2 + rng.Next(2); // 2 or 3 -> 8 or 12 in total
-            int half = gridSize / 2;
+            int want = 8 + rng.Next(5);     // 8 to 12
 
-            for (int attempt = 0; attempt < 300 && result.Count < perQuarter * 4; attempt++)
+            for (int attempt = 0; attempt < 600 && result.Count < want; attempt++)
             {
                 int size = rng.Next(2) == 0 ? 2 : 3;
-                int x = half + rng.Next(Mathf.Max(1, half - size + 1));
-                int z = half + rng.Next(Mathf.Max(1, half - size + 1));
-                var copies = new PillarCluster[4];
-                copies[0] = new PillarCluster { x = x, z = z, size = size };
-                for (int k = 1; k < 4; k++) copies[k] = Rotate(copies[k - 1], gridSize);
-
-                bool ok = true;
-                foreach (var c in copies)
-                    if (!Fits(c, layer, gridSize, radius, taken)) { ok = false; break; }
-                if (!ok) continue;
-
-                foreach (var c in copies)
-                {
-                    result.Add(c);
-                    for (int cx = c.x - 1; cx <= c.x + c.size; cx++)
-                    for (int cz = c.z - 1; cz <= c.z + c.size; cz++)
-                        taken.Add(cx * 1000 + cz);
-                }
+                var c = new PillarCluster { x = rng.Next(gridSize - size + 1), z = rng.Next(gridSize - size + 1), size = size };
+                if (!Fits(c, layer, gridSize, radius, taken)) continue;
+                result.Add(c);
+                for (int cx = c.x - 1; cx <= c.x + c.size; cx++)
+                for (int cz = c.z - 1; cz <= c.z + c.size; cz++)
+                    taken.Add(cx * 1000 + cz);
             }
             return result;
         }
-
-        // A quarter turn around the grid's center
-        static PillarCluster Rotate(PillarCluster c, int n) => new PillarCluster { x = n - c.z - c.size, z = c.x, size = c.size };
 
         static bool Fits(PillarCluster c, int layer, int gridSize, float radius, HashSet<int> taken)
         {

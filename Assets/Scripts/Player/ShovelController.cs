@@ -201,6 +201,7 @@ namespace Friendslop.Player
         {
             if (!IsOwner || !IsSpawned) return;
 
+            CheckSlippery();
             ApplyMovement();
             ApplyFeatherFall();
             CheckGrounded();
@@ -285,6 +286,16 @@ namespace Friendslop.Player
             Vector3 targetVelocity = moveInput * speed;
             Vector3 velocityChange = targetVelocity - new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
 
+            // On a Funnel slope: barely any steering, and a push downhill on top of gravity
+            if (slippery != null)
+            {
+                velocityChange = Vector3.ClampMagnitude(velocityChange, 1.5f * Time.fixedDeltaTime);
+                Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, slopeNormal).normalized;
+                rb.AddForce(downhill * slippery.slideAcceleration, ForceMode.Acceleration);
+                rb.AddForce(velocityChange, ForceMode.VelocityChange);
+                return;
+            }
+
             // Ice Floor: almost no traction, so you keep sliding and turn slowly
             if (HasEffect(Game.PowerUpType.IceFloor) || OnEnemyIcePatch)
                 velocityChange = Vector3.ClampMagnitude(velocityChange, iceAcceleration * Time.fixedDeltaTime);
@@ -292,11 +303,27 @@ namespace Friendslop.Player
             rb.AddForce(velocityChange, ForceMode.VelocityChange);
         }
 
+        private Game.SlipperySurface slippery; // the slope under our feet, if any
+        private Vector3 slopeNormal = Vector3.up;
+
+        // A slippery surface just under the feet? (A longer ray than the ground check: on a steep
+        // slope the capsule's side touches first, so the surface sits further below its center.)
+        private void CheckSlippery()
+        {
+            slippery = null;
+            if (Physics.Raycast(transform.position + Vector3.up * 0.2f, Vector3.down, out RaycastHit hit, 1f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                slippery = hit.collider.GetComponent<Game.SlipperySurface>();
+                slopeNormal = hit.normal;
+            }
+        }
+
         private void CheckGrounded()
         {
             bool wasGrounded = isGrounded;
             isGrounded = Physics.Raycast(transform.position + Vector3.up * 0.1f, Vector3.down, 0.3f,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && slippery == null; // no jumping back up a slope
 
             if (!wasGrounded && isGrounded && shovelType != null && !HasFeatherFall)
             {
