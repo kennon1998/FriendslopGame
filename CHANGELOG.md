@@ -91,3 +91,13 @@ Commit hashes in brackets link each entry to git history.
 - Bridges: corner platforms joined by an X of narrow bridges; cut a bridge to strand a platform; each layer slightly offset [8ecfc3c]
 - Swiss Cheese: full grid with 15% of blocks missing at random, different holes on every layer [8ecfc3c]
 - Players spawn where the map has ground (corner platforms on Bridges) [8ecfc3c]
+
+### Obstacle maps
+- Spin Cycle (sweeper bars), Meteor Shower (warned meteors smash 3x3 craters), Pinball (bumpers launch you); Blind Toss now blacks out the screen [fac0cbe]
+
+### Refactor (no gameplay changes)
+- GameManager.Instance replaces scene searches; network singletons clear themselves on destroy [506f75c]
+- UI singletons keep a static instance instead of searching the scene; all singletons clean up on destroy [1b97a29]
+- Shared geometry/particle helpers moved to Scripts/Common/ProceduralPrimitives; one shared upgrade category color table [b8813c7]
+- MaterialFactory: one way to copy material templates, cached plain colors; fixes materials leaking on every shovel, mud puddle and dirt clod [467d9fc]
+- Controller hint style cached, pillar cells keyed by Vector2Int, lobby UI unsubscribes from game events [5c4e7a4]
