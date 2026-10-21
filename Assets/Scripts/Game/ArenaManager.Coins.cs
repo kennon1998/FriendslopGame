@@ -62,21 +62,20 @@ namespace Friendslop.Game
         {
             if (!IsServer) return;
             coins.Clear();
-            int perFloor = gridWidth * gridDepth;
-            var cells = new List<int>(perFloor);
+            // (Not called at the moment: coins only come from mining and the catch-up bonus)
+            var cells = new List<BreakableBlock>();
             int total = 0;
             for (int floor = 0; floor < floorCount; floor++)
             {
-                int start = floor * perFloor;
-                if (perFloor <= 0 || start + perFloor > allBlocks.Count) break;
+                if (floor >= floorBlocks.Count) break;
                 cells.Clear();
-                for (int i = 0; i < perFloor; i++) cells.Add(start + i);
+                cells.AddRange(floorBlocks[floor]);
 
                 int placed = 0, want = CoinsOnFloor(floor);
                 while (placed < want && cells.Count > 0)
                 {
                     int pick = Random.Range(0, cells.Count);
-                    var block = allBlocks[cells[pick]];
+                    var block = cells[pick];
                     cells[pick] = cells[cells.Count - 1];
                     cells.RemoveAt(cells.Count - 1);
                     if (block == null || block.IsBroken) continue;

@@ -67,6 +67,7 @@ namespace Friendslop.UI
             ShopUI.Ensure();
             CoinHud.Ensure();
             Audio.MusicPlayer.Ensure();
+            MapVoteUI.Ensure();
 
             // Coming back from a game (the scene was reloaded)
             if (!string.IsNullOrEmpty(Network.NetworkSetup.PendingMenuMessage))
@@ -530,7 +531,9 @@ namespace Friendslop.UI
                 case Game.GameState.Playing:
                     if (countdownText != null) countdownText.gameObject.SetActive(false);
                     if (roundText != null)
-                        roundText.text = $"Round {gameManager.RoundNumber}";
+                        roundText.text = Game.ArenaManager.Instance != null
+                            ? $"Round {gameManager.RoundNumber}  -  {Game.ArenaLayouts.Info(Game.ArenaManager.Instance.CurrentMap).name}"
+                            : $"Round {gameManager.RoundNumber}";
                     break;
 
                 case Game.GameState.GameOver:

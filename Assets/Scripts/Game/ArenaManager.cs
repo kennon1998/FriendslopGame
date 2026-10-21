@@ -117,6 +117,7 @@ namespace Friendslop.Game
             Instance = this;
             orbs = new NetworkList<PickupState>();
             coins = new NetworkList<CoinState>(); // ArenaManager.Coins.cs
+            votes = new NetworkList<MapVote>();   // ArenaManager.Maps.cs
         }
 
         public override void OnNetworkSpawn()
@@ -125,11 +126,10 @@ namespace Friendslop.Game
             orbs.OnListChanged += _ => RefreshPickupVisuals();
             coins.OnListChanged += _ => RefreshCoinVisuals();
 
-            BuildWalls(); // local scenery, identical on every peer
-            BuildFloorLights();
-            BuildRoof();
-            BuildLava();
-            PlaceDeathZone();
+            // Walls, lights, roof, lava and pillars: local scenery, identical on every peer, rebuilt
+            // whenever the host switches maps (ArenaManager.Maps)
+            layout.OnValueChanged += (prev, curr) => OnLayoutChanged();
+            RebuildScenery();
             RefreshPickupVisuals();
             RefreshCoinVisuals();
 
@@ -318,10 +318,10 @@ namespace Friendslop.Game
         // Center of the block cell a position is over, at that floor's block height
         public Vector3 CellCenter(Vector3 position)
         {
-            float startX = -(gridWidth * blockSize) / 2f;
-            float startZ = -(gridDepth * blockSize) / 2f;
-            int x = Mathf.Clamp(Mathf.FloorToInt((position.x - startX) / blockSize), 0, gridWidth - 1);
-            int z = Mathf.Clamp(Mathf.FloorToInt((position.z - startZ) / blockSize), 0, gridDepth - 1);
+            float startX = -(ArenaWidth * blockSize) / 2f;
+            float startZ = -(ArenaDepth * blockSize) / 2f;
+            int x = Mathf.Clamp(Mathf.FloorToInt((position.x - startX) / blockSize), 0, ArenaWidth - 1);
+            int z = Mathf.Clamp(Mathf.FloorToInt((position.z - startZ) / blockSize), 0, ArenaDepth - 1);
             return new Vector3(startX + x * blockSize + blockSize / 2f, -LayerAt(position) * floorGap, startZ + z * blockSize + blockSize / 2f);
         }
 
@@ -380,18 +380,23 @@ namespace Friendslop.Game
         {
             ClearArena();
             brokenBlocks = 0;
+            builtLayout = layout.Value;
 
-            float startX = -(gridWidth * blockSize) / 2f;
-            float startZ = -(gridDepth * blockSize) / 2f;
+            float startX = -(ArenaWidth * blockSize) / 2f;
+            float startZ = -(ArenaDepth * blockSize) / 2f;
 
             for (int floor = 0; floor < floorCount; floor++)
             {
                 float y = floor * -floorGap;
+                var floorList = new List<BreakableBlock>();
+                floorBlocks.Add(floorList);
 
-                for (int x = 0; x < gridWidth; x++)
+                for (int x = 0; x < ArenaWidth; x++)
                 {
-                    for (int z = 0; z < gridDepth; z++)
+                    for (int z = 0; z < ArenaDepth; z++)
                     {
+                        // The map decides the shape: round layers, holes left for pillars (ArenaManager.Maps)
+                        if (!HasBlock(floor, x, z)) continue;
                         Vector3 position = new Vector3(
                             startX + x * blockSize + blockSize / 2f,
                             y,
@@ -399,7 +404,9 @@ namespace Friendslop.Game
                         );
 
                         GameObject blockObj = CreateBlock(position);
-                        allBlocks.Add(blockObj.GetComponent<BreakableBlock>());
+                        var block = blockObj.GetComponent<BreakableBlock>();
+                        allBlocks.Add(block);
+                        floorList.Add(block);
                         blockObj.GetComponent<NetworkObject>().Spawn();
                     }
                 }
@@ -408,7 +415,7 @@ namespace Friendslop.Game
             totalBlocks = allBlocks.Count;
 
             var mats = GetMaterials();
-            Debug.Log($"[Friendslop] Arena: {gridWidth}x{gridDepth} x {floorCount} floors = {totalBlocks} blocks, " +
+            Debug.Log($"[Friendslop] Arena: {ArenaLayouts.Info(CurrentMap).name}, {ArenaWidth}x{ArenaDepth} x {floorCount} floors = {totalBlocks} blocks, " +
                       $"{mats.Length} block textures loaded from Resources/{textureFolder}" +
                       (mats.Length > 0 ? $" (round texture: {GetBlockMaterial(Vector3.zero).name})" : ""));
         }
@@ -567,13 +574,14 @@ namespace Friendslop.Game
                 }
             }
             allBlocks.Clear();
+            floorBlocks.Clear();
         }
 
         // ===================== Box and kill plane =====================
 
         private void PlaceDeathZone()
         {
-            float size = Mathf.Max(gridWidth, gridDepth) * blockSize + 40f;
+            float size = Mathf.Max(ArenaWidth, ArenaDepth) * blockSize + 40f;
 
             if (deathZone == null)
             {
@@ -603,20 +611,28 @@ namespace Friendslop.Game
                 material.color = Color.white;
             }
 
-            float halfW = gridWidth * blockSize / 2f;
-            float halfD = gridDepth * blockSize / 2f;
+            float halfW = ArenaWidth * blockSize / 2f;
+            float halfD = ArenaDepth * blockSize / 2f;
             float bottom = KillPlaneY - 2f;
             // Walls reach the roof, which sits higher above the top floor than the floors are apart
             float top = TopSurfaceY + Mathf.Max(wallHeightAboveTop, roofHeightAboveTop + 0.5f);
+
+            // Round maps get ring walls (and the Funnel its slopes) instead of four flat ones
+            if (ArenaLayouts.IsRound(CurrentMap))
+            {
+                BuildRoundWalls(material, texture, panorama, bottom, top);
+                return;
+            }
+
             float height = top - bottom;
             float midY = (top + bottom) / 2f;
             float t = wallThickness;
 
             // Inner faces line up exactly with the arena edge, so there's no gap to slip down
-            Wall("Wall_North", new Vector3(0f, midY, halfD + t / 2f), new Vector3(gridWidth * blockSize + 2f * t, height, t), material, texture);
-            Wall("Wall_South", new Vector3(0f, midY, -halfD - t / 2f), new Vector3(gridWidth * blockSize + 2f * t, height, t), material, texture);
-            Wall("Wall_East", new Vector3(halfW + t / 2f, midY, 0f), new Vector3(t, height, gridDepth * blockSize), material, texture);
-            Wall("Wall_West", new Vector3(-halfW - t / 2f, midY, 0f), new Vector3(t, height, gridDepth * blockSize), material, texture);
+            Wall("Wall_North", new Vector3(0f, midY, halfD + t / 2f), new Vector3(ArenaWidth * blockSize + 2f * t, height, t), material, texture);
+            Wall("Wall_South", new Vector3(0f, midY, -halfD - t / 2f), new Vector3(ArenaWidth * blockSize + 2f * t, height, t), material, texture);
+            Wall("Wall_East", new Vector3(halfW + t / 2f, midY, 0f), new Vector3(t, height, ArenaDepth * blockSize), material, texture);
+            Wall("Wall_West", new Vector3(-halfW - t / 2f, midY, 0f), new Vector3(t, height, ArenaDepth * blockSize), material, texture);
 
             if (panorama)
             {
@@ -624,10 +640,10 @@ namespace Friendslop.Game
                 // as seen from the middle (north, east, south, west) so the seams line up.
                 // Quads face inward: local +Z points out of the arena, local +X is the viewer's right.
                 const float inset = 0.01f;
-                PanoramaPanel("Panorama_North", new Vector3(0f, midY, halfD - inset), 0f, gridWidth * blockSize, height, texture, 0);
-                PanoramaPanel("Panorama_East", new Vector3(halfW - inset, midY, 0f), 90f, gridDepth * blockSize, height, texture, 1);
-                PanoramaPanel("Panorama_South", new Vector3(0f, midY, -halfD + inset), 180f, gridWidth * blockSize, height, texture, 2);
-                PanoramaPanel("Panorama_West", new Vector3(-halfW + inset, midY, 0f), 270f, gridDepth * blockSize, height, texture, 3);
+                PanoramaPanel("Panorama_North", new Vector3(0f, midY, halfD - inset), 0f, ArenaWidth * blockSize, height, texture, 0);
+                PanoramaPanel("Panorama_East", new Vector3(halfW - inset, midY, 0f), 90f, ArenaDepth * blockSize, height, texture, 1);
+                PanoramaPanel("Panorama_South", new Vector3(0f, midY, -halfD + inset), 180f, ArenaWidth * blockSize, height, texture, 2);
+                PanoramaPanel("Panorama_West", new Vector3(-halfW + inset, midY, 0f), 270f, ArenaDepth * blockSize, height, texture, 3);
             }
         }
 
@@ -645,7 +661,7 @@ namespace Friendslop.Game
         {
             if (wallRoot == null) return;
             float y = TopSurfaceY + roofHeightAboveTop;
-            float width = gridWidth * blockSize, depth = gridDepth * blockSize;
+            float width = ArenaWidth * blockSize, depth = ArenaDepth * blockSize;
 
             // Glowing panel facing down. One-sided, so the spectator camera above sees straight
             // through it; no shadows, so it doesn't darken the arena or block the sun's shadows.
@@ -707,18 +723,11 @@ namespace Friendslop.Game
             lampMat.EnableKeyword("_EMISSION");
             lampMat.SetColor("_EmissionColor", floorLightColor * 2.5f);
 
-            float halfW = gridWidth * blockSize / 2f - 0.5f;
-            float halfD = gridDepth * blockSize / 2f - 0.5f;
-            var spots = new[]
-            {
-                new Vector3(0f, 0f, halfD), new Vector3(halfW, 0f, 0f),
-                new Vector3(0f, 0f, -halfD), new Vector3(-halfW, 0f, 0f),
-            };
 
             for (int floor = 1; floor < floorCount; floor++)
             {
                 float y = -floor * floorGap + blockHeight / 2f + floorLightHeight;
-                foreach (var spot in spots)
+                foreach (var spot in LampSpots(floor)) // four lamps around the edge (ArenaManager.Maps)
                 {
                     var lamp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                     lamp.name = $"Lamp_Floor{floor + 1}";
@@ -756,7 +765,7 @@ namespace Friendslop.Game
         private void BuildLava()
         {
             if (wallRoot == null) return;
-            float width = gridWidth * blockSize, depth = gridDepth * blockSize;
+            float width = ArenaWidth * blockSize, depth = ArenaDepth * blockSize;
             float y = -(floorCount - 1) * floorGap - blockHeight / 2f - lavaDepthBelowBottom;
             y = Mathf.Max(y, KillPlaneY + 0.5f);
 
@@ -895,14 +904,13 @@ namespace Friendslop.Game
 
         private void SpawnPowerUp(int floor)
         {
-            // Float above a random intact block on this floor (blocks are stored floor by floor)
-            int perFloor = gridWidth * gridDepth;
-            int start = floor * perFloor;
-            if (perFloor > 0 && start + perFloor <= allBlocks.Count)
+            // Float above a random intact block on this floor
+            if (floor >= 0 && floor < floorBlocks.Count && floorBlocks[floor].Count > 0)
             {
+                var candidates = floorBlocks[floor];
                 for (int attempt = 0; attempt < 30; attempt++)
                 {
-                    var block = allBlocks[start + Random.Range(0, perFloor)];
+                    var block = candidates[Random.Range(0, candidates.Count)];
                     if (block == null || block.IsBroken) continue;
 
                     var type = PowerUps.All[Random.Range(0, PowerUps.All.Length)];

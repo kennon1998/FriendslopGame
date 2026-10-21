@@ -30,6 +30,8 @@ namespace Friendslop.Game
             NetworkVariableWritePermission.Server);
 
         public bool IsBroken => netBroken.Value;
+        public Vector3 RestPosition => restPosition;
+        public Vector3 RestScale => restScale;
 
         public override void OnNetworkSpawn()
         {
@@ -40,9 +42,40 @@ namespace Friendslop.Game
             restScale = transform.localScale;
 
             ApplyAppearance();
+            if (ArenaManager.Instance != null) ArenaManager.Instance.ApplyBlockShape(this);
 
             netBroken.OnValueChanged += OnBrokenStateChanged;
             SetVisible(!netBroken.Value);
+        }
+
+        // ----- Shape (round maps cut their edge blocks to the curve) -----
+
+        private Mesh cubeMesh;
+        private Collider boxCollider;
+        private MeshCollider shapedCollider;
+
+        // null = plain cube. Every peer works out the same mesh from the block's position (ArenaManager).
+        public void SetShape(Mesh mesh)
+        {
+            var filter = GetComponent<MeshFilter>();
+            if (filter == null) return;
+            if (cubeMesh == null) { cubeMesh = filter.sharedMesh; boxCollider = blockCollider; }
+
+            filter.sharedMesh = mesh != null ? mesh : cubeMesh;
+            if (mesh != null)
+            {
+                if (shapedCollider == null) shapedCollider = gameObject.AddComponent<MeshCollider>();
+                shapedCollider.convex = true;
+                shapedCollider.sharedMesh = mesh;
+                blockCollider = shapedCollider;
+                if (boxCollider != null) boxCollider.enabled = false;
+            }
+            else
+            {
+                if (shapedCollider != null) shapedCollider.enabled = false;
+                blockCollider = boxCollider;
+            }
+            if (blockCollider != null) blockCollider.enabled = !netBroken.Value && breakRoutine == null;
         }
 
         public override void OnNetworkDespawn()

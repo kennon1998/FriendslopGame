@@ -351,8 +351,11 @@ namespace Friendslop.Player
             System.Array.Sort(HitBuffer, 0, count, ByDistance);
             for (int i = 0; i < count; i++)
             {
-                var block = HitBuffer[i].collider.GetComponent<Game.BreakableBlock>();
+                var col = HitBuffer[i].collider;
+                var block = col.GetComponent<Game.BreakableBlock>();
                 if (block != null) return block;
+                if (col.GetComponentInParent<ShovelController>() != null) continue; // players (ourselves included) don't block
+                return null; // a wall or Stone Garden pillar is in the way
             }
             return null;
         }

@@ -325,6 +325,7 @@ namespace Friendslop.Game
             FindAnyObjectByType<UpgradeSystem>()?.ResetAllUpgrades();
 
             arenaManager?.SetLevel(0);
+            arenaManager?.ClearVotes();
             arenaManager?.ResetArena();
             networkSetup?.RespawnAllPlayers();
             gameState.Value = GameState.Lobby;
@@ -351,6 +352,7 @@ namespace Friendslop.Game
             countdownTimer.Value = countdownDuration;
             gameState.Value = GameState.Starting;
 
+            arenaManager?.ChooseMapForRound(); // map vote from the lobby / shop (or the rotation)
             arenaManager?.SetLevel(roundNumber.Value - 1); // block texture rotates each round
             arenaManager?.ResetArena();
             // No coins lying around any more: they only come from mining and the catch-up bonus
