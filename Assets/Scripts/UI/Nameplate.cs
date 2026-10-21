@@ -46,7 +46,7 @@ namespace Friendslop.UI
 
             text.fontSize = 3.2f;
             text.alignment = TextAlignmentOptions.Center;
-            text.enableWordWrapping = false;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
             text.color = PlayerColors.SwatchFor(clientId);
 
             // Outline + soft underlay so it reads over sky, blocks and walls

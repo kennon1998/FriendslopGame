@@ -31,6 +31,13 @@ namespace Friendslop.UI
         public TextMeshProUGUI winnerText;
         public Button playAgainButton;
 
+        [Header("Menu Background")]
+        public string backgroundResource = "MenuBackground";
+        // Width / height of the original image. Unity's default import rescales
+        // non-power-of-two textures, so the loaded texture's own size can't be trusted.
+        public float backgroundAspect = 1536f / 1024f;
+        [Range(0f, 1f)] public float backgroundDim = 0.35f;
+
         [Header("References")]
         public Network.NetworkSetup networkSetup;
 
@@ -52,9 +59,47 @@ namespace Friendslop.UI
             if (addressInput != null && addressInput.placeholder is TMP_Text placeholder)
                 placeholder.text = "Join code or IP address";
 
+            AddBackground(connectionPanel);
+            AddBackground(lobbyPanel);
             CreateNameInput();
             PauseMenu.Ensure(); // Esc menu works from the first screen onward
             DeathScreen.Ensure();
+        }
+
+        // ----- Menu background (cat art behind the name / join code screens) -----
+
+        private void AddBackground(GameObject panel)
+        {
+            if (panel == null || string.IsNullOrEmpty(backgroundResource)) return;
+            var texture = Resources.Load<Texture2D>(backgroundResource);
+            if (texture == null)
+            {
+                Debug.LogWarning($"[Friendslop] Menu background '{backgroundResource}' not found in Resources");
+                return;
+            }
+
+            // Fills the screen and crops the overflow, like CSS background-size: cover
+            var go = new GameObject("Background", typeof(RectTransform));
+            go.transform.SetParent(panel.transform, false);
+            go.transform.SetAsFirstSibling(); // behind the buttons and inputs
+            var image = go.AddComponent<RawImage>();
+            image.texture = texture;
+            image.raycastTarget = false;
+            var fitter = go.AddComponent<AspectRatioFitter>();
+            fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            fitter.aspectRatio = backgroundAspect;
+
+            // Darken it a bit so the white text and inputs stay readable
+            var dim = new GameObject("BackgroundDim", typeof(RectTransform));
+            dim.transform.SetParent(panel.transform, false);
+            dim.transform.SetSiblingIndex(1);
+            var dimRect = (RectTransform)dim.transform;
+            dimRect.anchorMin = Vector2.zero;
+            dimRect.anchorMax = Vector2.one;
+            dimRect.sizeDelta = Vector2.zero;
+            var dimImage = dim.AddComponent<Image>();
+            dimImage.color = new Color(0f, 0f, 0f, backgroundDim);
+            dimImage.raycastTarget = false;
         }
 
         // ----- Username (required before hosting or joining) -----
