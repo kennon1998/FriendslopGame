@@ -430,7 +430,7 @@ namespace Friendslop.UI
                 if (R(x, top, w, h).Contains(Event.current.mousePosition)) hovered = slot;
                 bool hot = hovered == slot;
                 float y = top - (hot ? 14f : 0f); // hovered card lifts
-                DrawCard(item, offers[slot], x, y, k, level, price, maxed, sabotage, hot);
+                DrawCard(item, offers[slot], x, y, k, level, price, maxed, wallet.coins >= price, sabotage, hot);
 
                 string label = maxed ? (item.IsSabotage ? "EQUIPPED" : item.maxStacks == 1 ? "OWNED" : "MAXED")
                     : done ? "DONE"
@@ -453,7 +453,7 @@ namespace Friendslop.UI
             if (room && Event.current.type == EventType.Repaint) ShopStage.Current.SetHovered(hovered);
         }
 
-        private void DrawCard(SpleefUpgrade item, int itemIndex, float x, float y, float k, int level, int price, bool maxed, SpleefUpgrade sabotage, bool hot)
+        private void DrawCard(SpleefUpgrade item, int itemIndex, float x, float y, float k, int level, int price, bool maxed, bool affordable, SpleefUpgrade sabotage, bool hot)
         {
             Rect C(float lx, float ly, float lw, float lh) => R(x + lx * k, y + ly * k, lw * k, lh * k);
             Color type = CategoryColor(item.category);
@@ -470,8 +470,17 @@ namespace Friendslop.UI
             // Header: name on the left, price on the right
             GUI.color = ink;
             GUI.Label(C(17, 12, CardW - 96, 28), item.upgradeName, item.upgradeName.Length > 13 ? cardNameSmall : cardName);
-            GUI.color = new Color(0.75f, 0.12f, 0.06f);
-            GUI.Label(C(CardW - 64, 11, 40, 28), maxed ? "-" : price.ToString(), cardHp);
+            // Price: white when you can afford it (dark outline so it reads on the pale card), red when not
+            string priceText = maxed ? "-" : price.ToString();
+            bool canAfford = affordable && !maxed;
+            if (canAfford)
+            {
+                GUI.color = new Color(0f, 0f, 0f, 0.75f);
+                foreach (var o in new[] { new Vector2(-1.5f, 0f), new Vector2(1.5f, 0f), new Vector2(0f, -1.5f), new Vector2(0f, 1.5f) })
+                    GUI.Label(C(CardW - 64 + o.x, 11 + o.y, 40, 28), priceText, cardHp);
+            }
+            GUI.color = canAfford ? Color.white : new Color(0.75f, 0.12f, 0.06f);
+            GUI.Label(C(CardW - 64, 11, 40, 28), priceText, cardHp);
             GUI.color = Color.white;
             GUI.DrawTexture(C(CardW - 82, 16, 20, 20), coinIcon);
 
