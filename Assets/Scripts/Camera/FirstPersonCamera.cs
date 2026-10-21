@@ -140,7 +140,7 @@ namespace Friendslop.Camera
                            (gameManager.CurrentState == GameState.Starting || gameManager.CurrentState == GameState.Playing);
 
             // The pause menu (Esc) owns pausing; the mouse is only captured in a live round
-            bool capture = inRound && !Friendslop.UI.PauseMenu.IsOpen;
+            bool capture = inRound && !Friendslop.UI.PauseMenu.IsOpen && !gameManager.IsPaused;
             Cursor.lockState = capture ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !capture;
         }

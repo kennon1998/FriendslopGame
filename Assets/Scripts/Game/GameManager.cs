@@ -50,6 +50,15 @@ namespace Friendslop.Game
         private NetworkVariable<int> roundNumber = new(0);
         private NetworkList<PlayerEntry> players;
 
+        // Shared pause: true while anyone has the pause menu open; every peer freezes time
+        private NetworkVariable<bool> paused = new(false);
+        private NetworkVariable<FixedString64Bytes> pausedBy = new(default);
+        private readonly HashSet<ulong> pausers = new();
+        private float pauseStartedAt;
+
+        public bool IsPaused => IsSpawned && paused.Value;
+        public string PausedBy => pausedBy.Value.ToString();
+
         private HashSet<ulong> alivePlayers = new();
         private int roundStartPlayerCount;
 
@@ -64,7 +73,7 @@ namespace Friendslop.Game
         public int RoundNumber => roundNumber.Value;
         public float Countdown => countdownTimer.Value;
         // Digging only counts while a round is live (not during the 3-2-1 or between rounds)
-        public bool DiggingAllowed => gameState.Value == GameState.Playing;
+        public bool DiggingAllowed => gameState.Value == GameState.Playing && !paused.Value;
         public NetworkList<PlayerEntry> Players => players;
 
         private void Awake()
@@ -89,6 +98,7 @@ namespace Friendslop.Game
 
         public override void OnNetworkDespawn()
         {
+            if (appliedPause) { Time.timeScale = 1f; appliedPause = false; }
             if (NetworkManager.Singleton != null)
             {
                 NetworkManager.Singleton.OnClientConnectedCallback -= OnPlayerJoined;
@@ -96,8 +106,18 @@ namespace Friendslop.Game
             }
         }
 
+        private bool appliedPause;
+
         private void Update()
         {
+            // Every peer: freeze time while the game is paused (network messages still flow)
+            bool wantPause = IsSpawned && paused.Value;
+            if (wantPause != appliedPause)
+            {
+                appliedPause = wantPause;
+                Time.timeScale = wantPause ? 0f : 1f;
+            }
+
             // Skip during shutdown: players "leave" as the host stops, which would otherwise fire RPCs
             if (!IsServer || !IsSpawned || NetworkManager.ShutdownInProgress) return;
 
@@ -161,8 +181,50 @@ namespace Friendslop.Game
             });
         }
 
+        // ===================== Shared pause =====================
+
+        // Each client reports whether its pause menu is open
+        [ServerRpc(RequireOwnership = false)]
+        public void SetPauseServerRpc(bool menuOpen, ServerRpcParams rpcParams = default)
+        {
+            ulong sender = rpcParams.Receive.SenderClientId;
+            if (menuOpen) pausers.Add(sender); else pausers.Remove(sender);
+            UpdatePauseState();
+        }
+
+        private void UpdatePauseState()
+        {
+            bool now = pausers.Count > 0;
+
+            var names = new System.Text.StringBuilder();
+            foreach (var id in pausers)
+            {
+                if (names.Length > 0) names.Append(", ");
+                names.Append(NameOf(id));
+            }
+            string who = names.ToString();
+            if (who.Length > 60) who = who.Substring(0, 60);
+            pausedBy.Value = new FixedString64Bytes(who);
+
+            if (now == paused.Value) return;
+            paused.Value = now;
+
+            float serverNow = NetworkManager.ServerTime.TimeAsFloat;
+            if (now)
+            {
+                pauseStartedAt = serverNow;
+            }
+            else
+            {
+                // Orb lifetimes run on network time, which kept ticking; give them the time back
+                arenaManager?.ShiftOrbExpiry(serverNow - pauseStartedAt);
+            }
+            Debug.Log(now ? $"[Friendslop] Game paused by {who}" : "[Friendslop] Game resumed");
+        }
+
         private void OnPlayerLeft(ulong clientId)
         {
+            if (pausers.Remove(clientId)) UpdatePauseState(); // a pauser leaving can't freeze everyone
             alivePlayers.Remove(clientId);
             int i = IndexOf(clientId);
             if (i >= 0) players.RemoveAt(i);

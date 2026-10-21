@@ -218,8 +218,8 @@ namespace Friendslop.Player
 
         private void GatherInput()
         {
-            // Paused: your cat stands still (online the world keeps going around you)
-            if (UI.PauseMenu.IsOpen)
+            // Paused (your menu, or someone else paused everyone): your cat stands still
+            if (UI.PauseMenu.IsOpen || (gameManager != null && gameManager.IsPaused))
             {
                 moveInput = Vector3.zero;
                 return;

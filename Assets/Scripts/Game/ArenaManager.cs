@@ -650,6 +650,18 @@ namespace Friendslop.Game
             ScheduleNextPowerUp(floor); // floor too dug out right now; try again later
         }
 
+        // Server: after a pause, push every orb's vanish time back by how long the pause lasted
+        public void ShiftOrbExpiry(float seconds)
+        {
+            if (!IsServer || seconds <= 0f) return;
+            for (int i = 0; i < orbs.Count; i++)
+            {
+                var orb = orbs[i];
+                orb.expiresAt += seconds;
+                orbs[i] = orb;
+            }
+        }
+
         private int IndexOfOrb(int pickupId)
         {
             for (int i = 0; i < orbs.Count; i++)
@@ -709,7 +721,11 @@ namespace Friendslop.Game
             foreach (var orb in orbs)
             {
                 alive.Add(orb.id);
-                if (!orbVisuals.ContainsKey(orb.id))
+                if (orbVisuals.TryGetValue(orb.id, out var existing))
+                {
+                    existing.expiresAt = orb.expiresAt; // may have been pushed back by a pause
+                }
+                else
                 {
                     var root = CreatePickupVisual(orb.position, orb.Type);
                     orbVisuals[orb.id] = new OrbVisual

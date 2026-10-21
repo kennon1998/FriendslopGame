@@ -11,10 +11,10 @@ namespace Friendslop.UI
     public class DeathScreen : MonoBehaviour
     {
         [Tooltip("Seconds the fake terminal stays fully up before fading")]
-        public float holdSeconds = 5f;
-        public float fadeSeconds = 1f;
+        public float holdSeconds = 9f;
+        public float fadeSeconds = 1.5f;
         [Tooltip("Characters typed per second")]
-        public float typeSpeed = 90f;
+        public float typeSpeed = 60f;
 
         private GameManager gameManager;
         private float shownAt = -100f;
