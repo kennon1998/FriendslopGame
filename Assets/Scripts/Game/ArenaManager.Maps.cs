@@ -49,7 +49,7 @@ namespace Friendslop.Game
             if (!ArenaLayouts.IsRound(map)) return true;
             float cx = -ArenaWidth / 2f + x + 0.5f, cz = -ArenaDepth / 2f + z + 0.5f;
             if (ArenaLayouts.Coverage(cx, cz, ArenaLayouts.LayerRadius(map, floor)) < 0.2f) return false; // just a sliver
-            if (map == MapType.StoneGarden && PillarCells(floor).Contains(x * 1000 + z)) return false;    // the pillar stands here
+            if (map == MapType.StoneGarden && PillarCells(floor).Contains(new Vector2Int(x, z))) return false;    // the pillar stands here
             return true;
         }
 
@@ -194,7 +194,7 @@ namespace Friendslop.Game
 
         private int pillarLayout = int.MinValue;
         private readonly List<List<PillarCluster>> pillarClusters = new();
-        private readonly List<HashSet<int>> pillarCells = new();
+        private readonly List<HashSet<Vector2Int>> pillarCells = new();
         private readonly Dictionary<int, Mesh> pillarMeshes = new();
         private Material pillarMaterial;
 
@@ -217,10 +217,10 @@ namespace Friendslop.Game
             }
         }
 
-        private HashSet<int> PillarCells(int floor)
+        private HashSet<Vector2Int> PillarCells(int floor)
         {
             EnsurePillars();
-            return floor < pillarCells.Count ? pillarCells[floor] : new HashSet<int>();
+            return floor < pillarCells.Count ? pillarCells[floor] : new HashSet<Vector2Int>();
         }
 
         // Unbreakable stone columns running through every layer, from below the bottom one up into

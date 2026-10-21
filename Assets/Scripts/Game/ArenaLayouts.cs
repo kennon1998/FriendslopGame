@@ -190,7 +190,7 @@ namespace Friendslop.Game
         {
             var rng = new System.Random(seed * 7919 + layer * 104729 + 17);
             var result = new List<PillarCluster>();
-            var taken = new HashSet<int>(); // cells occupied, including a one-cell margin
+            var taken = new HashSet<Vector2Int>(); // cells occupied, including a one-cell margin
             int want = 8 + rng.Next(5);     // 8 to 12
 
             for (int attempt = 0; attempt < 600 && result.Count < want; attempt++)
@@ -201,19 +201,19 @@ namespace Friendslop.Game
                 result.Add(c);
                 for (int cx = c.x - 1; cx <= c.x + c.size; cx++)
                 for (int cz = c.z - 1; cz <= c.z + c.size; cz++)
-                    taken.Add(cx * 1000 + cz);
+                    taken.Add(new Vector2Int(cx, cz));
             }
             return result;
         }
 
-        static bool Fits(PillarCluster c, int layer, int gridSize, float radius, HashSet<int> taken)
+        static bool Fits(PillarCluster c, int layer, int gridSize, float radius, HashSet<Vector2Int> taken)
         {
             float start = -gridSize / 2f;
             for (int x = c.x; x < c.x + c.size; x++)
             for (int z = c.z; z < c.z + c.size; z++)
             {
                 if (x < 0 || z < 0 || x >= gridSize || z >= gridSize) return false;
-                if (taken.Contains(x * 1000 + z)) return false;
+                if (taken.Contains(new Vector2Int(x, z))) return false;
                 float wx = start + x + 0.5f, wz = start + z + 0.5f;
                 float d = Mathf.Sqrt(wx * wx + wz * wz);
                 if (d > radius - 1.5f) return false;              // leave a lane along the wall
@@ -223,14 +223,14 @@ namespace Friendslop.Game
             return true;
         }
 
-        // Every cell under a pillar on this layer, as x * 1000 + z
-        public static HashSet<int> PillarCells(List<PillarCluster> clusters)
+        // Every grid cell under a pillar on this layer
+        public static HashSet<Vector2Int> PillarCells(List<PillarCluster> clusters)
         {
-            var cells = new HashSet<int>();
+            var cells = new HashSet<Vector2Int>();
             foreach (var c in clusters)
                 for (int x = c.x; x < c.x + c.size; x++)
                 for (int z = c.z; z < c.z + c.size; z++)
-                    cells.Add(x * 1000 + z);
+                    cells.Add(new Vector2Int(x, z));
             return cells;
         }
     }

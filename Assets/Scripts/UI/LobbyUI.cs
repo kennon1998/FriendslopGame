@@ -161,6 +161,17 @@ namespace Friendslop.UI
             return true;
         }
 
+        private void OnDestroy()
+        {
+            if (gameManager == null) return;
+            gameManager.OnGameStateChanged -= OnGameStateChanged;
+            gameManager.OnPlayerEliminated -= OnPlayerElim;
+            gameManager.OnScoreChanged -= OnScoreUpdate;
+            gameManager.OnCountdownTick -= OnCountdown;
+            gameManager.OnRoundResult -= OnRoundResult;
+            gameManager.OnGameWinner -= OnGameWinner;
+        }
+
         private void Update()
         {
             UpdateControllerSelection();

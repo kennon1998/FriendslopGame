@@ -186,11 +186,19 @@ namespace Friendslop.UI
         }
 
         // Bottom-left reminder of the menu buttons, while a gamepad is in use
+        private static GUIStyle hintStyle;
+        private static float hintScale = -1f;
+
         public static void DrawHints(float s)
         {
             if (!Active || Event.current.type != EventType.Repaint) return;
-            var style = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(22 * s), fontStyle = FontStyle.Bold };
-            style.normal.textColor = new Color(1f, 1f, 1f, 0.85f);
+            if (hintStyle == null || !Mathf.Approximately(hintScale, s))
+            {
+                hintScale = s;
+                hintStyle = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(22 * s), fontStyle = FontStyle.Bold };
+                hintStyle.normal.textColor = new Color(1f, 1f, 1f, 0.85f);
+            }
+            var style = hintStyle;
             string text = $"{GameInput.PromptFor(Prompt.Navigate)}  Move     {GameInput.PromptFor(Prompt.Confirm)}  Select     {GameInput.PromptFor(Prompt.Back)}  Back";
             var r = new Rect(24f * s, Screen.height - 54f * s, 700f * s, 36f * s);
             GUI.color = new Color(0f, 0f, 0f, 0.5f);
