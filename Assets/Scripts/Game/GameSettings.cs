@@ -68,5 +68,16 @@ namespace Friendslop.Game
         }
 
         public static void Save() => PlayerPrefs.Save();
+
+        // Back to the defaults above (fullscreen is left as it is)
+        public static void ResetToDefaults()
+        {
+            foreach (var key in new[] { "MasterVolume", "EffectsVolume", "MouseSensitivity", "FieldOfView", "Quality", "VSync" })
+                PlayerPrefs.DeleteKey(Prefix + key);
+            AudioListener.volume = MasterVolume;
+            QualitySettings.SetQualityLevel(QualityLevel, true);
+            QualitySettings.vSyncCount = VSync ? 1 : 0;
+            PlayerPrefs.Save();
+        }
     }
 }

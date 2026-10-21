@@ -12,6 +12,8 @@ namespace Friendslop.UI
         public static bool IsOpen { get; private set; }
 
         private bool frozeTime;
+        private string savedMessage;
+        private float savedMessageUntil; // unscaled: the game may be frozen while this shows
         private GUIStyle title, label, small, button, valueStyle;
         private float styleScale;
 
@@ -96,7 +98,7 @@ namespace Friendslop.UI
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = Color.white;
 
-            float w = Mathf.Min(Screen.width - 40f, 720f * s), h = Mathf.Min(Screen.height - 40f, 900f * s);
+            float w = Mathf.Min(Screen.width - 40f, 720f * s), h = Mathf.Min(Screen.height - 40f, 1000f * s);
             var panel = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
             GUI.color = new Color(0.08f, 0.09f, 0.12f, 0.95f);
             GUI.DrawTexture(panel, Texture2D.whiteTexture);
@@ -140,6 +142,28 @@ namespace Friendslop.UI
             if (fullscreen != GameSettings.Fullscreen) GameSettings.Fullscreen = fullscreen;
             bool vsync = Toggle(ref y, x, cw, rowH, s, "V-Sync", GameSettings.VSync);
             if (vsync != GameSettings.VSync) GameSettings.VSync = vsync;
+
+            // ---- Save / reset ----
+            float saveY = panel.yMax - 152f * s;
+            float half = (cw - 16f * s) / 2f;
+            if (GUI.Button(new Rect(x, saveY, half, 56f * s), "SAVE SETTINGS", button))
+            {
+                GameSettings.Save();
+                savedMessage = "Settings saved";
+                savedMessageUntil = Time.unscaledTime + 2f;
+            }
+            if (GUI.Button(new Rect(x + half + 16f * s, saveY, half, 56f * s), "RESET TO DEFAULTS", button))
+            {
+                GameSettings.ResetToDefaults();
+                savedMessage = "Settings reset to defaults";
+                savedMessageUntil = Time.unscaledTime + 2f;
+            }
+            if (Time.unscaledTime < savedMessageUntil)
+            {
+                var ok = new GUIStyle(small);
+                ok.normal.textColor = new Color(0.5f, 1f, 0.6f);
+                GUI.Label(new Rect(x, saveY - 34f * s, cw, 30f * s), savedMessage, ok);
+            }
 
             // ---- Quit ----
             float quitY = panel.yMax - 76f * s;
