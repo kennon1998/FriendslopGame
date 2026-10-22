@@ -1120,6 +1120,7 @@ namespace Friendslop.Player
             if (!BossStunReady || target == null || target == this || !DiggingAllowed || IsStunned) return false;
             if (gameManager != null && !gameManager.IsPlayerAlive(target.PlayerId)) return false;
             if (target.IsStunned) return false; // no stun-locking
+            if (target.Boss != null) return false; // bosses don't stun each other
             Vector3 delta = target.transform.position - transform.position;
             if (new Vector2(delta.x, delta.z).magnitude > Boss.stunReach || Mathf.Abs(delta.y) > 1.5f) return false;
 

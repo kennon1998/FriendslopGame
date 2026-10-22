@@ -108,18 +108,18 @@ namespace Friendslop.Player
             // Hot Potato: holding it, chase someone to pass it; someone else has it, keep away
             ShovelController potato = arena.PotatoActive ? ShovelController.ById(arena.PotatoHolder) : null;
 
-            // Target: the nearest living cat, strongly preferring this floor. A boss leans toward
-            // real players (counts them a few meters closer), then other bosses, then cat bots.
+            // Target: the nearest living cat, strongly preferring this floor. A boss never goes
+            // after another boss, and leans toward real players (counts them a few meters closer).
             ShovelController target = null;
             float best = float.MaxValue;
             foreach (var other in ShovelController.All)
             {
                 if (other == null || other == me || !gm.IsPlayerAlive(other.PlayerId)) continue;
+                if (me.Boss != null && other.Boss != null) continue;
                 float score = Vector3.Distance(pos, other.transform.position) + Mathf.Abs(arena.LayerAt(other.transform.position) - myLayer) * 12f;
                 if (me.Boss != null)
                 {
                     if (!other.IsBot) score -= 4f;
-                    else if (other.Boss != null) score -= 2.5f;
                     if (other == focus) score -= 6f; // a boss hunts one cat at a time
                 }
                 if (score < best) { best = score; target = other; }
