@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using Unity.Netcode;
 using Friendslop.Game;
+using Prompt = Friendslop.Player.Prompt;
 
 namespace Friendslop.UI
 {
@@ -150,31 +151,90 @@ namespace Friendslop.UI
         private static readonly UpgradeType[] Abilities =
             { UpgradeType.GhostStep, UpgradeType.Earthquake, UpgradeType.BlindToss, UpgradeType.IcePatch };
 
+        // One line of the controls panel: the key, what it does, and (abilities) its state
+        private struct ControlRow
+        {
+            public string key, action, state;
+            public Color chip;   // the key's color: white for basics, gold for bought abilities
+            public bool dim;     // used up this round
+        }
+        private readonly List<ControlRow> rows = new();
+
+        // Bottom left: everything you can do right now and the key for it, following your
+        // keybinds and controller. Changes with what you have: a shop weapon or the Bat turns Dig
+        // into a swing, bought abilities show ready / ACTIVE / used, and a ghost gets its own set.
         private void DrawAbilities(float s, ulong me)
         {
-            float x = 24f * s, y = Screen.height - 80f * s, size = 46f * s;
-            foreach (var type in Abilities)
+            var cat = Player.ShovelController.Local;
+            var white = new Color(0.95f, 0.95f, 0.95f);
+            var gold = new Color(1f, 0.82f, 0.3f);
+            rows.Clear();
+            string move = Player.GameInput.UsingGamepad ? "L-Stick" : "WASD";
+            if (cat != null && cat.IsGhost)
             {
-                if (upgrades.GetUpgradeLevel(me, type) <= 0) continue;
-                var item = upgrades.Item(type);
-                bool used = upgrades.IsAbilityUsed(me, type);
-                bool active = type == UpgradeType.GhostStep && upgrades.IsGhosting(me);
+                rows.Add(new ControlRow { key = move, action = "Fly", chip = white });
+                rows.Add(new ControlRow { key = $"{P(Prompt.Jump)} / {P(Prompt.GhostDown)}", action = "Up / down", chip = white });
+                rows.Add(new ControlRow { key = P(Prompt.Dig), action = "Boo a block", chip = white });
+                rows.Add(new ControlRow { key = P(Prompt.SpectateNext), action = "Watch a cat", chip = white });
+            }
+            else
+            {
+                rows.Add(new ControlRow { key = move, action = "Move", chip = white });
+                rows.Add(new ControlRow { key = P(Prompt.Jump), action = "Jump", chip = white });
+                var weapon = upgrades.GetWeapon(me);
+                bool bat = cat != null && cat.HasEffect(PowerUpType.Bat);
+                string dig = weapon != null ? $"Dig  /  swing the {weapon.upgradeName} at a cat"
+                    : bat ? "Dig  /  bat a cat" : "Dig";
+                rows.Add(new ControlRow { key = P(Prompt.Dig), action = dig, chip = weapon != null || bat ? gold : white });
+                foreach (var type in Abilities)
+                {
+                    if (upgrades.GetUpgradeLevel(me, type) <= 0) continue;
+                    bool used = upgrades.IsAbilityUsed(me, type);
+                    bool active = type == UpgradeType.GhostStep && upgrades.IsGhosting(me);
+                    rows.Add(new ControlRow
+                    {
+                        key = Player.AbilityInput.PromptFor(type),
+                        action = upgrades.Item(type)?.upgradeName ?? type.ToString(),
+                        state = active ? "<color=#9fe0ff>ACTIVE</color>" : used ? "used" : "<color=#7CFF8A>ready</color>",
+                        chip = used ? new Color(0.45f, 0.45f, 0.45f) : active ? new Color(0.75f, 0.9f, 1f) : gold,
+                        dim = used,
+                    });
+                }
+            }
+            rows.Add(new ControlRow { key = P(Prompt.Meow), action = "Meow  (hold: yowl)", chip = white });
+            rows.Add(new ControlRow { key = P(Prompt.ToggleView), action = "Camera view", chip = white });
+            rows.Add(new ControlRow { key = P(Prompt.Scoreboard), action = "Scoreboard", chip = white });
 
-                var key = new Rect(x, y, size, size);
-                GUI.color = new Color(0f, 0f, 0f, 0.6f);
-                GUI.DrawTexture(new Rect(key.x - 3f, key.y - 3f, key.width + 6f, key.height + 6f), Texture2D.whiteTexture);
-                GUI.color = used ? new Color(0.45f, 0.45f, 0.45f) : active ? new Color(0.8f, 0.9f, 1f) : new Color(1f, 0.85f, 0.3f);
-                GUI.DrawTexture(key, Texture2D.whiteTexture);
-                GUI.color = Color.white;
-                GUI.Label(key, Player.AbilityInput.PromptFor(type), abilityKey); // key or gamepad button
+            float rowH = 36f * s, gap = 6f * s, pad = 12f * s;
+            float keyW = 0f;
+            foreach (var r in rows) keyW = Mathf.Max(keyW, abilityKey.CalcSize(new GUIContent(r.key)).x + 18f * s);
+            float w = keyW + 330f * s, h = pad * 2f + 30f * s + rows.Count * (rowH + gap) - gap;
+            var panel = new Rect(16f * s, Screen.height - h - 16f * s, w, h);
 
-                string state = active ? "ACTIVE" : used ? "used" : "ready";
-                GUI.color = used ? new Color(1f, 1f, 1f, 0.45f) : Color.white;
-                GUI.Label(new Rect(key.xMax + 10f * s, y, 300f * s, size), $"{item?.upgradeName}  <color=#ffffffaa>{state}</color>", abilityText);
+            GUI.color = new Color(0.06f, 0.05f, 0.07f, 0.62f);
+            GUI.DrawTexture(panel, Texture2D.whiteTexture);
+            GUI.color = new Color(1f, 0.78f, 0.25f, 0.9f);
+            GUI.DrawTexture(new Rect(panel.x, panel.y, panel.width, 3f * s), Texture2D.whiteTexture);
+            GUI.color = new Color(1f, 0.85f, 0.45f, 0.85f);
+            GUI.Label(new Rect(panel.x + pad, panel.y + pad - 4f * s, w, 30f * s), "CONTROLS", abilityText);
+
+            float y = panel.y + pad + 30f * s;
+            foreach (var r in rows)
+            {
+                var chip = new Rect(panel.x + pad, y + 2f * s, keyW, rowH - 4f * s);
+                GUI.color = new Color(r.chip.r, r.chip.g, r.chip.b, r.dim ? 0.6f : 1f);
+                GUI.DrawTexture(chip, Texture2D.whiteTexture);
                 GUI.color = Color.white;
-                y -= size + 14f * s;
+                GUI.Label(chip, r.key, abilityKey); // the key or gamepad button, from your bindings
+                GUI.color = r.dim ? new Color(1f, 1f, 1f, 0.45f) : Color.white;
+                string text = string.IsNullOrEmpty(r.state) ? r.action : $"{r.action}  {r.state}";
+                GUI.Label(new Rect(chip.xMax + 12f * s, y, w - keyW - pad * 2f - 12f * s, rowH), text, abilityText);
+                GUI.color = Color.white;
+                y += rowH + gap;
             }
         }
+
+        private static string P(Prompt prompt) => Player.GameInput.PromptFor(prompt);
 
         // The counter's panel: a rounded pill, dark warm brown fading lighter at the top, with a gold
         // rim. Drawn once; stretched sideways it keeps its round ends well enough at this ratio.

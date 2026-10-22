@@ -55,7 +55,7 @@ namespace Friendslop.Player
             // Added in code rather than in the action asset (keyboard + gamepad bindings), into
             // the copy, so they rebind and save like everything else
             var extra = asset.AddActionMap("Extra");
-            meow = Extra(extra, "Meow", "<Keyboard>/m", "<Gamepad>/buttonNorth");
+            meow = Extra(extra, "Meow", "<Keyboard>/t", "<Gamepad>/buttonNorth"); // T: right by WASD
             spectateNext = Extra(extra, "SpectateNext", "<Keyboard>/f", "<Gamepad>/rightShoulder");
             ghostDown = Extra(extra, "GhostDown", "<Keyboard>/c", "<Gamepad>/leftShoulder");
 
@@ -96,7 +96,7 @@ namespace Friendslop.Player
         public static bool GhostStepPressed => Pressed(ghostStep);
         public static bool ToggleViewPressed => Pressed(toggleView);
         public static bool ScoreboardHeld => Held(scoreboard);
-        public static bool MeowPressed => Pressed(meow);              // M / Y (Triangle); hold for a yowl
+        public static bool MeowPressed => Pressed(meow);              // T / Y (Triangle); hold for a yowl
         public static bool MeowHeld => Held(meow);
         public static bool SpectateNextPressed => Pressed(spectateNext); // F / RB: watch the next cat
         public static bool GhostDownHeld => Held(ghostDown);           // C / LB: a ghost sinks

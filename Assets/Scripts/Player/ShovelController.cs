@@ -979,7 +979,7 @@ namespace Friendslop.Player
             Game.ArenaManager.Instance?.ServerBoo(block);
         }
 
-        // --- Meow (M / Y): tap to meow, hold for a yowl. Works alive, dead, and in the lobby ---
+        // --- Meow (T / Y): tap to meow, hold for a yowl. Works alive, dead, and in the lobby ---
 
         private const float MeowCooldown = 0.35f, YowlCooldown = 1.5f, YowlHoldSeconds = 0.45f;
         private float meowHeldSince = -1f;

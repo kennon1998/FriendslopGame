@@ -335,7 +335,7 @@ namespace Friendslop.Camera
         private void DrawEffectBadges(ShovelController me)
         {
             EnsureStyles();
-            float y = Screen.height * 0.35f;
+            float y = Screen.height * 0.17f; // high enough to clear the controls panel (CoinHud) below
             foreach (var type in PowerUps.Effects)
             {
                 float left = me.EffectTimeLeft(type);
