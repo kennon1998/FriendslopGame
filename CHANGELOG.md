@@ -140,3 +140,6 @@ Commit hashes in brackets link each entry to git history.
 - Funnel slopes are slippier and nobody can jump off them, so bosses no longer get stuck under the floor above [1f479cc]
 - Power-up orbs show their name and what they do above them, are bigger, easier to touch and last 8s [1f479cc]
 - Host picks 2-7 floors in the lobby; the Funnel shrinks evenly whatever the count [1f479cc]
+- Kills: +2 coins each, a big "YOU DUG OUT ...!" message, and a KILLS column on the scoreboard [8c89906]
+- Power-up timers are cards with a draining bar and big seconds, red when done to you, blinking near the end [8c89906]
+- Bigger, nicer coin counter at the top middle (spinning coin, counts up) [8c89906]
