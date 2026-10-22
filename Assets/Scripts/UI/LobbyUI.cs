@@ -80,17 +80,25 @@ namespace Friendslop.UI
                 SetStatus(Network.NetworkSetup.PendingMenuMessage);
                 Network.NetworkSetup.PendingMenuMessage = null;
             }
-            // The main menu's HOST GAME / JOIN GAME (or Play Again's new lobby): go straight there
+            // No port box: games use NetworkSetup.defaultPort (7777); join codes don't need one
+            if (portInput != null) portInput.gameObject.SetActive(false);
+
+            // The main menu's HOST GAME / JOIN GAME (or Play Again's new lobby): go straight there.
+            // The old join screen's boxes stay hidden meanwhile; they come back only if joining fails.
             if (Network.NetworkSetup.PendingAutoHost)
             {
                 Network.NetworkSetup.PendingAutoHost = false;
+                SetConnectionControlsVisible(false);
+                SetStatus("Starting game...");
                 Invoke(nameof(OnHostClicked), 0.2f); // after NetworkSetup.Start has registered prefabs
             }
             else if (!string.IsNullOrEmpty(Network.NetworkSetup.PendingJoin))
             {
                 if (addressInput != null) addressInput.text = Network.NetworkSetup.PendingJoin;
+                SetConnectionControlsVisible(false);
+                SetStatus($"Joining {Network.NetworkSetup.PendingJoin}...");
                 Network.NetworkSetup.PendingJoin = null;
-                Invoke(nameof(OnJoinClicked), 0.2f); // a failed join leaves you here with the reason
+                Invoke(nameof(OnJoinClicked), 0.2f); // a failed join brings the boxes back with the reason
             }
         }
 
@@ -413,6 +421,7 @@ namespace Friendslop.UI
                 {
                     string reason = DescribeOnlineError(e);
                     Debug.LogWarning($"[Friendslop] Join by code failed: {reason}\n{e}");
+                    SetConnectionControlsVisible(true); // retype the code here
                     SetStatus($"Couldn't join {entry.ToUpperInvariant()}: {reason}");
                 }
                 busy = false;
@@ -444,6 +453,15 @@ namespace Friendslop.UI
                 networkSetup.SetAddress(addressInput.text.Trim());
             if (portInput != null && !string.IsNullOrEmpty(portInput.text))
                 networkSetup.SetPort(portInput.text);
+        }
+
+        // The old join screen's name / code boxes and Host / Join buttons (the port box stays hidden)
+        private void SetConnectionControlsVisible(bool visible)
+        {
+            if (nameInput != null) nameInput.gameObject.SetActive(visible);
+            if (addressInput != null) addressInput.gameObject.SetActive(visible);
+            if (hostButton != null) hostButton.gameObject.SetActive(visible);
+            if (joinButton != null) joinButton.gameObject.SetActive(visible);
         }
 
         private void ShowClientLobby()

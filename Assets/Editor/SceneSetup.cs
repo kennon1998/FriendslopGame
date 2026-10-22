@@ -184,7 +184,7 @@ public class SceneSetup : EditorWindow
         var connection = CreatePanel(canvasGO.transform, "ConnectionPanel", overlay);
         CreateText(connection.transform, "Title", "FRIENDSLOP SPLEEF", 64, center, new Vector2(0, 220));
         lobbyUI.addressInput = CreateInput(connection.transform, "AddressInput", "127.0.0.1", new Vector2(0, 100));
-        lobbyUI.portInput = CreateInput(connection.transform, "PortInput", "7777", new Vector2(0, 40));
+        // No port box: the default port (NetworkSetup.defaultPort) is always used
         lobbyUI.hostButton = CreateButton(connection.transform, "HostButton", "Host Game", new Vector2(0, -40));
         lobbyUI.joinButton = CreateButton(connection.transform, "JoinButton", "Join Game", new Vector2(0, -100));
         lobbyUI.connectionPanel = connection;
