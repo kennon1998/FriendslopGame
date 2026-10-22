@@ -15,6 +15,8 @@ namespace Friendslop.Game
         SuperJump,
         LongShovel,
         Blinded,      // Blind Toss only: never spawns as an orb
+        Swap,         // instant: trade places with a random living cat (ArenaManager.SpecialOrbs)
+        HotPotato,    // a bomb that passes on touch (ArenaManager.SpecialOrbs)
     }
 
     public struct PowerUpInfo
@@ -34,6 +36,7 @@ namespace Friendslop.Game
             PowerUpType.BlurBomb, PowerUpType.SlowTrap, PowerUpType.BigDig, PowerUpType.ScreenShake,
             PowerUpType.ReverseControls, PowerUpType.IceFloor, PowerUpType.SpeedBoost,
             PowerUpType.Bat, PowerUpType.SuperJump, PowerUpType.LongShovel,
+            PowerUpType.Swap, PowerUpType.HotPotato,
         };
 
         // Everything that can show as an effect badge: the orbs plus ability-only effects
@@ -70,6 +73,8 @@ namespace Friendslop.Game
             PowerUpType.SuperJump => new PowerUpInfo { name = "Super Jump", icon = "^", color = new Color(0.7f, 1f, 0.2f), duration = 8f, hitsOthers = false, description = "Jump way higher" },
             PowerUpType.LongShovel => new PowerUpInfo { name = "Long Shovel", icon = "|", color = new Color(1f, 0.45f, 0.9f), duration = 6f, hitsOthers = false, description = "Dig anything you can see" },
             PowerUpType.Blinded => new PowerUpInfo { name = "Blinded", icon = "@", color = new Color(0.36f, 0.23f, 0.12f), duration = 5f, hitsOthers = true, description = "Dirt in your eyes" },
+            PowerUpType.Swap => new PowerUpInfo { name = "Swap", icon = "<->", color = new Color(0.95f, 0.95f, 1f), duration = 0.5f, hitsOthers = false, description = "Nothing personal, kid" },
+            PowerUpType.HotPotato => new PowerUpInfo { name = "Hot Potato", icon = "!*!", color = new Color(1f, 0.35f, 0.1f), duration = 8f, hitsOthers = false, description = "Touch a cat to pass the bomb!" },
             _ => new PowerUpInfo { name = type.ToString(), icon = "?", color = Color.white, duration = 3f },
         };
     }

@@ -10,7 +10,7 @@ namespace Friendslop.Game
     // Everyone gets one kill-feed event per fall (KillFeedUI words it).
     public partial class GameManager
     {
-        public enum FallCause { DugOut, SelfDug, Whacked, Hazard, Crumbled }
+        public enum FallCause { DugOut, SelfDug, Whacked, Hazard, Crumbled, Swapped, HotPotato }
 
         [Header("Dig Credit")]
         [Tooltip("A dig / hit counts for a fall if the player is eliminated within this many seconds")]

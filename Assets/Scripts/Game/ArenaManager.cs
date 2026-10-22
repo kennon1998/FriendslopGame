@@ -170,11 +170,13 @@ namespace Friendslop.Game
 
             if (IsHellfire) AnimateSpikeBalls(); // every peer, from the shared clock
             AnimateObstacles(); // Spin Cycle sweepers, Pinball bumpers (ArenaManager.Obstacles)
+            AnimatePotato(); // the Hot Potato bomb over its holder (ArenaManager.SpecialOrbs)
 
             if (!IsServer || !playing) return;
 
             if (IsHellfire && gameManager.DiggingAllowed) UpdateHellfireServer(); // ArenaManager.Hellfire
             if (gameManager.DiggingAllowed) UpdateObstaclesServer(); // ArenaManager.Obstacles
+            if (gameManager.DiggingAllowed) UpdatePotatoServer();
 
             // Each floor runs independently: at most one orb per floor. An orb vanishes if nobody
             // grabs it in time; either way that floor's next one waits a fresh random delay.
@@ -581,7 +583,7 @@ namespace Friendslop.Game
         {
             brokenBlocks = 0;
             ClearDecay();
-            if (IsServer) { ResetHazards(); ResetObstacles(); } // Hellfire and obstacle timers start over
+            if (IsServer) { ResetHazards(); ResetObstacles(); ResetSpecialOrbs(); } // Hellfire and obstacle timers start over
             foreach (var block in allBlocks)
             {
                 if (block != null)
@@ -1022,6 +1024,7 @@ namespace Friendslop.Game
             var info = PowerUps.Get(type);
             grabber.ApplyPowerUpOnServer(type, info.duration);
             PowerUpGrabbedClientRpc(sender, (int)type);
+            OnSpecialOrbGrabbed(sender, type); // Swap, Hot Potato (ArenaManager.SpecialOrbs)
             Debug.Log($"[Friendslop] {(gameManager != null ? gameManager.NameOf(sender) : sender.ToString())} grabbed {info.name}");
         }
 

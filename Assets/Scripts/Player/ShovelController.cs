@@ -193,6 +193,7 @@ namespace Friendslop.Player
             HandleDigInput();
             CheckPickups();
             ReportStep();
+            CheckMeow();
 
             netPosition.Value = transform.position;
             netRotation.Value = transform.rotation;
@@ -766,6 +767,60 @@ namespace Friendslop.Player
             Debug.Log($"[Friendslop] {gameManager?.NameOf(OwnerClientId)} batted {gameManager?.NameOf(targetClientId)}");
         }
 
+        // --- Meow (M / Y): tap to meow, hold for a yowl. Works alive, dead, and in the lobby ---
+
+        private const float MeowCooldown = 0.35f, YowlCooldown = 1.5f, YowlHoldSeconds = 0.45f;
+        private float meowHeldSince = -1f;
+        private bool yowledThisHold;
+        private float serverLastMeow = -100f;
+
+        private void CheckMeow()
+        {
+            if (Friendslop.UI.PauseMenu.IsOpen) return;
+            if (GameInput.MeowPressed)
+            {
+                meowHeldSince = Time.time;
+                yowledThisHold = false;
+                MeowServerRpc(false);
+            }
+            else if (meowHeldSince >= 0f && GameInput.MeowHeld && !yowledThisHold && Time.time - meowHeldSince >= YowlHoldSeconds)
+            {
+                yowledThisHold = true;
+                MeowServerRpc(true);
+            }
+            if (!GameInput.MeowHeld) meowHeldSince = -1f;
+        }
+
+        // The server rate-limits so nobody can flood everyone's speakers
+        [ServerRpc]
+        private void MeowServerRpc(bool yowl)
+        {
+            if (Time.time - serverLastMeow < (yowl ? YowlCooldown * 0.5f : MeowCooldown)) return;
+            serverLastMeow = Time.time;
+            MeowClientRpc(yowl);
+        }
+
+        [ClientRpc]
+        private void MeowClientRpc(bool yowl)
+        {
+            // Each cat color has its own voice: lighter colors a little higher
+            float pitch = 0.85f + 0.035f * Game.PlayerColors.IndexFor(OwnerClientId) + Random.Range(-0.03f, 0.03f);
+            Audio.SoundFx.PlayAt(yowl ? Audio.Sound.Yowl : Audio.Sound.Meow, EyePosition, yowl ? 1f : 0.85f, pitch);
+            meowPopUntil = Time.time + (yowl ? 1.4f : 0.5f);
+        }
+
+        // The head puffs up a little while meowing, so you can see who it was
+        private float meowPopUntil;
+
+        private void UpdateMeowPop()
+        {
+            if (modelGen == null || modelGen.ModelRoot == null) return;
+            float left = meowPopUntil - Time.time;
+            if (left < -0.5f) return; // settled back to normal size; leave the scale alone
+            float pop = left > 0f ? 1f + 0.06f * Mathf.Sin(Mathf.Clamp01(left * 2f) * Mathf.PI) : 1f;
+            modelGen.ModelRoot.localScale = Vector3.one * (bodyHeight / 2f) * pop;
+        }
+
         // --- Shop weapons (Golf Club, Sword) ---
 
         public const float WeaponReach = 3.2f;
@@ -924,6 +979,7 @@ namespace Friendslop.Player
         private void UpdateEffectVisuals()
         {
             UpdateCatColor();
+            UpdateMeowPop();
 
             // Slow Trap: a mud puddle clings to the feet and the walk drags
             bool slowed = HasEffect(Game.PowerUpType.SlowTrap);

@@ -39,6 +39,18 @@ namespace Friendslop.UI
             "The arena said no to {v}",
             "{v} lost to the environment. L.",
         };
+        static readonly string[] Swapped =
+        {
+            "{k} swapped places with {v}. Nothing personal.",
+            "{v} got switcherooed into the lava by {k}",
+            "{k} pulled the ol' swap on {v}",
+        };
+        static readonly string[] Potato =
+        {
+            "{v} was left holding the potato ({k} passed it)",
+            "{k} handed {v} a bomb. Kaboom.",
+            "{v} got potato'd by {k}",
+        };
         static readonly string[] Crumbled =
         {
             "{v} was claimed by the lava",
@@ -83,6 +95,8 @@ namespace Friendslop.UI
                 GameManager.FallCause.SelfDug => SelfDug,
                 GameManager.FallCause.Whacked => Whacked,
                 GameManager.FallCause.Hazard => Hazard,
+                GameManager.FallCause.Swapped => Swapped,
+                GameManager.FallCause.HotPotato => Potato,
                 _ => Crumbled,
             };
             string text = pool[seed % pool.Length].Replace("{v}", Name(victim)).Replace("{k}", Name(by));

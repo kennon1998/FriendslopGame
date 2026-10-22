@@ -5,7 +5,7 @@ using UnityEngine.InputSystem.DualShock;
 
 namespace Friendslop.Player
 {
-    public enum Prompt { Jump, Dig, Sabotage, GhostStep, Earthquake, BlindToss, IcePatch, ToggleView, Scoreboard, Pause, Confirm, Back, Navigate }
+    public enum Prompt { Jump, Dig, Sabotage, GhostStep, Earthquake, BlindToss, IcePatch, ToggleView, Scoreboard, Pause, Confirm, Back, Navigate, Meow, SpectateNext, GhostDown }
 
     // Every gameplay and menu input, keyboard + mouse and gamepad, from the Input System action
     // asset Resources/FriendslopControls.inputactions. Also tracks which kind of device was used
@@ -50,6 +50,22 @@ namespace Friendslop.Player
             submit = asset.FindAction("Menu/Submit");
             cancel = asset.FindAction("Menu/Cancel");
             asset.Enable();
+
+            // Added in code rather than in the action asset (keyboard + gamepad bindings)
+            meow = Extra("Meow", "<Keyboard>/m", "<Gamepad>/buttonNorth");
+            spectateNext = Extra("SpectateNext", "<Keyboard>/f", "<Gamepad>/rightShoulder");
+            ghostDown = Extra("GhostDown", "<Keyboard>/c", "<Gamepad>/leftShoulder");
+        }
+
+        static InputAction meow, spectateNext, ghostDown;
+
+        static InputAction Extra(string name, string keyboard, string gamepad)
+        {
+            var action = new InputAction(name, InputActionType.Button);
+            action.AddBinding(keyboard);
+            action.AddBinding(gamepad);
+            action.Enable();
+            return action;
         }
 
         static Vector2 Read(InputAction a) { Ensure(); return a != null ? a.ReadValue<Vector2>() : Vector2.zero; }
@@ -68,6 +84,11 @@ namespace Friendslop.Player
         public static bool GhostStepPressed => Pressed(ghostStep);
         public static bool ToggleViewPressed => Pressed(toggleView);
         public static bool ScoreboardHeld => Held(scoreboard);
+        public static bool MeowPressed => Pressed(meow);              // M / Y (Triangle); hold for a yowl
+        public static bool MeowHeld => Held(meow);
+        public static bool SpectateNextPressed => Pressed(spectateNext); // F / RB: watch the next cat
+        public static bool GhostDownHeld => Held(ghostDown);           // C / LB: a ghost sinks
+        public static bool JumpHeld => Held(jump);                     // a ghost rises
 
         // Degrees to turn this frame. Mouse matches the old Input Manager feel ("Mouse X" was the
         // pixel delta * 0.1); the right stick turns at a steady rate, eased near the center for aim.
@@ -143,6 +164,9 @@ namespace Friendslop.Player
                     Prompt.Confirm => "Click",
                     Prompt.Back => "Esc",
                     Prompt.Navigate => "Mouse",
+                    Prompt.Meow => "M",
+                    Prompt.SpectateNext => "F",
+                    Prompt.GhostDown => "C",
                     _ => "?",
                 };
             }
@@ -158,6 +182,9 @@ namespace Friendslop.Player
                 Prompt.Scoreboard => ps ? "Share" : "View",
                 Prompt.Pause => ps ? "Options" : "Menu",
                 Prompt.Navigate => "D-pad",
+                Prompt.Meow => ps ? "Triangle" : "Y",
+                Prompt.SpectateNext => ps ? "R1" : "RB",
+                Prompt.GhostDown => ps ? "L1" : "LB",
                 _ => "?",
             };
         }

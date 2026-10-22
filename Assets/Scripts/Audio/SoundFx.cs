@@ -45,6 +45,12 @@ namespace Friendslop.Audio
         LavaWarn,           // Hellfire: a block about to erupt (rumble)
         LavaErupt,          // Hellfire: eruption
         Ignite,             // caught fire
+        Meow,               // a cat's "mee-ow" (pitch varies by cat color)
+        Yowl,               // holding meow: a long, wavering angry yowl
+        Swap,               // Swap orb: a poof
+        FuseHiss,           // Hot Potato: the fuse is burning
+        PotatoBoom,         // Hot Potato: kaboom
+        Boo,                // a ghost cat cracks a block
         // Loops, played by MusicPlayer (not through Play2D / PlayAt)
         Ambient,            // low wind and hum during rounds
         BackgroundGameplay, // upbeat chiptune
@@ -103,6 +109,8 @@ namespace Friendslop.Audio
             PowerUpType.Bat => Sound.Bat,
             PowerUpType.SuperJump => Sound.SuperJump,
             PowerUpType.LongShovel => Sound.LongShovel,
+            PowerUpType.Swap => Sound.Swap,
+            PowerUpType.HotPotato => Sound.FuseHiss,
             _ => Sound.Grab,
         };
 
@@ -323,6 +331,24 @@ namespace Friendslop.Audio
 
                 case Sound.GhostStep: // airy "wooo"
                     return Tone(420f, 620f, 0.7f, Wave.Sine, 0.3f, vibratoHz: 5f, vibratoDepth: 0.06f);
+
+                case Sound.Meow: // "mee-ow": pitch rises then falls while the mouth opens and closes
+                    return Meow(0.55f, 1f, angry: false);
+
+                case Sound.Yowl: // a long wavering complaint
+                    return Meow(1.4f, 0.85f, angry: true);
+
+                case Sound.Swap: // a magic poof: airy burst with a rising sparkle
+                    return Mix(NoiseSweep(0.35f, 0.5f, 0.05f, 0.6f, 0.1f), Delay(Tone(700f, 1800f, 0.25f, Wave.Sine, 0.25f, expSweep: true), 0.05f));
+
+                case Sound.FuseHiss: // a crackling fuse
+                    return Mix(Noise(1f, 0.25f, lowpass: 0.8f, attack: 0.05f), Crackle(1f, 0.3f, 0.02f, 7, bright: true));
+
+                case Sound.PotatoBoom: // big cartoon explosion
+                    return Mix(Noise(1.1f, 0.9f, lowpass: 0.05f, attack: 0.005f), Thud(90f, 30f, 0.6f, 0.9f), Crackle(0.8f, 0.4f, 0.03f, 3));
+
+                case Sound.Boo: // spooky ghost "wooOOoo" with a crack at the end
+                    return Mix(Tone(300f, 520f, 0.6f, Wave.Sine, 0.3f, vibratoHz: 7f, vibratoDepth: 0.12f), Delay(Noise(0.08f, 0.45f, lowpass: 0.6f), 0.45f));
             }
             return new float[Rate / 10];
         }
@@ -503,6 +529,35 @@ namespace Friendslop.Audio
 
         // One dog bark: hard attack, pitch jumps up then bends down, buzzy source with breath noise,
         // filtered so it reads as a voice rather than a beep
+        // A cat: a buzzy voice through a filter that opens and closes like a mouth ("m-ee-ow").
+        // Pitch climbs to a peak a third of the way in, then sags; angry yowls waver and growl.
+        private static float[] Meow(float seconds, float pitch, bool angry)
+        {
+            int n = (int)(seconds * Rate);
+            var data = new float[n];
+            double phase = 0;
+            float y = 0f, y2 = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)n;
+                float sec = i / (float)Rate;
+                float rise = t < 0.35f ? Mathf.SmoothStep(0f, 1f, t / 0.35f) : 1f - 0.45f * Mathf.SmoothStep(0f, 1f, (t - 0.35f) / 0.65f);
+                float f = Mathf.Lerp(480f, 820f, rise) * pitch;
+                f *= 1f + Mathf.Sin(2f * Mathf.PI * (angry ? 6.5f : 4.5f) * sec) * (angry ? 0.07f : 0.02f); // waver
+                phase += f / Rate;
+                float p = (float)(phase - System.Math.Floor(phase));
+                float voice = 2f * p - 1f;
+                // Mouth: closed (m), wide open (ee), rounder (ow)
+                float open = t < 0.15f ? Mathf.Lerp(0.06f, 0.42f, t / 0.15f) : Mathf.Lerp(0.42f, 0.14f, (t - 0.15f) / 0.85f);
+                y += (voice - y) * open;
+                y2 += (y - y2) * Mathf.Min(1f, open * 1.6f);
+                float growl = angry ? 1f - 0.3f * (0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * 38f * sec)) : 1f;
+                float env = Mathf.Min(1f, t / 0.06f) * (t > 0.8f ? (1f - t) / 0.2f : 1f);
+                data[i] = y2 * env * growl * 0.5f;
+            }
+            return data;
+        }
+
         private static float[] Bark(float pitch, int seed)
         {
             int n = (int)(0.17f * Rate);
