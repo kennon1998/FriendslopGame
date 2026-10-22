@@ -16,6 +16,8 @@ namespace Friendslop.Player
         [Range(3f, 12f)] public float moveSpeed = 6f;
         [Range(5f, 20f)] public float jumpForce = 10f;
         [Range(0.5f, 2f)] public float mass = 1f;
+        [Tooltip("Extra jumps in the air (1 = double jump). Cats have none; bosses do.")]
+        [Range(0, 3)] public int airJumps = 0;
 
         [Header("Digging Stats")]
         [Range(0.05f, 0.5f)] public float digCooldown = 0.2f;

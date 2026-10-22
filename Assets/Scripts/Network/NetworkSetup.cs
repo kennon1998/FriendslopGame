@@ -241,13 +241,13 @@ namespace Friendslop.Network
 
         // Host: spawn a bot cat. Ownership: the host owns it (no connection of its own) and its
         // BotBrain drives it there; PlayerId (set before Spawn) is what tells it apart.
-        public Player.ShovelController SpawnBot(ulong botId, int difficulty, int index)
+        public Player.ShovelController SpawnBot(ulong botId, int difficulty, int index, int bossType = -1)
         {
             if (playerPrefab == null || !NetworkManager.Singleton.IsServer) return null;
             var go = Instantiate(playerPrefab, GetSpawnPosition(index), Quaternion.identity);
             var shovel = go.GetComponent<Player.ShovelController>();
             if (shovel == null) { Destroy(go); return null; }
-            shovel.InitBot(botId, difficulty);
+            shovel.InitBot(botId, difficulty, bossType);
             go.GetComponent<NetworkObject>().Spawn(true);
             return shovel;
         }

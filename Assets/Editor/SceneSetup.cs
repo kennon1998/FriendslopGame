@@ -153,6 +153,14 @@ public class SceneSetup : EditorWindow
             new Color(0.6f, 0.2f, 0.8f), new Color(0.3f, 0.3f, 0.3f),
             7.5f, 5.5f, 0.9f, 0.15f, 1, 3.5f, 0.6f, 1.2f);
 
+        // ====== BOSS TYPES (lobby slot arrows) ======
+        // Created only if missing, so tuning done in the inspector survives a re-run.
+        // Stats are BossType's defaults (the Gorilla); edit the asset to tune.
+        if (!AssetDatabase.IsValidFolder("Assets/Resources/BossTypes"))
+            AssetDatabase.CreateFolder("Assets/Resources", "BossTypes");
+        if (AssetDatabase.LoadAssetAtPath<BossType>("Assets/Resources/BossTypes/Gorilla.asset") == null)
+            AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<BossType>(), "Assets/Resources/BossTypes/Gorilla.asset");
+
         // ====== UI CANVAS ======
         var canvasGO = new GameObject("UICanvas");
         var canvas = canvasGO.AddComponent<Canvas>();

@@ -23,6 +23,7 @@ namespace Friendslop.UI
         private readonly ShovelModelGenerator[] cats = new ShovelModelGenerator[Slots];
         private readonly ulong[] slotClient = new ulong[Slots];
         private readonly int[] slotColor = new int[Slots];
+        private readonly int[] slotBoss = new int[Slots];
         private ShovelType shovelType;
 
         private static CatPreviewStage instance;
@@ -65,7 +66,7 @@ namespace Friendslop.UI
 
             var types = Resources.LoadAll<ShovelType>("ShovelTypes");
             shovelType = types.Length > 0 ? types[0] : null;
-            for (int i = 0; i < Slots; i++) { slotClient[i] = ulong.MaxValue; slotColor[i] = -1; }
+            for (int i = 0; i < Slots; i++) { slotClient[i] = ulong.MaxValue; slotColor[i] = -1; slotBoss[i] = -1; }
         }
 
         private void OnDestroy()
@@ -79,12 +80,14 @@ namespace Friendslop.UI
             if (cam != null) cam.enabled = visible;
         }
 
-        // Puts this player's cat (in this color) in the slot, or empties it (clientId = ulong.MaxValue)
-        public void SetSlot(int slot, ulong clientId, int color)
+        // Puts this player's cat (in this color) in the slot, or empties it (clientId = ulong.MaxValue).
+        // A boss bot (bossIndex >= 0) stands there as its boss instead, scaled down to fit the card.
+        public void SetSlot(int slot, ulong clientId, int color, int bossIndex = -1)
         {
-            if (slotClient[slot] == clientId && slotColor[slot] == color) return;
+            if (slotClient[slot] == clientId && slotColor[slot] == color && slotBoss[slot] == bossIndex) return;
             slotClient[slot] = clientId;
             slotColor[slot] = color;
+            slotBoss[slot] = bossIndex;
 
             if (clientId == ulong.MaxValue)
             {
@@ -106,8 +109,10 @@ namespace Friendslop.UI
             }
             gen.gameObject.SetActive(true);
             gen.shovelType = shovelType;
+            gen.boss = BossType.Get(bossIndex);
             gen.customModelTint = Game.PlayerColors.Palette[Mathf.Clamp(color, 0, Game.PlayerColors.Palette.Length - 1)].tint;
             gen.BuildModel();
+            if (gen.boss != null) gen.ModelRoot.localScale = Vector3.one * 0.95f; // a touch bigger than a cat, still inside the card
             foreach (var t in gen.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = PreviewLayer;
         }
 

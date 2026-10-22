@@ -30,6 +30,8 @@ namespace Friendslop.Player
         private Vector3 goal, aimPoint, wanderDir, lastPos;
         private bool hasGoal, wantDig, dropDig, followTarget, seesDrops = true, dodges;
         private float dodgeSide = 1f, nextSideSwap;
+        private float airJumpAt = -1f, airborneSince = -1f; // bosses' double jump
+        private bool rescued;
         private readonly List<Vector3> orbs = new();
         private static readonly Collider[] blockHits = new Collider[8];
 
@@ -223,8 +225,36 @@ namespace Friendslop.Player
             {
                 Vector3 flat = dir.normalized;
                 bool fullRun = dir.magnitude > 0.95f && MoveSpeed[d] > 0.8f;
+                bool canDouble = me.shovelType != null && me.shovelType.airJumps > 0;
                 if (fullRun && HasGround(pos + flat * 2.2f) && HasGround(pos + flat * 2.8f)) me.botJump = true;
+                else if (canDouble && HasGround(pos + flat * 3.6f) && HasGround(pos + flat * 4.2f))
+                {
+                    // A boss clears a wider gap with its double jump: jump, then jump again near the top
+                    me.botJump = true;
+                    airJumpAt = Time.time + 0.3f;
+                }
                 else dir = SafeDirection(pos, dir);
+            }
+
+            // Bosses: the second jump of a gap hop, or a save when the floor drops out from under
+            // it (jump toward the nearest floor while it still has an air jump)
+            if (me.IsGrounded) { airborneSince = -1f; rescued = false; }
+            else if (airborneSince < 0f) airborneSince = Time.time;
+            if (airJumpAt > 0f && Time.time >= airJumpAt)
+            {
+                airJumpAt = -1f;
+                if (!me.IsGrounded) { me.botJump = true; rescued = true; }
+            }
+            else if (!me.IsGrounded && !rescued && airJumpAt < 0f && me.shovelType != null && me.shovelType.airJumps > 0
+                     && Time.time - airborneSince > 0.15f && !FloorBelow(pos, 3f) && seesDrops)
+            {
+                Vector3 toward = NearestFloorDirection(pos);
+                if (toward.sqrMagnitude > 0.01f)
+                {
+                    dir = toward.normalized;
+                    me.botJump = true;
+                    rescued = true;
+                }
             }
 
             // Stuck against something: jump and pick a new way
@@ -361,6 +391,26 @@ namespace Friendslop.Player
         private static bool HasGround(Vector3 at)
         {
             return Physics.Raycast(at + Vector3.up * 0.5f, Vector3.down, 1.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        }
+
+        // Anything to land on within depth below (a normal jump's floor, not the next layer down)
+        private static bool FloorBelow(Vector3 at, float depth)
+        {
+            return Physics.Raycast(at + Vector3.up * 0.2f, Vector3.down, depth, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        }
+
+        // Mid-air over a hole: which way (of 8) has floor closest, within a double jump's reach
+        private static Vector3 NearestFloorDirection(Vector3 pos)
+        {
+            for (float r = 1f; r <= 3f; r += 1f)
+            {
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 dir = Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward;
+                    if (FloorBelow(pos + dir * r, 3f)) return dir;
+                }
+            }
+            return Vector3.zero;
         }
 
         // Floor all the way along the next couple of steps (at a run it covers ~1.5m before it can stop)

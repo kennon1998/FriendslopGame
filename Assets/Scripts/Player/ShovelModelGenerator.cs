@@ -18,6 +18,7 @@ namespace Friendslop.Player
 
         public ShovelShape shape = ShovelShape.FlatSpade;
         public bool addGooglyEyes = true;
+        [System.NonSerialized] public BossType boss; // set for boss bots: builds the boss instead of the cat
 
         [Tooltip("Model is built around this local offset (capsule center)")]
         public Vector3 modelOffset = new Vector3(0f, 1f, 0f);
@@ -61,6 +62,13 @@ namespace Friendslop.Player
             modelRoot = new GameObject("Model").transform;
             modelRoot.SetParent(transform, false);
             modelRoot.localPosition = modelOffset;
+
+            // A boss bot is its boss's body instead of a cat
+            if (boss != null)
+            {
+                GorillaModel.Build(modelRoot, boss, shovelType, customModelTint);
+                return;
+            }
 
             var custom = string.IsNullOrEmpty(customModelResource) ? null : Resources.Load<GameObject>(customModelResource);
             if (custom != null)

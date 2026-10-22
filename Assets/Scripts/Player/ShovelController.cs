@@ -51,17 +51,21 @@ namespace Friendslop.Player
         public const ulong BotIdBase = 1000000;
         private NetworkVariable<ulong> netPlayerId = new(ulong.MaxValue);
         private NetworkVariable<int> netBotDifficulty = new(1);
+        private NetworkVariable<int> netBossType = new(-1); // BossType.All index, -1 = a cat
 
         public ulong PlayerId => netPlayerId.Value != ulong.MaxValue ? netPlayerId.Value : OwnerClientId;
         public bool IsBot => netPlayerId.Value != ulong.MaxValue && netPlayerId.Value >= BotIdBase;
         public bool IsMine => IsOwner && !IsBot;
         public int BotDifficulty => netBotDifficulty.Value;
+        public int BossIndex => netBossType.Value;
+        public BossType Boss { get; private set; } // set on spawn for a boss bot, on every machine
 
-        // Host, before Spawn: make this cat a bot
-        public void InitBot(ulong botId, int difficulty)
+        // Host, before Spawn: make this cat a bot (bossType -1), or a boss bot
+        public void InitBot(ulong botId, int difficulty, int bossType = -1)
         {
             netPlayerId.Value = botId;
             netBotDifficulty.Value = difficulty;
+            netBossType.Value = BossType.Get(bossType) != null ? bossType : -1;
         }
 
         public void SetBotDifficulty(int difficulty)
@@ -134,6 +138,16 @@ namespace Friendslop.Player
                     shovelType = types[(int)(PlayerId % (ulong)types.Length)];
             }
 
+            // A boss: its body size and stats (same shovel look), applied before the body is built
+            Boss = IsBot ? BossType.Get(netBossType.Value) : null;
+            if (Boss != null)
+            {
+                shovelType = Boss.MakeShovel(shovelType);
+                bodyHeight = Boss.bodyHeight;
+                bodyRadius = Boss.bodyRadius;
+                eyeHeight = Boss.bodyHeight * 0.8f;
+            }
+
             var capsule = GetComponent<CapsuleCollider>();
             capsule.radius = bodyRadius;
             capsule.height = bodyHeight;
@@ -157,6 +171,7 @@ namespace Friendslop.Player
             if (modelGen != null && shovelType != null)
             {
                 modelGen.shovelType = shovelType;
+                modelGen.boss = Boss;
                 modelGen.shape = shovelType.shape;
                 modelGen.customModelTint = Game.PlayerColors.TintFor(PlayerId);
                 // Model is ~2 units tall around its root; fit it to the body
@@ -334,11 +349,14 @@ namespace Friendslop.Player
             // press just before landing goes off on landing (jump buffer)
             if (IsBot ? botJump : GameInput.JumpPressed) jumpPressedAt = Time.time;
             botJump = false;
-            if (isGrounded) lastGroundedAt = Time.time;
+            if (isGrounded) { lastGroundedAt = Time.time; airJumpsLeft = shovelType != null ? shovelType.airJumps : 0; }
             bool wantsJump = Time.time - jumpPressedAt <= JumpBufferSeconds;
             bool canJump = Time.time - lastGroundedAt <= CoyoteSeconds && Time.time - lastJumpAt > 0.25f;
-            if (wantsJump && canJump && !IsStunned && !IsGhost)
+            // Double jump (bosses): a jump in mid-air, once the first one has had a moment
+            bool airJump = !canJump && !isGrounded && airJumpsLeft > 0 && Time.time - lastJumpAt > 0.2f;
+            if (wantsJump && (canJump || airJump) && !IsStunned && !IsGhost)
             {
+                if (!canJump) airJumpsLeft--;
                 jumpPressedAt = lastGroundedAt = -100f;
                 lastJumpAt = Time.time;
                 float jumpForce = (shovelType != null ? shovelType.jumpForce : 6f) * JumpUpgradeMultiplier;
@@ -349,13 +367,15 @@ namespace Friendslop.Player
                 }
                 // Already dropping (a coyote jump): start from level so the jump isn't eaten
                 var fall = rb.linearVelocity;
-                if (fall.y < 0f) rb.linearVelocity = new Vector3(fall.x, 0f, fall.z);
+                // (an air jump always starts from level, so it's the same height every time)
+                if (fall.y < 0f || !canJump) rb.linearVelocity = new Vector3(fall.x, 0f, fall.z);
                 rb.AddForce(Vector3.up * jumpForce, ForceMode.Impulse);
             }
         }
 
         private const float CoyoteSeconds = 0.12f, JumpBufferSeconds = 0.12f;
         private float lastGroundedAt = -100f, jumpPressedAt = -100f, lastJumpAt = -100f;
+        private int airJumpsLeft;
 
         private void ApplyMovement()
         {

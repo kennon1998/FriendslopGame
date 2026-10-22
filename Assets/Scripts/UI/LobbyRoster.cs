@@ -54,7 +54,11 @@ namespace Friendslop.UI
             var players = gameManager.Players;
             for (int slot = 0; slot < CatPreviewStage.Slots; slot++)
             {
-                if (slot < players.Count) stage.SetSlot(slot, players[slot].clientId, players[slot].color);
+                if (slot < players.Count)
+                {
+                    var bot = GameManager.IsBotId(players[slot].clientId) ? ShovelController.ById(players[slot].clientId) : null;
+                    stage.SetSlot(slot, players[slot].clientId, players[slot].color, bot != null ? bot.BossIndex : -1);
+                }
                 else stage.SetSlot(slot, ulong.MaxValue, -1);
             }
 
@@ -183,7 +187,10 @@ namespace Friendslop.UI
             if (p.clientId == host) Badge(R(x + 14, y + ArtY + 6, 64, 24), "HOST", new Color(1f, 0.8f, 0.2f), Color.black);
             if (mineCard) Badge(R(x + CardW - 66, y + ArtY + 6, 52, 24), "YOU", Color.white, Color.black);
             bool botCard = GameManager.IsBotId(p.clientId);
-            if (botCard) Badge(R(x + 14, y + ArtY + 6, 56, 24), "BOT", new Color(0.55f, 0.8f, 1f), Color.black);
+            var botShovel = botCard ? ShovelController.ById(p.clientId) : null;
+            bool bossCard = botShovel != null && botShovel.BossIndex >= 0;
+            if (bossCard) Badge(R(x + 14, y + ArtY + 6, 64, 24), "BOSS", new Color(0.9f, 0.25f, 0.2f), Color.white);
+            else if (botCard) Badge(R(x + 14, y + ArtY + 6, 56, 24), "BOT", new Color(0.55f, 0.8f, 1f), Color.black);
 
             // Row 1: "< Color >". Arrows only on your own card (unready to change color)
             float rowY = y + ArtY + ArtH + 8f;
@@ -199,10 +206,14 @@ namespace Friendslop.UI
                 GUI.enabled = true;
             }
 
-            // Row 2: ready status
+            // Row 2: ready status. A bot is always ready, so its row says what it is instead
+            // (the host's arrows switch it between bot, each boss, and an open slot)
             rowY += 42f;
             var statusRect = R(x + 8, rowY, CardW - 16, 36);
-            if (p.ready) { Fill(statusRect, new Color(0.25f, 0.8f, 0.35f, 0.9f)); GUI.Label(statusRect, "READY", rowStyle); }
+            int kind = bossCard ? botShovel.BossIndex + 2 : 1;
+            if (botCard && me == host) KindRow(R, x, rowY, 36, $"lobby.bot{slot}", p.clientId, kind);
+            else if (botCard) { Fill(statusRect, kind >= 2 ? new Color(0.55f, 0.12f, 0.1f, 0.85f) : new Color(0.25f, 0.8f, 0.35f, 0.9f)); GUI.Label(statusRect, kind >= 2 ? KindName(kind) + " BOSS" : "READY", rowStyle); }
+            else if (p.ready) { Fill(statusRect, new Color(0.25f, 0.8f, 0.35f, 0.9f)); GUI.Label(statusRect, "READY", rowStyle); }
             else if (clash) { Fill(statusRect, new Color(0.85f, 0.2f, 0.15f, 0.9f)); GUI.Label(statusRect, "SAME COLOR!", rowStyle); }
             else { Fill(statusRect, new Color(0f, 0f, 0f, 0.4f)); GUI.Label(statusRect, "Not ready", rowStyle); }
 
@@ -247,11 +258,33 @@ namespace Friendslop.UI
             Frame(R(x, y, CardW, CardH), new Color(1f, 1f, 1f, 0.15f), 2f * s);
             GUI.Label(R(x, y, CardW, CardH - (isHost ? 80f : 0f)), "Waiting for player...", emptyStyle);
             if (!isHost) return;
-            // The host can fill the slot with a bot (GameManager.Bots); difficulty is set on its card
-            GUI.backgroundColor = new Color(0.55f, 0.8f, 1f);
-            if (PadNav.Button($"lobby.addBot{slot}", R(x + 40, y + CardH - 110, CardW - 80, 56), "+ ADD BOT", buttonStyle))
-                gameManager.AddBotServerRpc();
-            GUI.backgroundColor = Color.white;
+            // The host's arrows fill the slot: open for a player, a bot, or a boss (GameManager.Bots)
+            KindRow(R, x, y + CardH - 110, 56, $"lobby.slot{slot}", ulong.MaxValue, 0);
+        }
+
+        // What a slot holds, as the host cycles it: 0 open (a player can join), 1 cat bot,
+        // 2 and up a boss (BossType.All[kind - 2])
+        private static int KindCount => 2 + BossType.All.Count;
+
+        private static string KindName(int kind) =>
+            kind == 0 ? "PLAYER" : kind == 1 ? "BOT" : BossType.All[kind - 2].bossName.ToUpperInvariant();
+
+        // "< BOT >": the host's arrows switch the slot's kind; it changes as soon as you click
+        private void KindRow(Layout R, float x, float rowY, float h, string id, ulong botId, int kind)
+        {
+            var rect = R(x + 8, rowY, CardW - 16, h);
+            Fill(rect, kind >= 2 ? new Color(0.55f, 0.12f, 0.1f, 0.85f) : new Color(0f, 0f, 0f, 0.4f));
+            GUI.Label(rect, KindName(kind), rowStyle);
+            if (PadNav.Button(id + ".kindPrev", R(x + 8, rowY, 44, h), "<", arrowStyle)) SetKind(botId, kind, (kind - 1 + KindCount) % KindCount);
+            if (PadNav.Button(id + ".kindNext", R(x + CardW - 52, rowY, 44, h), ">", arrowStyle)) SetKind(botId, kind, (kind + 1) % KindCount);
+        }
+
+        private void SetKind(ulong botId, int from, int to)
+        {
+            if (to == from) return;
+            if (from == 0) gameManager.AddBotServerRpc(to - 2);           // open -> bot (-1) or boss
+            else if (to == 0) gameManager.RemoveBotServerRpc(botId);      // back to an open slot
+            else gameManager.SetBotBossServerRpc(botId, to - 2);          // bot <-> boss
         }
 
         private static Color Shade(Color c, float k) => new Color(c.r * k, c.g * k, c.b * k, 1f);
