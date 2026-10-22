@@ -117,3 +117,4 @@ Commit hashes in brackets link each entry to git history.
 - Host can add cat bots in the lobby (Easy / Normal / Hard); they never dig the block under themselves, steer around holes, lead and box in their target, and dodge when someone digs at them [b59471d]
 - Boss bots: the host's arrows on each lobby slot pick Player / Bot / Gorilla; the Gorilla is a big blocky ape with a double jump and a 5x5 crater [8668b75]
 - Gorilla in natural colors (black fur, silverback, dark skin, brown eyes); player color is now a wristband [88edf88]
+- Smarter gorilla: digs a block past you so its 5x5 crater never takes its own floor, stays in reach, plays one difficulty up, always watches for holes; a bit faster (6.5) [cf17424]
