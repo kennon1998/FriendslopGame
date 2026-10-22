@@ -30,8 +30,11 @@ namespace Friendslop.Player
         private Vector3 goal, aimPoint, wanderDir, lastPos;
         private bool hasGoal, wantDig, dropDig, followTarget, seesDrops = true, dodges;
         private float dodgeSide = 1f, nextSideSwap;
-        private float airJumpAt = -1f, airborneSince = -1f; // bosses' double jump
-        private bool rescued;
+        // Bosses' double jump: the second jump of a gap hop, and saving itself from a dug-out floor
+        private float airJumpAt = -1f, selfJumpAt = -100f, rescueNextAt;
+        private int rescueStage; // 0 on the ground, 1 after the first save jump, 2 after the air jump
+        private Vector3 rescueDir;
+        private bool wasGrounded;
         private readonly List<Vector3> orbs = new();
         private static readonly Collider[] blockHits = new Collider[8];
 
@@ -239,26 +242,36 @@ namespace Friendslop.Player
                 else dir = SafeDirection(pos, dir);
             }
 
-            // Bosses: the second jump of a gap hop, or a save when the floor drops out from under
-            // it (jump toward the nearest floor while it still has an air jump)
-            if (me.IsGrounded) { airborneSince = -1f; rescued = false; }
-            else if (airborneSince < 0f) airborneSince = Time.time;
+            // Bosses (anything with a double jump): the second jump of a gap hop, and saving itself
+            // when the floor is dug out from under it. The moment it drops without having jumped,
+            // it jumps right away (coyote time still allows a ground jump), steers for the nearest
+            // floor, and spends the air jump on the way down if it still isn't over any.
+            bool canDoubleJump = me.shovelType != null && me.shovelType.airJumps > 0;
+            if (me.IsGrounded) { rescueStage = 0; }
             if (airJumpAt > 0f && Time.time >= airJumpAt)
             {
                 airJumpAt = -1f;
-                if (!me.IsGrounded) { me.botJump = true; rescued = true; }
+                if (!me.IsGrounded) me.botJump = true;
             }
-            else if (!me.IsGrounded && !rescued && airJumpAt < 0f && me.shovelType != null && me.shovelType.airJumps > 0
-                     && Time.time - airborneSince > 0.15f && !FloorBelow(pos, 3f) && seesDrops)
+            else if (canDoubleJump && seesDrops && !me.IsGrounded && airJumpAt < 0f)
             {
-                Vector3 toward = NearestFloorDirection(pos);
-                if (toward.sqrMagnitude > 0.01f)
+                bool droppedOut = wasGrounded && Time.time - selfJumpAt > 0.3f && !FloorBelow(pos, 1.5f);
+                if (rescueStage == 0 && droppedOut)
                 {
-                    dir = toward.normalized;
-                    me.botJump = true;
-                    rescued = true;
+                    rescueDir = NearestFloorDirection(pos);
+                    me.botJump = true;                    // the coyote-time ground jump
+                    rescueStage = 1;
+                    rescueNextAt = Time.time + 0.28f;     // then the air jump, near the top
                 }
+                else if (rescueStage == 1 && Time.time >= rescueNextAt && !FloorBelow(pos, 2.5f))
+                {
+                    rescueDir = NearestFloorDirection(pos);
+                    me.botJump = true;
+                    rescueStage = 2;
+                }
+                if (rescueStage > 0 && rescueDir.sqrMagnitude > 0.01f) dir = rescueDir; // full speed for the edge
             }
+            wasGrounded = me.IsGrounded;
 
             // Stuck against something: jump and pick a new way
             if (dir.sqrMagnitude > 0.01f)
@@ -301,8 +314,11 @@ namespace Friendslop.Player
             if (dir.sqrMagnitude > 0.0001f)
             {
                 Vector3 local = Quaternion.Inverse(Quaternion.Euler(0f, me.botYaw, 0f)) * dir;
-                me.botMove = new Vector2(local.x, local.z) * MoveSpeed[d];
+                me.botMove = new Vector2(local.x, local.z) * (rescueStage > 0 ? 1f : MoveSpeed[d]);
             }
+
+            // Its own jumps (hops, dodges, unsticking) aren't falls to save itself from
+            if (me.botJump && rescueStage == 0) selfJumpAt = Time.time;
         }
 
         // The best block to dig out from under the target right now: where they're headed

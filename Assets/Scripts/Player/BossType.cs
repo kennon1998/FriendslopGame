@@ -36,7 +36,7 @@ namespace Friendslop.Player
 
         [Header("Digging")]
         [Tooltip("1 = one block, 2 = 3x3, 3 = 5x5 (the cap, Big Dig included)")]
-        [Range(1, 3)] public int digRadius = 3;
+        [Range(1, 3)] public int digRadius = 2;
         [Range(1f, 6f)] public float digRange = 4f;
         [Range(0.05f, 0.5f)] public float digCooldown = 0.3f;
 
