@@ -46,9 +46,11 @@ namespace Friendslop.Player
         [Header("Movement")]
         [Range(3f, 16f)] public float moveSpeed = 6.5f;
         [Tooltip("Jump speed is jumpForce / mass (The Classic cat: 5.5 / 1)")]
-        [Range(5f, 20f)] public float jumpForce = 9.5f;
+        [Range(5f, 20f)] public float jumpForce = 10.5f;
         [Tooltip("Extra jumps in the air (1 = double jump)")]
         [Range(0, 3)] public int airJumps = 1;
+        [Tooltip("Run speed in the air, times moveSpeed: above 1 its jumps go further")]
+        [Range(1f, 2f)] public float airSpeedMultiplier = 1.45f;
 
         [Header("Digging")]
         [Tooltip("Off: no shovel at all (the server refuses its digs); it wrecks the floor with its feet")]
@@ -84,6 +86,7 @@ namespace Friendslop.Player
                 b.moveSpeed = 12f;
                 b.jumpForce = 7f;
                 b.airJumps = 0;
+                b.airSpeedMultiplier = 1f;
                 b.canDig = false;
                 b.digRadius = 1;
                 b.stepCrumbleTime = 0.25f;
@@ -119,6 +122,7 @@ namespace Friendslop.Player
             copy.jumpForce = jumpForce;
             copy.mass = mass;
             copy.airJumps = airJumps;
+            copy.airSpeedMultiplier = airSpeedMultiplier;
             copy.digRadius = digRadius;
             copy.digRange = digRange;
             copy.digCooldown = digCooldown;

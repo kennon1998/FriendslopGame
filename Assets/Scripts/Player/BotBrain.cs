@@ -262,13 +262,14 @@ namespace Friendslop.Player
                 Vector3 flat = dir.normalized;
                 bool fullRun = dir.magnitude > 0.95f && MoveSpeed[d] > 0.8f;
                 bool canDouble = me.shovelType != null && me.shovelType.airJumps > 0;
+                float leap = me.shovelType != null ? me.shovelType.airSpeedMultiplier : 1f; // leapers clear wider gaps
                 // Only a real gap is worth a hop; floor that's merely crumbling gets steered around.
                 // A runner (Cheetah) stays on the floor whenever it can: every block it touches
                 // crumbles, and a jump touches none. It hops only when there's no way around.
                 bool realHole = !ClearPath(pos, flat, avoidCrumbling: false);
                 bool hopper = me.CanDig;
                 if (hopper && realHole && fullRun && HasGround(pos + flat * 2.2f) && HasGround(pos + flat * 2.8f)) me.botJump = true;
-                else if (hopper && realHole && canDouble && HasGround(pos + flat * 3.6f) && HasGround(pos + flat * 4.2f))
+                else if (hopper && realHole && canDouble && HasGround(pos + flat * 3.6f * leap) && HasGround(pos + flat * 4.2f * leap))
                 {
                     // A boss clears a wider gap with its double jump: jump, then jump again near the top
                     me.botJump = true;

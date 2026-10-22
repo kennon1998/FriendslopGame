@@ -391,6 +391,8 @@ namespace Friendslop.Player
             }
 
             float speed = (shovelType != null ? shovelType.moveSpeed : 6f) * speedMultiplier * CurrentBuffMultiplier;
+            // Leapers (the Gorilla) carry more speed through the air, so their jumps go further
+            if (!isGrounded && shovelType != null) speed *= shovelType.airSpeedMultiplier;
             Vector3 targetVelocity = moveInput * speed;
             Vector3 velocityChange = targetVelocity - new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
 
