@@ -152,3 +152,8 @@ Commit hashes in brackets link each entry to git history.
 - Bosses save themselves from any fall, not just a dug-out floor: short hops, knockbacks, floor gone mid-jump. They spend air jumps one at a time on the way down, steer for the nearest floor that isn't crumbling, and don't fight a drop they dug on purpose [2f10dd4]
 - Bosses leave each other alone: they never target another boss, and a boss's stun can't hit another boss [fc3b7fe]
 - A round ends once every cat is out, even if bosses are still standing ("The bosses win!", nobody scores) [f3ff5c7]
+
+### Refactor: big files split by responsibility (no gameplay changes)
+- ShovelController split into partial files: Movement, Dig, Effects, Combat, Ghost, Meow, Visuals [af1cc3c]
+- ArenaManager block decay, scenery building and power-up orbs moved to their own partial files [8c5fde1]
+- ShopUI trading cards and pixel-art assets moved to their own partial files [6b0c8d0]
