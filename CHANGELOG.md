@@ -150,3 +150,4 @@ Commit hashes in brackets link each entry to git history.
 - Bosses go after real players a bit more than cat bots, and fight other bosses too [202e5ab]
 - Gorilla has 3 air jumps (4 jumps in all, 5 while powered up) [2f10dd4]
 - Bosses save themselves from any fall, not just a dug-out floor: short hops, knockbacks, floor gone mid-jump. They spend air jumps one at a time on the way down, steer for the nearest floor that isn't crumbling, and don't fight a drop they dug on purpose [2f10dd4]
+- Bosses leave each other alone: they never target another boss, and a boss's stun can't hit another boss [fc3b7fe]
