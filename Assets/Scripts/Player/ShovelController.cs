@@ -1016,8 +1016,17 @@ namespace Friendslop.Player
         {
             // Each cat color has its own voice: lighter colors a little higher
             float pitch = 0.85f + 0.035f * Game.PlayerColors.IndexFor(PlayerId) + Random.Range(-0.03f, 0.03f);
-            Audio.SoundFx.PlayAt(yowl ? Audio.Sound.Yowl : Audio.Sound.Meow, EyePosition, yowl ? 1f : 0.85f, pitch);
-            meowPopUntil = Time.time + (yowl ? 1.4f : 0.5f);
+            var sound = yowl ? Audio.Sound.Yowl : Audio.Sound.Meow;
+            if (Boss != null)
+            {
+                // Bosses have their own voices; a little pitch spread so two gorillas differ
+                sound = Boss.body == BossType.Body.Cheetah
+                    ? (yowl ? Audio.Sound.CheetahSnarl : Audio.Sound.CheetahChirp)
+                    : (yowl ? Audio.Sound.GorillaRoar : Audio.Sound.GorillaGrunt);
+                pitch = 1f + Random.Range(-0.06f, 0.06f);
+            }
+            Audio.SoundFx.PlayAt(sound, EyePosition, yowl ? 1f : 0.85f, pitch);
+            meowPopUntil = Time.time + (yowl ? (Boss != null && Boss.body == BossType.Body.Gorilla ? 2.2f : 1.4f) : 0.5f);
         }
 
         // The head puffs up a little while meowing, so you can see who it was

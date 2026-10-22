@@ -61,7 +61,7 @@ namespace Friendslop.Player
             else if (!grounded && airTime >= minAirTime)
             {
                 float loudness = Mathf.Clamp01(fallSpeed / loudLandingSpeed);
-                Play(Audio.Sound.LandingThud, 0.35f + 0.55f * loudness, Random.Range(0.9f, 1.1f));
+                Play(Audio.Sound.LandingThud, (0.35f + 0.55f * loudness) * Weight.volume, Random.Range(0.9f, 1.1f) * Weight.pitch);
                 strideProgress = 0f;
             }
             if (nowGrounded) { airTime = 0f; fallSpeed = 0f; }
@@ -75,7 +75,9 @@ namespace Friendslop.Player
                 if (strideProgress >= 1f)
                 {
                     strideProgress -= 1f;
-                    Play(Audio.Sound.Footstep, footstepVolume * Mathf.Clamp(speed / 6f, 0.6f, 1.2f), Random.Range(0.85f, 1.15f));
+                    var boss = shovel != null ? shovel.Boss : null;
+                    var step = boss != null && boss.body == BossType.Body.Cheetah ? Audio.Sound.Pounce : Audio.Sound.Footstep;
+                    Play(step, footstepVolume * Mathf.Clamp(speed / 6f, 0.6f, 1.2f) * Weight.volume, Random.Range(0.85f, 1.15f) * Weight.pitch);
                 }
             }
             else
@@ -93,6 +95,17 @@ namespace Friendslop.Player
             else if (fellOut && arena != null && pos.y > arena.TopSurfaceY - 0.5f)
             {
                 fellOut = false; // back on top (new round)
+            }
+        }
+
+        // How heavy it sounds: a gorilla's steps and landings are deep and loud, a cheetah's light
+        private (float volume, float pitch) Weight
+        {
+            get
+            {
+                var boss = shovel != null ? shovel.Boss : null;
+                if (boss == null) return (1f, 1f);
+                return boss.body == BossType.Body.Cheetah ? (0.8f, 1.15f) : (1.6f, 0.6f);
             }
         }
 

@@ -80,10 +80,17 @@ namespace Friendslop.UI
                 SetStatus(Network.NetworkSetup.PendingMenuMessage);
                 Network.NetworkSetup.PendingMenuMessage = null;
             }
+            // The main menu's HOST GAME / JOIN GAME (or Play Again's new lobby): go straight there
             if (Network.NetworkSetup.PendingAutoHost)
             {
                 Network.NetworkSetup.PendingAutoHost = false;
                 Invoke(nameof(OnHostClicked), 0.2f); // after NetworkSetup.Start has registered prefabs
+            }
+            else if (!string.IsNullOrEmpty(Network.NetworkSetup.PendingJoin))
+            {
+                if (addressInput != null) addressInput.text = Network.NetworkSetup.PendingJoin;
+                Network.NetworkSetup.PendingJoin = null;
+                Invoke(nameof(OnJoinClicked), 0.2f); // a failed join leaves you here with the reason
             }
         }
 

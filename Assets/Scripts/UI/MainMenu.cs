@@ -5,8 +5,10 @@ using Friendslop.Game;
 namespace Friendslop.UI
 {
     // Title screen (MainMenu scene, build index 0): wobbling title over the orbiting arena
-    // (MenuBackdrop), with Play / Settings / Credits / Quit. Play goes to the arena scene's join
-    // screen. Everything is built at runtime, so the scene only needs this one object.
+    // (MenuBackdrop), with your name and Host Game / Join Game / Settings / Credits / Quit. Host
+    // goes straight to a new lobby; Join asks for the join code first. Both hand off to the arena
+    // scene through NetworkSetup.PendingAutoHost / PendingJoin. Everything is built at runtime,
+    // so the scene only needs this one object.
     public class MainMenu : MonoBehaviour
     {
         [Header("Title")]
@@ -19,12 +21,13 @@ namespace Friendslop.UI
         [Header("Credits")]
         public string studioName = "LejeuneBros";
 
-        private enum Page { Main, Settings, Credits }
+        private enum Page { Main, Join, Settings, Credits }
         private Page page = Page.Main;
+        private string nameDraft, codeDraft = "", error = "";
         private readonly SettingsPanel settings = new("menu.settings.");
         private RectTransform title;
 
-        private GUIStyle button, heading, big, small;
+        private GUIStyle button, heading, big, small, errorStyle, field, codeField;
         private float styleScale = -1f;
 
         private void Start()
@@ -135,6 +138,7 @@ namespace Friendslop.UI
             switch (page)
             {
                 case Page.Main: DrawMain(s); break;
+                case Page.Join: DrawJoin(s); PadNav.DrawHints(s); break;
                 case Page.Credits: DrawCredits(s); PadNav.DrawHints(s); break;
                 case Page.Settings:
                     float ps = Mathf.Max(0.45f, Mathf.Min(Screen.width / 1240f, Screen.height / 760f));
@@ -144,14 +148,34 @@ namespace Friendslop.UI
             GUI.enabled = true;
         }
 
+        // Your name, then HOST GAME (straight into a new lobby) and JOIN GAME (the join code page)
         private void DrawMain(float s)
         {
-            float w = 440f * s, h = 78f * s, gap = 18f * s;
+            float w = 440f * s, h = 70f * s, gap = 14f * s; // five buttons and the name box under the title
             float x = (Screen.width - w) / 2f;
-            float y = Screen.height * 0.43f;
+            float y = Screen.height * 0.41f;
+
+            nameDraft ??= Game.PlayerProfile.LocalName;
+            GUI.Label(new Rect(x, y, w, 34f * s), "YOUR NAME", small);
+            y += 36f * s;
+            nameDraft = GUI.TextField(new Rect(x, y, w, 56f * s), nameDraft, Game.PlayerProfile.MaxNameLength, field);
+            y += 56f * s + 6f * s;
+            GUI.Label(new Rect(x - 200f * s, y, w + 400f * s, 34f * s), error, errorStyle);
+            y += 38f * s;
 
             GUI.backgroundColor = new Color(1f, 0.7f, 0.25f);
-            if (PadNav.Button("menu.play", new Rect(x, y, w, h), "PLAY", button)) SceneLoader.Load(SceneLoader.ArenaScene);
+            if (PadNav.Button("menu.host", new Rect(x, y, w, h), "HOST GAME", button) && SaveName())
+            {
+                Network.NetworkSetup.PendingAutoHost = true; // the arena scene hosts on load: straight to the lobby
+                SceneLoader.Load(SceneLoader.ArenaScene);
+            }
+            y += h + gap;
+            GUI.backgroundColor = new Color(0.55f, 0.8f, 1f);
+            if (PadNav.Button("menu.join", new Rect(x, y, w, h), "JOIN GAME", button) && SaveName())
+            {
+                page = Page.Join;
+                error = "";
+            }
             GUI.backgroundColor = Color.white;
             y += h + gap;
             if (PadNav.Button("menu.settings", new Rect(x, y, w, h), "SETTINGS", button)) page = Page.Settings;
@@ -160,6 +184,57 @@ namespace Friendslop.UI
             y += h + gap;
             if (PadNav.Button("menu.quit", new Rect(x, y, w, h), "QUIT", button)) SceneLoader.Quit();
             PadNav.DrawHints(s);
+        }
+
+        // JOIN GAME: type the host's join code (an IP address works too for LAN games)
+        private void DrawJoin(float s)
+        {
+            float w = 760f * s, h = 470f * s;
+            var panel = new Rect((Screen.width - w) / 2f, Screen.height * 0.42f, w, h);
+            GUI.color = new Color(0.08f, 0.09f, 0.12f, 0.92f);
+            GUI.DrawTexture(panel, Texture2D.whiteTexture);
+            GUI.color = Color.white;
+
+            GUI.Label(new Rect(panel.x, panel.y + 26f * s, w, 60f * s), "JOIN GAME", heading);
+            GUI.Label(new Rect(panel.x, panel.y + 92f * s, w, 40f * s), "Enter the join code your host sent you", small);
+
+            float fw = 440f * s;
+            GUI.SetNextControlName("menu.join.code");
+            codeDraft = GUI.TextField(new Rect(panel.x + (w - fw) / 2f, panel.y + 145f * s, fw, 80f * s), codeDraft, 21, codeField);
+            if (string.IsNullOrEmpty(GUI.GetNameOfFocusedControl())) GUI.FocusControl("menu.join.code");
+            GUI.Label(new Rect(panel.x, panel.y + 232f * s, w, 34f * s), error, errorStyle);
+
+            bool enter = Event.current.type == EventType.KeyDown && (Event.current.keyCode == KeyCode.Return || Event.current.keyCode == KeyCode.KeypadEnter);
+            float bw = 320f * s, bh = 70f * s, by = panel.yMax - bh - 30f * s;
+            GUI.backgroundColor = new Color(0.55f, 0.8f, 1f);
+            if (PadNav.Button("menu.join.go", new Rect(panel.x + w / 2f - bw - 10f * s, by, bw, bh), "JOIN", button) || enter)
+            {
+                string code = codeDraft.Trim();
+                if (string.IsNullOrEmpty(code)) error = "Type the join code first";
+                else
+                {
+                    Network.NetworkSetup.PendingJoin = Network.NetworkSetup.LooksLikeJoinCode(code) ? code.ToUpperInvariant() : code;
+                    SceneLoader.Load(SceneLoader.ArenaScene);
+                }
+            }
+            GUI.backgroundColor = Color.white;
+            if (PadNav.Button("menu.join.back", new Rect(panel.x + w / 2f + 10f * s, by, bw, bh), "BACK", button) || (page == Page.Join && PadNav.Cancel()))
+            {
+                page = Page.Main;
+                error = "";
+            }
+        }
+
+        // The name is required to host or join (the same rules as the old join screen)
+        private bool SaveName()
+        {
+            string name = Game.PlayerProfile.Sanitize(nameDraft);
+            if (string.IsNullOrEmpty(name)) { error = $"Enter a name first (up to {Game.PlayerProfile.MaxNameLength} characters)"; return false; }
+            if (!Game.NameFilter.IsAllowed(name)) { error = "That name isn't allowed. Pick a different one."; return false; }
+            Game.PlayerProfile.LocalName = name;
+            nameDraft = name;
+            error = "";
+            return true;
         }
 
         private void DrawCredits(float s)
@@ -191,6 +266,10 @@ namespace Friendslop.UI
             big.normal.textColor = new Color(1f, 0.82f, 0.25f);
             small = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(28 * s), alignment = TextAnchor.MiddleCenter };
             small.normal.textColor = new Color(1f, 1f, 1f, 0.75f);
+            errorStyle = new GUIStyle(small);
+            errorStyle.normal.textColor = new Color(1f, 0.55f, 0.45f);
+            field = new GUIStyle(GUI.skin.textField) { fontSize = Mathf.RoundToInt(32 * s), alignment = TextAnchor.MiddleCenter };
+            codeField = new GUIStyle(field) { fontSize = Mathf.RoundToInt(48 * s), fontStyle = FontStyle.Bold };
         }
     }
 }

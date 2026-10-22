@@ -64,6 +64,8 @@ namespace Friendslop.Network
         // Survive the scene reload; LobbyUI reads them on the new menu
         public static string PendingMenuMessage;
         public static bool PendingAutoHost;
+        // Set by the main menu's Join page: a join code (or IP) the arena scene joins on load
+        public static string PendingJoin;
 
         private bool leaving;
         private bool returnToMenu;

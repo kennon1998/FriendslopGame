@@ -69,8 +69,10 @@ namespace Friendslop.Player
             me.BotHold(!alive && (state == GameState.Playing || state == GameState.RoundOver));
             if (Time.time >= nextMeow)
             {
-                nextMeow = Time.time + Random.Range(12f, 35f);
-                me.BotMeow(Random.value < 0.15f);
+                // Bosses are noisier: grunts and chirps more often, and more roars and snarls
+                bool loud = me.Boss != null;
+                nextMeow = Time.time + (loud ? Random.Range(6f, 16f) : Random.Range(12f, 35f));
+                me.BotMeow(Random.value < (loud ? 0.4f : 0.15f));
             }
             if (!alive || !gm.DiggingAllowed) return;
 

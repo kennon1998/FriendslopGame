@@ -51,6 +51,11 @@ namespace Friendslop.Audio
         FuseHiss,           // Hot Potato: the fuse is burning
         PotatoBoom,         // Hot Potato: kaboom
         Boo,                // a ghost cat cracks a block
+        GorillaGrunt,       // Gorilla boss's "meow": a deep "hoo-hoo"
+        GorillaRoar,        // Gorilla boss's "yowl": chest beat, then a roar
+        CheetahChirp,       // Cheetah boss's "meow": cheetahs chirp like birds
+        CheetahSnarl,       // Cheetah boss's "yowl": a hiss into a growl
+        Pounce,             // Cheetah's light, quick footfall
         // Loops, played by MusicPlayer (not through Play2D / PlayAt)
         Ambient,            // low wind and hum during rounds
         BackgroundGameplay, // upbeat chiptune
@@ -367,6 +372,32 @@ namespace Friendslop.Audio
 
                 case Sound.Boo: // spooky ghost "wooOOoo" with a crack at the end
                     return Mix(Tone(300f, 520f, 0.6f, Wave.Sine, 0.3f, vibratoHz: 7f, vibratoDepth: 0.12f), Delay(Noise(0.08f, 0.45f, lowpass: 0.6f), 0.45f));
+
+                case Sound.GorillaGrunt: // "hoo-hoo": two short, deep, breathy grunts
+                    return Mix(Growl(0.22f, 115f, 95f, 0.35f, 0.18f, seed: 21), Delay(Growl(0.26f, 125f, 90f, 0.35f, 0.18f, seed: 22), 0.3f));
+
+                case Sound.GorillaRoar: // chest beat (hollow slaps, quickening), then a big rough roar
+                {
+                    var beats = new float[0];
+                    float at = 0f;
+                    for (int i = 0; i < 7; i++)
+                    {
+                        beats = Mix(beats, Delay(Mix(Thud(i % 2 == 0 ? 150f : 130f, 75f, 0.12f, 0.75f), Noise(0.03f, 0.25f, lowpass: 0.25f)), at));
+                        at += Mathf.Lerp(0.13f, 0.08f, i / 6f);
+                    }
+                    return Mix(beats, Delay(Growl(1.1f, 95f, 150f, 0.7f, 0.12f, seed: 23, fallBack: 85f), at + 0.08f));
+                }
+
+                case Sound.CheetahChirp: // two high, bird-like chirps gliding up
+                    return Mix(Tone(1150f, 1750f, 0.11f, Wave.Triangle, 0.3f, expSweep: true),
+                        Delay(Tone(1250f, 1900f, 0.12f, Wave.Triangle, 0.28f, expSweep: true), 0.17f));
+
+                case Sound.CheetahSnarl: // a sharp hiss that turns into a rumbling growl
+                    return Mix(Noise(0.35f, 0.35f, lowpass: 0.55f, attack: 0.03f),
+                        Delay(Tremolo(Growl(0.6f, 190f, 150f, 0.6f, 0.2f, seed: 24), 22f), 0.2f));
+
+                case Sound.Pounce: // light, quick padded footfall
+                    return Mix(Thud(150f, 90f, 0.05f, 0.35f), Noise(0.03f, 0.06f, lowpass: 0.08f));
             }
             return new float[Rate / 10];
         }
@@ -572,6 +603,38 @@ namespace Friendslop.Audio
                 float growl = angry ? 1f - 0.3f * (0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * 38f * sec)) : 1f;
                 float env = Mathf.Min(1f, t / 0.06f) * (t > 0.8f ? (1f - t) / 0.2f : 1f);
                 data[i] = y2 * env * growl * 0.5f;
+            }
+            return data;
+        }
+
+        // A throaty animal voice: a low buzzy tone gliding f0 -> f1 (then to fallBack, if set) with
+        // breath noise mixed in (roughness 0..1), through a dark filter. Grunts, roars, growls.
+        private static float[] Growl(float seconds, float f0, float f1, float roughness, float attack, int seed, float fallBack = 0f)
+        {
+            int n = Mathf.Max(1, (int)(seconds * Rate));
+            var data = new float[n];
+            var rng = new System.Random(seed);
+            double phase = 0;
+            float y = 0f, y2 = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)n;
+                float sec = i / (float)Rate;
+                float f = fallBack > 0f
+                    ? (t < 0.4f ? Mathf.Lerp(f0, f1, Mathf.SmoothStep(0f, 1f, t / 0.4f)) : Mathf.Lerp(f1, fallBack, (t - 0.4f) / 0.6f))
+                    : Mathf.Lerp(f0, f1, t);
+                f *= 1f + Mathf.Sin(2f * Mathf.PI * 9f * sec) * 0.04f;
+                phase += f / Rate;
+                float p = (float)(phase - System.Math.Floor(phase));
+                float voice = 2f * p - 1f;
+                float breath = (float)(rng.NextDouble() * 2.0 - 1.0);
+                float src = voice * (1f - roughness * 0.6f) + breath * roughness;
+                float open = Mathf.Lerp(0.08f, 0.22f, Mathf.Sin(Mathf.PI * t)); // the mouth opens mid-sound
+                y += (src - y) * open;
+                y2 += (y - y2) * 0.35f;
+                float rattle = 1f - 0.35f * (0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * 31f * sec)); // vocal-fold rattle
+                float env = Mathf.Min(1f, t / Mathf.Max(0.01f, attack)) * (t > 0.75f ? (1f - t) / 0.25f : 1f);
+                data[i] = Mathf.Clamp(y2 * env * rattle * 2.2f, -0.9f, 0.9f) * 0.6f;
             }
             return data;
         }
