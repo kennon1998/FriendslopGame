@@ -102,7 +102,46 @@ namespace Friendslop.UI
             string text = pool[seed % pool.Length].Replace("{v}", Name(victim)).Replace("{k}", Name(by));
             lines.Add(new Line { text = text, at = Time.time });
             if (lines.Count > MaxLines) lines.RemoveAt(0);
+
+            // Your kill: a big message in the middle of the screen (the server already paid the coins)
+            var net = Unity.Netcode.NetworkManager.Singleton;
+            if (net != null && by == net.LocalClientId && victim != by)
+            {
+                killText = $"YOU DUG OUT {Name(victim)}!";
+                killCoins = gameManager != null ? gameManager.coinsPerKill : 2;
+                killAt = Time.time;
+                Audio.SoundFx.Play2D(Audio.Sound.RoundWin, 0.45f, 1.25f);
+            }
         }
+
+        // ----- Your kill (center of the screen) -----
+
+        const float KillShowSeconds = 2.2f;
+        private string killText;
+        private int killCoins;
+        private float killAt = -100f;
+        private GUIStyle killStyle, killSubStyle;
+
+        private void DrawKill(float s)
+        {
+            float since = Time.time - killAt;
+            if (since < 0f || since > KillShowSeconds || string.IsNullOrEmpty(killText)) return;
+            float pop = since < 0.15f ? Mathf.Lerp(1.5f, 1f, since / 0.15f) : 1f;
+            float alpha = since > KillShowSeconds - 0.5f ? (KillShowSeconds - since) / 0.5f : 1f;
+            killStyle.fontSize = Mathf.RoundToInt(64 * s * pop);
+
+            float y = Screen.height * 0.3f;
+            var r = new Rect(0f, y, Screen.width, 90f * s);
+            GUI.color = new Color(0f, 0f, 0f, 0.7f * alpha); // drop shadow
+            GUI.Label(new Rect(r.x + 4f * s, r.y + 4f * s, r.width, r.height), StripColor(killText), killStyle);
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            GUI.Label(r, killText, killStyle);
+            GUI.color = new Color(1f, 0.85f, 0.3f, alpha);
+            GUI.Label(new Rect(0f, r.yMax, Screen.width, 44f * s), $"+{killCoins} COINS   KILL!", killSubStyle);
+            GUI.color = Color.white;
+        }
+
+        private static string StripColor(string rich) => System.Text.RegularExpressions.Regex.Replace(rich, "<.*?>", "");
 
         // The player's name in their cat's color (rich text)
         private string Name(ulong clientId)
@@ -114,14 +153,19 @@ namespace Friendslop.UI
 
         private void OnGUI()
         {
-            if (lines.Count == 0 || PauseMenu.IsOpen) return;
+            if (PauseMenu.IsOpen) return;
             float s = Mathf.Min(Screen.width / 1920f, Screen.height / 1080f);
             if (!Mathf.Approximately(styleScale, s))
             {
                 styleScale = s;
                 style = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(24 * s), alignment = TextAnchor.MiddleRight, richText = true };
                 style.normal.textColor = Color.white;
+                killStyle = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(64 * s), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, richText = true, clipping = TextClipping.Overflow };
+                killStyle.normal.textColor = Color.white;
+                killSubStyle = new GUIStyle(killStyle) { fontSize = Mathf.RoundToInt(34 * s) };
             }
+            DrawKill(s);
+            if (lines.Count == 0) return;
 
             float w = 640f * s, h = 40f * s, y = 24f * s;
             for (int i = lines.Count - 1; i >= 0; i--, y += h + 6f * s)

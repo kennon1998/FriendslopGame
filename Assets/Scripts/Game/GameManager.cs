@@ -24,6 +24,7 @@ namespace Friendslop.Game
         public bool alive;
         public int color;    // index into PlayerColors.Palette, picked in the lobby
         public bool ready;   // lobby only
+        public int kills;    // cats this player dug out (or knocked out) this match
 
         public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
         {
@@ -33,11 +34,12 @@ namespace Friendslop.Game
             serializer.SerializeValue(ref alive);
             serializer.SerializeValue(ref color);
             serializer.SerializeValue(ref ready);
+            serializer.SerializeValue(ref kills);
         }
 
         public bool Equals(PlayerEntry other) =>
             clientId == other.clientId && name.Equals(other.name) && score == other.score && alive == other.alive &&
-            color == other.color && ready == other.ready;
+            color == other.color && ready == other.ready && kills == other.kills;
     }
 
     public partial class GameManager : NetworkBehaviour
@@ -469,6 +471,7 @@ namespace Friendslop.Game
             {
                 var e = players[i];
                 e.score = 0;
+                e.kills = 0;
                 e.alive = true;
                 e.ready = false; // back in the lobby: everyone readies up again
                 players[i] = e;
@@ -489,6 +492,7 @@ namespace Friendslop.Game
             {
                 var e = players[i];
                 e.score = 0;
+                e.kills = 0;
                 players[i] = e;
             }
             roundNumber.Value = 0;

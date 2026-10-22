@@ -15,6 +15,10 @@ namespace Friendslop.Game
         [Header("Dig Credit")]
         [Tooltip("A dig / hit counts for a fall if the player is eliminated within this many seconds")]
         public float fallCreditSeconds = 6f;
+        [Tooltip("Coins for each cat you dig out or knock out")]
+        public int coinsPerKill = 2;
+
+        public int GetKills(ulong clientId) => TryGetPlayer(clientId, out var e) ? e.kills : 0;
 
         // Every peer: victim, who gets the credit (ulong.MaxValue = nobody), cause, a random seed for the wording
         public System.Action<ulong, ulong, FallCause, int> OnFallFeed;
@@ -43,6 +47,13 @@ namespace Friendslop.Game
             fallCredits.Remove(victim);
             if (cause == FallCause.DugOut && by == victim) cause = FallCause.SelfDug;
             if (cause == FallCause.Hazard) by = ulong.MaxValue;
+
+            // A kill: someone else gets the blame. It goes on the scoreboard and pays coins.
+            if (by != ulong.MaxValue && by != victim && TryGetPlayer(by, out _))
+            {
+                UpdateEntry(by, e => { e.kills++; return e; });
+                Upgrades?.AddCoins(by, coinsPerKill, isBonus: false);
+            }
             FallFeedClientRpc(victim, by, (int)cause, Random.Range(0, 10000));
             Debug.Log($"[Friendslop] Fall: {NameOf(victim)} ({cause}{(by != ulong.MaxValue ? $" by {NameOf(by)}" : "")})");
         }

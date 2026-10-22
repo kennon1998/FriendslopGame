@@ -334,9 +334,10 @@ namespace Friendslop.UI
             var area = new Rect((Screen.width - w) / 2f, Screen.height * 0.14f, w, h);
 
             // Columns as fractions of the width so they never overlap
-            float nameX = area.x + pad, nameW = w * 0.52f;
-            float pointsX = area.x + w * 0.60f, pointsW = w * 0.16f;
-            float statusX = area.x + w * 0.79f, statusW = w * 0.18f;
+            float nameX = area.x + pad, nameW = w * 0.44f;
+            float killsX = area.x + w * 0.50f, killsW = w * 0.14f;
+            float pointsX = area.x + w * 0.66f, pointsW = w * 0.14f;
+            float statusX = area.x + w * 0.82f, statusW = w * 0.15f;
 
             GUI.color = new Color(0f, 0f, 0f, 0.8f);
             GUI.DrawTexture(area, Texture2D.whiteTexture);
@@ -345,6 +346,7 @@ namespace Friendslop.UI
             GUI.Label(new Rect(area.x, area.y + 10f * s, w, titleH), $"SCOREBOARD   Round {gameManager.RoundNumber} / {gameManager.RoundsPerMatch}", boardTitle);
             float headerY = area.y + titleH;
             GUI.Label(new Rect(nameX, headerY, nameW, headerH), "NAME", boardHeader);
+            GUI.Label(new Rect(killsX, headerY, killsW, headerH), "KILLS", boardHeader);
             GUI.Label(new Rect(pointsX, headerY, pointsW, headerH), "POINTS", boardHeader);
             GUI.Label(new Rect(statusX, headerY, statusW, headerH), "STATUS", boardHeader);
 
@@ -373,6 +375,7 @@ namespace Friendslop.UI
 
                 string name = p.name.ToString() + (p.clientId == me ? "  (you)" : "");
                 GUI.Label(new Rect(nameX + sw + 14f * s, y, nameW - sw - 14f * s, rowH), name, style);
+                GUI.Label(new Rect(killsX, y, killsW, rowH), p.kills.ToString(), style);
                 GUI.Label(new Rect(pointsX, y, pointsW, rowH), p.score.ToString(), style);
                 GUI.Label(new Rect(statusX, y, statusW, rowH), p.alive ? "IN" : "OUT", style);
             }

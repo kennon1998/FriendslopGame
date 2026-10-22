@@ -11,9 +11,9 @@ namespace Friendslop.UI
     {
         private GameManager gameManager;
         private UpgradeSystem upgrades;
-        private GUIStyle countStyle, popStyle, abilityKey, abilityText;
+        private GUIStyle countStyle, labelStyle, popStyle, abilityKey, abilityText;
         private float styleScale = -1f;
-        private Texture2D coinIcon;
+        private Texture2D coinIcon, pill;
 
         private class Pop
         {
@@ -72,12 +72,16 @@ namespace Friendslop.UI
         {
             if (Mathf.Approximately(styleScale, s)) return;
             styleScale = s;
-            countStyle = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(34 * s), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
+            countStyle = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(52 * s), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Overflow };
+            countStyle.normal.textColor = Color.white;
+            labelStyle = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(17 * s), fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperLeft };
+            labelStyle.normal.textColor = Color.white;
+            if (pill == null) pill = MakePill(256, 76);
             popStyle = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(30 * s), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Overflow };
             abilityKey = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(24 * s), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             abilityKey.normal.textColor = Color.black;
             abilityText = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(22 * s), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, richText = true };
-            if (coinIcon == null) coinIcon = MakeCoinIcon(32);
+            if (coinIcon == null) coinIcon = MakeCoinIcon(96);
         }
 
         private void OnGUI()
@@ -90,22 +94,44 @@ namespace Friendslop.UI
             DrawAbilities(s, me);
         }
 
+        // Top center: a dark rounded panel with a gold rim, a big coin that spins when coins
+        // arrive, and the count ticking up to the new total instead of jumping
+        private float shownCoins = -1f;
+
         private void DrawCounter(float s, int coins)
         {
-            // Little bump when coins arrive
+            if (shownCoins < 0f || coins < shownCoins) shownCoins = coins; // spent, or a new match
+            shownCoins = Mathf.MoveTowards(shownCoins, coins, Mathf.Max(8f, (coins - shownCoins) * 6f) * Time.unscaledDeltaTime);
+
             float since = Time.unscaledTime - bumpAt;
-            float bump = since < 0.15f ? Mathf.Lerp(1.25f, 1f, since / 0.15f) : 1f;
+            float bump = since < 0.2f ? Mathf.Lerp(1.3f, 1f, since / 0.2f) : 1f;
 
-            float w = 170f * s, h = 54f * s;
-            var box = new Rect((Screen.width - w) / 2f, 14f * s, w, h);
-            GUI.color = new Color(0f, 0f, 0f, 0.5f);
-            GUI.DrawTexture(box, Texture2D.whiteTexture);
+            float w = 290f * s, h = 86f * s;
+            var box = new Rect((Screen.width - w) / 2f, 12f * s, w, h);
+            if (bump > 1f) // a gold flash around the rim
+            {
+                GUI.color = new Color(1f, 0.85f, 0.3f, (bump - 1f) * 1.6f);
+                GUI.DrawTexture(new Rect(box.x - 6f * s, box.y - 6f * s, box.width + 12f * s, box.height + 12f * s), pill);
+            }
             GUI.color = Color.white;
+            GUI.DrawTexture(box, pill);
 
-            float icon = 38f * s * bump;
-            GUI.DrawTexture(new Rect(box.x + 14f * s - (icon - 38f * s) / 2f, box.center.y - icon / 2f, icon, icon), coinIcon);
-            GUI.color = new Color(1f, 0.88f, 0.35f);
-            GUI.Label(new Rect(box.x + 64f * s, box.y, w - 70f * s, h), coins.ToString(), countStyle);
+            // The coin: idles with a slow sway, flips around once when coins land
+            float iconSize = 62f * s * bump;
+            float spin = since < 0.6f ? Mathf.Abs(Mathf.Cos(since / 0.6f * Mathf.PI * 2f)) : 0.85f + 0.15f * Mathf.Abs(Mathf.Cos(Time.unscaledTime * 1.5f));
+            float iconW = iconSize * Mathf.Max(0.12f, spin);
+            float iconX = box.x + 22f * s + (62f * s - iconW) / 2f;
+            GUI.DrawTexture(new Rect(iconX, box.center.y - iconSize / 2f, iconW, iconSize), coinIcon);
+
+            // The number with a soft shadow, and a small label
+            var numRect = new Rect(box.x + 98f * s, box.y + 4f * s, w - 110f * s, h * 0.7f);
+            string count = Mathf.RoundToInt(shownCoins).ToString();
+            GUI.color = new Color(0f, 0f, 0f, 0.55f);
+            GUI.Label(new Rect(numRect.x + 3f * s, numRect.y + 3f * s, numRect.width, numRect.height), count, countStyle);
+            GUI.color = Color.Lerp(new Color(1f, 0.86f, 0.32f), Color.white, (bump - 1f) * 3f);
+            GUI.Label(numRect, count, countStyle);
+            GUI.color = new Color(1f, 0.85f, 0.45f, 0.75f);
+            GUI.Label(new Rect(numRect.x + 2f * s, box.yMax - h * 0.36f, numRect.width, h * 0.3f), "COINS", labelStyle);
             GUI.color = Color.white;
 
             // Pops float up out of the counter and fade
@@ -148,6 +174,32 @@ namespace Friendslop.UI
                 GUI.color = Color.white;
                 y -= size + 14f * s;
             }
+        }
+
+        // The counter's panel: a rounded pill, dark warm brown fading lighter at the top, with a gold
+        // rim. Drawn once; stretched sideways it keeps its round ends well enough at this ratio.
+        private static Texture2D MakePill(int width, int height)
+        {
+            var tex = new Texture2D(width, height, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            float r = height / 2f, rim = height * 0.06f;
+            var top = new Color(0.24f, 0.16f, 0.1f, 0.92f);
+            var bottom = new Color(0.1f, 0.07f, 0.05f, 0.92f);
+            var gold = new Color(1f, 0.78f, 0.25f, 1f);
+            for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                // Distance outside the rounded rectangle's core line
+                float cx = Mathf.Clamp(x + 0.5f, r, width - r);
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(cx, r));
+                Color c;
+                if (d > r) c = Color.clear;
+                else if (d > r - rim) c = gold;
+                else c = Color.Lerp(bottom, top, y / (float)height);
+                if (d <= r && d > r - 1.2f) c.a *= Mathf.Clamp01(r - d); // soft outer edge
+                tex.SetPixel(x, y, c);
+            }
+            tex.Apply();
+            return tex;
         }
 
         // A gold disc with a darker inner ring, drawn once into a small texture

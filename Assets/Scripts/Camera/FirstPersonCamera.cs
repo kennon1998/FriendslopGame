@@ -196,7 +196,7 @@ namespace Friendslop.Camera
             transform.LookAt(arena != null ? new Vector3(0f, -arena.floorGap, 0f) : Vector3.zero);
         }
 
-        private GUIStyle badgeIconStyle, badgeTextStyle, flashTitleStyle, flashSubStyle;
+        private GUIStyle badgeIconStyle, badgeTextStyle, badgeTimeStyle, flashTitleStyle, flashSubStyle;
 
         // ----- Follow-cam (ghosts and spectators) -----
 
@@ -314,7 +314,9 @@ namespace Friendslop.Camera
             if (badgeIconStyle != null) return;
             badgeIconStyle = new GUIStyle(GUI.skin.label) { fontSize = 24, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             badgeIconStyle.normal.textColor = Color.black;
-            badgeTextStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
+            badgeTextStyle = new GUIStyle(GUI.skin.label) { fontSize = 24, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Overflow };
+            badgeTimeStyle = new GUIStyle(GUI.skin.label) { fontSize = 30, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };
+            badgeTimeStyle.normal.textColor = Color.white;
             flashTitleStyle = new GUIStyle(GUI.skin.label) { fontSize = 44, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             flashSubStyle = new GUIStyle(GUI.skin.label) { fontSize = 24, alignment = TextAnchor.MiddleCenter };
         }
@@ -344,13 +346,33 @@ namespace Friendslop.Camera
                 float since = info.duration - left;
                 float alpha = info.hitsOthers && since < 1f ? 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(since * 12f)) : 1f;
 
-                var icon = new Rect(24f, y, 48f, 48f);
+                // A card per effect: icon, name, big seconds left, and a bar that drains to empty.
+                // Red frame and "!" when someone did it to you; the whole card blinks in its last 1.5s.
+                float frac = Mathf.Clamp01(left / Mathf.Max(0.01f, info.duration));
+                float ending = left < 1.5f ? 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(left * 10f)) : 1f;
+                alpha *= ending;
+                var card = new Rect(18f, y, 380f, 74f);
+                GUI.color = info.hitsOthers ? new Color(0.85f, 0.15f, 0.12f, 0.9f * alpha) : new Color(0f, 0f, 0f, 0.6f * alpha);
+                GUI.DrawTexture(new Rect(card.x - 3f, card.y - 3f, card.width + 6f, card.height + 6f), Texture2D.whiteTexture);
+                GUI.color = new Color(0.06f, 0.06f, 0.09f, 0.85f * alpha);
+                GUI.DrawTexture(card, Texture2D.whiteTexture);
+
+                var icon = new Rect(card.x + 10f, card.y + 9f, 56f, 56f);
                 DrawBadge(icon, info, alpha);
-                GUI.color = info.hitsOthers ? new Color(1f, 0.55f, 0.45f, alpha) : new Color(info.color.r, info.color.g, info.color.b, 1f);
-                string label = info.hitsOthers ? $"! {info.name}  {left:0.0}s" : $"{info.name}  {left:0.0}s";
-                GUI.Label(new Rect(82f, y, 360f, 48f), label, badgeTextStyle);
+
+                GUI.color = info.hitsOthers ? new Color(1f, 0.6f, 0.5f, alpha) : new Color(info.color.r, info.color.g, info.color.b, alpha);
+                GUI.Label(new Rect(icon.xMax + 12f, card.y + 6f, 220f, 34f), info.hitsOthers ? $"! {info.name}" : info.name, badgeTextStyle);
+                GUI.color = new Color(1f, 1f, 1f, alpha);
+                GUI.Label(new Rect(card.xMax - 92f, card.y + 4f, 84f, 40f), $"{left:0.0}s", badgeTimeStyle);
+
+                // The draining bar (colored like the power-up)
+                var bar = new Rect(icon.xMax + 12f, card.y + 46f, card.xMax - icon.xMax - 24f, 14f);
+                GUI.color = new Color(1f, 1f, 1f, 0.15f * alpha);
+                GUI.DrawTexture(bar, Texture2D.whiteTexture);
+                GUI.color = new Color(info.color.r, info.color.g, info.color.b, alpha);
+                GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * frac, bar.height), Texture2D.whiteTexture);
                 GUI.color = Color.white;
-                y += 58f;
+                y += 86f;
             }
         }
 
