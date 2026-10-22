@@ -312,20 +312,28 @@ namespace Friendslop.Game
             foreach (var block in FindObjectsByType<BreakableBlock>(FindObjectsSortMode.None))
             {
                 if (block.IsBroken || LayerOf(block.transform.position) != layer) continue;
-                float shown;
-                if (decay.TryGetValue(block, out float running))
-                {
-                    shown = Mathf.Max(running, progress);
-                    decay[block] = shown;
-                }
-                else
-                {
-                    shown = Mathf.Max(precracked.TryGetValue(block, out float head) ? head : 0f, progress);
-                    precracked[block] = shown;
-                }
-                block.SetDecay(shown);
-                block.Shake(shakeSeconds);
+                CrackBlock(block, progress, shakeSeconds);
             }
+        }
+
+        // Every peer: push one block's crumble at least to `progress` (0..1) and shake it.
+        // The server's copy is the one that counts (Earthquake, ghost boos).
+        public void CrackBlock(BreakableBlock block, float progress, float shakeSeconds)
+        {
+            if (block == null || block.IsBroken) return;
+            float shown;
+            if (decay.TryGetValue(block, out float running))
+            {
+                shown = Mathf.Max(running, progress);
+                decay[block] = shown;
+            }
+            else
+            {
+                shown = Mathf.Max(precracked.TryGetValue(block, out float head) ? head : 0f, progress);
+                precracked[block] = shown;
+            }
+            block.SetDecay(shown);
+            block.Shake(shakeSeconds);
         }
 
         public int LayerAt(Vector3 position) => Mathf.Clamp(LayerOf(position), 0, Mathf.Max(0, floorCount - 1));

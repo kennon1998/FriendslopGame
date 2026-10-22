@@ -54,6 +54,14 @@ namespace Friendslop.Camera
             float outY = ArenaManager.Instance != null ? ArenaManager.Instance.SpectateBelowY : spectateBelowY;
             IsSpectating = local == null || local.transform.position.y < outY;
 
+            // Out of the round (ghost, or still falling): F / RB watches each living cat in turn
+            if (UpdateFollowCam(local))
+            {
+                IsSpectating = true; // no crosshair or badges while watching someone
+                SetBlur(false);
+                return;
+            }
+
             if (IsSpectating)
             {
                 SetBlur(false);
@@ -190,9 +198,85 @@ namespace Friendslop.Camera
 
         private GUIStyle badgeIconStyle, badgeTextStyle, flashTitleStyle, flashSubStyle;
 
+        // ----- Follow-cam (ghosts and spectators) -----
+
+        // True while this machine's camera is watching another cat (the ghost holds still then)
+        public static bool Following { get; private set; }
+
+        private ulong followId = ulong.MaxValue; // whose cat we're watching; MaxValue = your own
+
+        // Cycles: you -> each living cat -> back to you. Mouse / right stick orbit around them.
+        private bool UpdateFollowCam(ShovelController local)
+        {
+            var gm = gameManager != null ? gameManager : GameManager.Instance;
+            bool outOfRound = local != null && gm != null && gm.IsSpawned && (local.IsGhost || IsSpectating)
+                              && (gm.CurrentState == GameState.Playing || gm.CurrentState == GameState.RoundOver);
+            if (!outOfRound)
+            {
+                followId = ulong.MaxValue;
+                Following = false;
+                return false;
+            }
+
+            var alive = new System.Collections.Generic.List<ShovelController>();
+            foreach (var s in ShovelController.All)
+                if (s != null && s != local && gm.IsPlayerAlive(s.OwnerClientId)) alive.Add(s);
+            alive.Sort((a, b) => a.OwnerClientId.CompareTo(b.OwnerClientId));
+
+            if (Player.GameInput.SpectateNextPressed && !Friendslop.UI.PauseMenu.IsOpen)
+            {
+                int at = alive.FindIndex(s => s.OwnerClientId == followId);
+                followId = at + 1 < alive.Count ? alive[at + 1].OwnerClientId : ulong.MaxValue; // past the last: back to you
+            }
+
+            var target = alive.Find(s => s.OwnerClientId == followId);
+            if (target == null) followId = ulong.MaxValue; // they fell: back to you
+            Following = target != null;
+            if (target == null) return false;
+
+            // Over-the-shoulder on them, steered with your own look input
+            var rotation = Quaternion.Euler(Mathf.Clamp(local.Pitch, -10f, 60f), local.Yaw, 0f);
+            Vector3 pivot = target.EyePosition;
+            Vector3 desired = pivot + rotation * new Vector3(0f, 0.6f, -4f);
+            Vector3 toCam = desired - pivot;
+            if (Physics.SphereCast(pivot, collisionRadius, toCam.normalized, out RaycastHit hit, toCam.magnitude,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                desired = pivot + toCam.normalized * Mathf.Max(0.3f, hit.distance - 0.05f);
+            transform.SetPositionAndRotation(desired, Quaternion.LookRotation(pivot - desired));
+            return true;
+        }
+
+        private GUIStyle ghostHintStyle;
+
+        // Top of the screen while out of the round: what you can do
+        private void DrawOutOfRoundHint(ShovelController me)
+        {
+            if (me == null || !(me.IsGhost || Following)) return;
+            float s = Screen.height / 1080f;
+            ghostHintStyle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, richText = true };
+            ghostHintStyle.fontSize = Mathf.RoundToInt(24 * s);
+            string boo = me.BooSecondsLeft > 0f ? $"Boo in {Mathf.CeilToInt(me.BooSecondsLeft)}s" : $"[{Player.GameInput.PromptFor(Prompt.Dig)}] BOO a block";
+            string text = Following
+                ? $"Watching <b>{FollowName()}</b>   [{Player.GameInput.PromptFor(Prompt.SpectateNext)}] next cat"
+                : $"You're a ghost!   {boo}   [{Player.GameInput.PromptFor(Prompt.Jump)}/{Player.GameInput.PromptFor(Prompt.GhostDown)}] up/down   [{Player.GameInput.PromptFor(Prompt.SpectateNext)}] watch a cat";
+            var r = new Rect(0f, 20f * s, Screen.width, 40f * s);
+            GUI.color = new Color(0f, 0f, 0f, 0.5f);
+            GUI.DrawTexture(new Rect(Screen.width * 0.2f, r.y, Screen.width * 0.6f, r.height), Texture2D.whiteTexture);
+            GUI.color = new Color(0.85f, 0.92f, 1f);
+            GUI.Label(r, text, ghostHintStyle);
+            GUI.color = Color.white;
+        }
+
+        private string FollowName()
+        {
+            var gm = GameManager.Instance;
+            return gm != null ? gm.NameOf(followId) : "";
+        }
+
         private void OnGUI()
         {
             var me = ShovelController.Local;
+            DrawOutOfRoundHint(me);
 
             // Deep blue haze over the blurred world (drawn under the HUD badges), slowly pulsing
             if (blurActive)
