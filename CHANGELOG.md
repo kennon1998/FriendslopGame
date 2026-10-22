@@ -137,3 +137,6 @@ Commit hashes in brackets link each entry to git history.
 - Cat bots buy everything they can afford, like players; bosses never shop [2757a0a]
 - Cheetah trail waits 0.5s before crumbling and shakes 0.3s before each block drops, so it no longer falls into its own trail [c9f04dc]
 - Gorilla is back to the blocky box model (Hugo is still one setting away) [3a88a66]
+- Funnel slopes are slippier and nobody can jump off them, so bosses no longer get stuck under the floor above [1f479cc]
+- Power-up orbs show their name and what they do above them, are bigger, easier to touch and last 8s [1f479cc]
+- Host picks 2-7 floors in the lobby; the Funnel shrinks evenly whatever the count [1f479cc]
