@@ -72,10 +72,10 @@ namespace Friendslop.Player
                 // Cat bots meow every 12-25s, anywhere (lobby included). Bosses only make noise once
                 // a round is on (countdown onward), and more often: grunts and chirps, plus more
                 // roars and snarls.
-                bool boss = me.Boss != null;
+                bool isBoss = me.Boss != null;
                 bool inRound = state == GameState.Starting || state == GameState.Playing || state == GameState.RoundOver;
-                nextMeow = Time.time + (boss ? Random.Range(6f, 16f) : Random.Range(12f, 25f));
-                if (!boss || inRound) me.BotMeow(Random.value < (boss ? 0.4f : 0.15f));
+                nextMeow = Time.time + (isBoss ? Random.Range(6f, 16f) : Random.Range(12f, 25f));
+                if (!isBoss || inRound) me.BotMeow(Random.value < (isBoss ? 0.4f : 0.15f));
             }
             if (!alive || !gm.DiggingAllowed) return;
 
