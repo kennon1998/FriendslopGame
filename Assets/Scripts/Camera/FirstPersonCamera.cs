@@ -220,16 +220,16 @@ namespace Friendslop.Camera
 
             var alive = new System.Collections.Generic.List<ShovelController>();
             foreach (var s in ShovelController.All)
-                if (s != null && s != local && gm.IsPlayerAlive(s.OwnerClientId)) alive.Add(s);
-            alive.Sort((a, b) => a.OwnerClientId.CompareTo(b.OwnerClientId));
+                if (s != null && s != local && gm.IsPlayerAlive(s.PlayerId)) alive.Add(s);
+            alive.Sort((a, b) => a.PlayerId.CompareTo(b.PlayerId));
 
             if (Player.GameInput.SpectateNextPressed && !Friendslop.UI.PauseMenu.IsOpen)
             {
-                int at = alive.FindIndex(s => s.OwnerClientId == followId);
-                followId = at + 1 < alive.Count ? alive[at + 1].OwnerClientId : ulong.MaxValue; // past the last: back to you
+                int at = alive.FindIndex(s => s.PlayerId == followId);
+                followId = at + 1 < alive.Count ? alive[at + 1].PlayerId : ulong.MaxValue; // past the last: back to you
             }
 
-            var target = alive.Find(s => s.OwnerClientId == followId);
+            var target = alive.Find(s => s.PlayerId == followId);
             if (target == null) followId = ulong.MaxValue; // they fell: back to you
             Following = target != null;
             if (target == null) return false;

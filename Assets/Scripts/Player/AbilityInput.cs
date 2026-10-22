@@ -41,14 +41,14 @@ namespace Friendslop.Player
 
         private void Update()
         {
-            if (shovel == null || !shovel.IsOwner || !shovel.IsSpawned) return;
+            if (shovel == null || !shovel.IsMine || !shovel.IsSpawned) return;
             if (Cursor.lockState != CursorLockMode.Locked) return; // menus open, or not in a round
             if (gameManager == null) gameManager = GameManager.Instance;
             if (gameManager == null || !gameManager.DiggingAllowed) return;
 
             var upgrades = UpgradeSystem.Instance;
             if (upgrades == null) return;
-            ulong me = shovel.OwnerClientId;
+            ulong me = shovel.PlayerId;
             if (!gameManager.IsPlayerAlive(me)) return;
             if (shovel.IsStunned) return; // a sword hit: no abilities until it wears off
 

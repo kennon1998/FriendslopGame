@@ -20,7 +20,7 @@ namespace Friendslop.Player
 
         private void Update()
         {
-            if (shovel == null || !shovel.IsOwner || !shovel.IsSpawned) return;
+            if (shovel == null || !shovel.IsMine || !shovel.IsSpawned) return;
             if (gameManager == null) gameManager = GameManager.Instance;
             if (gameManager == null || !gameManager.DiggingAllowed) return;
             var arena = ArenaManager.Instance;
@@ -34,7 +34,7 @@ namespace Friendslop.Player
 
             var upgrades = UpgradeSystem.Instance;
             float reach = upgrades != null
-                ? upgrades.GetCoinPickupRadius(shovel.OwnerClientId, arena.coinTouchRadius)
+                ? upgrades.GetCoinPickupRadius(shovel.PlayerId, arena.coinTouchRadius)
                 : arena.coinTouchRadius;
             Vector3 body = transform.position + Vector3.up * (shovel.bodyHeight / 2f);
 

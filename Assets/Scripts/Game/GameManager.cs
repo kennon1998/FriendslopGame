@@ -238,6 +238,7 @@ namespace Friendslop.Game
                 alive = gameState.Value == GameState.Lobby || gameState.Value == GameState.GameOver,
                 color = FirstFreeColor(),
             });
+            if (!IsBotId(clientId)) MakeRoomForPerson(); // a bot steps aside if the lobby is full (GameManager.Bots)
         }
 
         // ===================== Lobby: cat colors and ready =====================
@@ -333,6 +334,7 @@ namespace Friendslop.Game
         // Server, every frame in the lobby: everyone ready -> count down -> start
         private void UpdateLobby()
         {
+            KeepBotsReady(); // GameManager.Bots
             if (!AllReady)
             {
                 if (lobbyStartAt.Value != 0) lobbyStartAt.Value = 0;
@@ -510,7 +512,9 @@ namespace Friendslop.Game
             Upgrades?.OnRoundStarting(); // abilities recharge, round coin tallies reset
 
             alivePlayers.Clear();
-            foreach (var clientId in NetworkManager.Singleton.ConnectedClientsIds)
+            var everyone = new List<ulong>(); // people and bots
+            foreach (var p in players) everyone.Add(p.clientId);
+            foreach (var clientId in everyone)
             {
                 alivePlayers.Add(clientId);
                 UpdateEntry(clientId, e => { e.alive = true; return e; });

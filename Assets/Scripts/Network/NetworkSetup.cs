@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -238,6 +239,19 @@ namespace Friendslop.Network
             Debug.Log($"[Friendslop] Spawned player for client {clientId} at {spawnPos}");
         }
 
+        // Host: spawn a bot cat. Ownership: the host owns it (no connection of its own) and its
+        // BotBrain drives it there; PlayerId (set before Spawn) is what tells it apart.
+        public Player.ShovelController SpawnBot(ulong botId, int difficulty, int index)
+        {
+            if (playerPrefab == null || !NetworkManager.Singleton.IsServer) return null;
+            var go = Instantiate(playerPrefab, GetSpawnPosition(index), Quaternion.identity);
+            var shovel = go.GetComponent<Player.ShovelController>();
+            if (shovel == null) { Destroy(go); return null; }
+            shovel.InitBot(botId, difficulty);
+            go.GetComponent<NetworkObject>().Spawn(true);
+            return shovel;
+        }
+
         private Vector3 GetSpawnPosition(int index)
         {
             if (spawnPoints != null && spawnPoints.Length > 0)
@@ -262,19 +276,13 @@ namespace Friendslop.Network
         {
             if (!NetworkManager.Singleton.IsServer) return;
 
-            int i = 0;
-            foreach (var kvp in NetworkManager.Singleton.ConnectedClients)
-            {
-                var playerObj = kvp.Value.PlayerObject;
-                if (playerObj != null)
-                {
-                    // Movement is owner-authoritative, so the owning client has to apply the move
-                    var shovel = playerObj.GetComponent<Player.ShovelController>();
-                    if (shovel != null)
-                        shovel.TeleportTo(GetSpawnPosition(i));
-                }
-                i++;
-            }
+            // People and bots, in a steady order. Movement is owner-authoritative, so each cat's
+            // owner (the host, for bots) applies the move.
+            var cats = new List<Player.ShovelController>(Player.ShovelController.All);
+            cats.RemoveAll(c => c == null);
+            cats.Sort((a, b) => a.PlayerId.CompareTo(b.PlayerId));
+            for (int i = 0; i < cats.Count; i++)
+                cats[i].TeleportTo(GetSpawnPosition(i));
         }
     }
 }

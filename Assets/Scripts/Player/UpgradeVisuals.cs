@@ -58,7 +58,7 @@ namespace Friendslop.Player
         {
             get
             {
-                if (!shovel.IsOwner) return false;
+                if (!shovel.IsMine) return false;
                 var cam = UnityEngine.Camera.main;
                 var view = cam != null ? cam.GetComponent<Friendslop.Camera.FirstPersonCamera>() : null;
                 return view != null && view.IsFirstPerson;
@@ -96,7 +96,7 @@ namespace Friendslop.Player
         private void Poll()
         {
             var upgrades = UpgradeSystem.Instance;
-            ulong id = shovel.OwnerClientId;
+            ulong id = shovel.PlayerId;
             int oldRadius = Level(UpgradeType.DigRadius), oldJump = Level(UpgradeType.JumpHeight);
             levels.Clear();
             if (upgrades != null)
@@ -159,7 +159,7 @@ namespace Friendslop.Player
             if (modelGen != null && modelGen.ModelRoot != null)
                 foreach (var t in modelGen.ModelRoot.GetComponentsInChildren<Transform>(true))
                     if (t.name == "Blade") found.Add(t);
-            if (shovel.IsOwner && UnityEngine.Camera.main != null)
+            if (shovel.IsMine && UnityEngine.Camera.main != null)
             {
                 var view = UnityEngine.Camera.main.transform.Find("ViewModel");
                 if (view != null)
@@ -501,7 +501,7 @@ namespace Friendslop.Player
             if (badge == null) return;
             badge.gameObject.SetActive(!fpSelf);
 
-            float bob = Mathf.Sin(Time.time * 2f + shovel.OwnerClientId) * 0.06f;
+            float bob = Mathf.Sin(Time.time * 2f + shovel.PlayerId) * 0.06f;
             badge.position = transform.position + Vector3.up * (shovel.bodyHeight + badgeHeightAboveHead + bob);
             badge.rotation = Quaternion.identity;
             badgeModel.localRotation = Quaternion.Euler(0f, Time.time * 90f, 0f);
@@ -518,7 +518,7 @@ namespace Friendslop.Player
         private void UpdateGhost(bool fpSelf)
         {
             var upgrades = UpgradeSystem.Instance;
-            bool ghosting = upgrades != null && upgrades.IsGhosting(shovel.OwnerClientId);
+            bool ghosting = upgrades != null && upgrades.IsGhosting(shovel.PlayerId);
             if (ghosting && ghostAura == null)
             {
                 var aura = Part(transform, PrimitiveType.Capsule, new Color(0.85f, 0.9f, 1f, 0.22f), Look.Glass,

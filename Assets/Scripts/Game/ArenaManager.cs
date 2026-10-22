@@ -248,9 +248,9 @@ namespace Friendslop.Game
                 var upgrades = UpgradeSystem.Instance;
                 foreach (var player in Player.ShovelController.All)
                 {
-                    if (upgrades != null && upgrades.IsGhosting(player.OwnerClientId)) continue;
+                    if (upgrades != null && upgrades.IsGhosting(player.PlayerId)) continue;
                     var block = BlockUnder(player.transform.position);
-                    if (block != null && !block.IsBroken) StartDecay(block, player.OwnerClientId);
+                    if (block != null && !block.IsBroken) StartDecay(block, player.PlayerId);
                 }
             }
 
@@ -300,8 +300,9 @@ namespace Friendslop.Game
         public void StartDecayUnderPlayer(ulong clientId)
         {
             if (!IsServer || gameManager == null || !gameManager.DiggingAllowed) return;
-            if (!NetworkManager.ConnectedClients.TryGetValue(clientId, out var client) || client.PlayerObject == null) return;
-            var block = BlockUnder(client.PlayerObject.transform.position);
+            var player = Player.ShovelController.ById(clientId);
+            if (player == null) return;
+            var block = BlockUnder(player.transform.position);
             if (block != null && !block.IsBroken) StartDecay(block, clientId);
         }
 
@@ -352,15 +353,23 @@ namespace Friendslop.Game
         [ServerRpc(RequireOwnership = false)]
         public void ReportStepServerRpc(ulong blockObjectId, ServerRpcParams rpcParams = default)
         {
+            if (!NetworkManager.ConnectedClients.TryGetValue(rpcParams.Receive.SenderClientId, out var client) || client.PlayerObject == null) return;
+            var shovel = client.PlayerObject.GetComponent<Player.ShovelController>();
+            if (shovel != null) ServerStep(shovel, blockObjectId);
+        }
+
+        // Server: this cat stepped onto a block (people via the RPC above, bots directly on the host)
+        public void ServerStep(Player.ShovelController stepper, ulong blockObjectId)
+        {
+            if (!IsServer || stepper == null) return;
             if (gameManager == null || gameManager.CurrentState != GameState.Playing || gameManager.IsPaused) return;
             if (!NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(blockObjectId, out var obj)) return;
             var block = obj.GetComponent<BreakableBlock>();
             if (block == null || block.IsBroken || decay.ContainsKey(block)) return;
 
             // Sanity check: the reporter has to be roughly on top of it
-            ulong sender = rpcParams.Receive.SenderClientId;
-            if (!NetworkManager.ConnectedClients.TryGetValue(sender, out var client) || client.PlayerObject == null) return;
-            Vector3 delta = client.PlayerObject.transform.position - block.transform.position;
+            ulong sender = stepper.PlayerId;
+            Vector3 delta = stepper.transform.position - block.transform.position;
             if (new Vector2(delta.x, delta.z).magnitude > 2.5f || Mathf.Abs(delta.y) > 2.5f) return;
 
             // Ghost Step: nothing you walk on starts crumbling
@@ -576,14 +585,13 @@ namespace Friendslop.Game
             var gm = GameManager.Instance;
             if (!IsServer || gm == null) return;
             Vector3 top = block.RestPosition + Vector3.up * (blockHeight / 2f);
-            foreach (var kvp in NetworkManager.ConnectedClients)
+            foreach (var p in Player.ShovelController.All) // people and bots
             {
-                var obj = kvp.Value.PlayerObject;
-                if (obj == null) continue;
-                Vector3 feet = obj.transform.position;
+                if (p == null) continue;
+                Vector3 feet = p.transform.position;
                 float flat = new Vector2(feet.x - top.x, feet.z - top.z).magnitude;
                 if (flat < 0.95f && feet.y > top.y - 0.4f && feet.y < top.y + 1.5f)
-                    gm.CreditFall(kvp.Key, minerId, GameManager.FallCause.DugOut);
+                    gm.CreditFall(p.PlayerId, minerId, GameManager.FallCause.DugOut);
             }
         }
 
@@ -1011,18 +1019,24 @@ namespace Friendslop.Game
         [ServerRpc(RequireOwnership = false)]
         public void ClaimPickupServerRpc(int pickupId, ServerRpcParams rpcParams = default)
         {
+            if (!NetworkManager.ConnectedClients.TryGetValue(rpcParams.Receive.SenderClientId, out var client) || client.PlayerObject == null)
+                return;
+            var grabber = client.PlayerObject.GetComponent<Player.ShovelController>();
+            if (grabber != null) ServerClaimPickup(grabber, pickupId);
+        }
+
+        // Server: this cat touched an orb (people via the RPC above, bots directly on the host)
+        public void ServerClaimPickup(Player.ShovelController grabber, int pickupId)
+        {
+            if (!IsServer || grabber == null) return;
             int index = IndexOfOrb(pickupId);
             if (index < 0) return; // someone else got it first, or it expired
             var orb = orbs[index];
-
-            ulong sender = rpcParams.Receive.SenderClientId;
-            if (!NetworkManager.ConnectedClients.TryGetValue(sender, out var client) || client.PlayerObject == null)
-                return;
+            ulong sender = grabber.PlayerId;
 
             // The claimer must actually be near it (generous for latency)
-            var grabber = client.PlayerObject.GetComponent<Player.ShovelController>();
-            Vector3 body = client.PlayerObject.transform.position + Vector3.up * 0.6f;
-            if (grabber == null || Vector3.Distance(body, orb.position) > pickupRadius + 2f)
+            Vector3 body = grabber.transform.position + Vector3.up * 0.6f;
+            if (Vector3.Distance(body, orb.position) > pickupRadius + 2f)
                 return;
 
             orbs.RemoveAt(index);
@@ -1043,6 +1057,13 @@ namespace Friendslop.Game
             var powerUp = (PowerUpType)type;
             foreach (var shovel in FindObjectsByType<Player.ShovelController>(FindObjectsSortMode.None))
                 shovel.OnPowerUpGrabbed(grabberId, powerUp);
+        }
+
+        // Where the orbs are right now (BotBrain goes for them)
+        public void GetOrbPositions(List<Vector3> into)
+        {
+            into.Clear();
+            foreach (var orb in orbs) into.Add(orb.position);
         }
 
         // Owner-side: the id of an orb this body position is touching, or -1

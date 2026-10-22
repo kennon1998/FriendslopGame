@@ -42,6 +42,45 @@ namespace Friendslop.Player
         // Every spawned player on this peer (block decay checks what each one stands on)
         public static readonly List<ShovelController> All = new();
 
+        // ===================== Identity (people and bots) =====================
+        // PlayerId says WHICH CAT this is: a person's client id, or for a bot (BotManager) a reserved
+        // id from BotIdBase up that the host sets before spawning it. Use it for scores, colors,
+        // upgrades and blame. OwnerClientId only says which connection runs it: bots belong to the
+        // host, so on the host IsOwner is true for them too. IsMine = the person at this machine.
+
+        public const ulong BotIdBase = 1000000;
+        private NetworkVariable<ulong> netPlayerId = new(ulong.MaxValue);
+        private NetworkVariable<int> netBotDifficulty = new(1);
+
+        public ulong PlayerId => netPlayerId.Value != ulong.MaxValue ? netPlayerId.Value : OwnerClientId;
+        public bool IsBot => netPlayerId.Value != ulong.MaxValue && netPlayerId.Value >= BotIdBase;
+        public bool IsMine => IsOwner && !IsBot;
+        public int BotDifficulty => netBotDifficulty.Value;
+
+        // Host, before Spawn: make this cat a bot
+        public void InitBot(ulong botId, int difficulty)
+        {
+            netPlayerId.Value = botId;
+            netBotDifficulty.Value = difficulty;
+        }
+
+        public void SetBotDifficulty(int difficulty)
+        {
+            if (IsServer && IsBot) netBotDifficulty.Value = Mathf.Clamp(difficulty, 0, 2);
+        }
+
+        public static ShovelController ById(ulong playerId)
+        {
+            foreach (var s in All)
+                if (s != null && s.PlayerId == playerId) return s;
+            return null;
+        }
+
+        // A bot's controls, set every frame by its BotBrain on the host (people use GameInput)
+        [System.NonSerialized] public Vector2 botMove;
+        [System.NonSerialized] public bool botJump, botDig;
+        [System.NonSerialized] public float botYaw, botPitch;
+
         // Fired on the owner each time a dig swing starts (drives the view model animation)
         public event System.Action OnDig;
 
@@ -51,6 +90,15 @@ namespace Friendslop.Player
         public Vector3 LookDirection => Quaternion.Euler(pitch, yaw, 0f) * Vector3.forward;
         public bool IsMoving => moveInput.sqrMagnitude > 0.01f;
         public bool IsGrounded => isGrounded;
+        public bool IsDigging => netIsDigging.Value; // synced, so the host sees anyone swinging
+
+        // Host: park a knocked-out bot in place (no gravity) until the next round, or let it go
+        public void BotHold(bool hold)
+        {
+            if (!IsBot || rb == null || rb.isKinematic) return;
+            rb.useGravity = !hold;
+            if (hold) rb.linearVelocity = Vector3.zero;
+        }
 
         private Rigidbody rb;
         private ShovelModelGenerator modelGen;
@@ -83,7 +131,7 @@ namespace Friendslop.Player
                 var types = Resources.LoadAll<ShovelType>("ShovelTypes");
                 System.Array.Sort(types, (a, b) => string.CompareOrdinal(a.name, b.name));
                 if (types.Length > 0)
-                    shovelType = types[(int)(OwnerClientId % (ulong)types.Length)];
+                    shovelType = types[(int)(PlayerId % (ulong)types.Length)];
             }
 
             var capsule = GetComponent<CapsuleCollider>();
@@ -110,7 +158,7 @@ namespace Friendslop.Player
             {
                 modelGen.shovelType = shovelType;
                 modelGen.shape = shovelType.shape;
-                modelGen.customModelTint = Game.PlayerColors.TintFor(OwnerClientId);
+                modelGen.customModelTint = Game.PlayerColors.TintFor(PlayerId);
                 // Model is ~2 units tall around its root; fit it to the body
                 modelGen.modelOffset = new Vector3(0f, bodyHeight / 2f, 0f);
                 modelGen.BuildModel();
@@ -125,7 +173,7 @@ namespace Friendslop.Player
             spawnTime = Time.time;
             if (!All.Contains(this)) All.Add(this);
             gameObject.AddComponent<UpgradeVisuals>(); // everyone sees what you bought
-            if (IsOwner)
+            if (IsMine)
             {
                 Local = this;
                 EnsureFirstPersonCamera();
@@ -136,8 +184,13 @@ namespace Friendslop.Player
             }
             else
             {
-                rb.isKinematic = true;
-                UI.Nameplate.Attach(transform, OwnerClientId, bodyHeight); // you don't need your own
+                if (!IsOwner) rb.isKinematic = true; // other people's cats (and bots, on clients) follow the network
+                UI.Nameplate.Attach(transform, PlayerId, bodyHeight); // you don't need your own
+            }
+            if (IsBot && IsServer)
+            {
+                yaw = botYaw = transform.eulerAngles.y;
+                gameObject.AddComponent<BotBrain>(); // the host drives its bots
             }
         }
 
@@ -247,6 +300,7 @@ namespace Friendslop.Player
 
         private void HandleLook()
         {
+            if (IsBot) { yaw = botYaw; pitch = Mathf.Clamp(botPitch, -85f, 85f); return; } // BotBrain aims
             if (!LookActive) return;
             // Mouse or right stick (GameInput)
             Vector2 look = GameInput.LookDegrees(mouseSensitivity, Game.GameSettings.MouseSensitivity);
@@ -257,28 +311,29 @@ namespace Friendslop.Player
         private void GatherInput()
         {
             // Paused (your menu, or someone else paused everyone): your cat stands still
-            if (UI.PauseMenu.IsOpen || (gameManager != null && gameManager.IsPaused))
+            if ((!IsBot && UI.PauseMenu.IsOpen) || (gameManager != null && gameManager.IsPaused))
             {
                 moveInput = Vector3.zero;
                 return;
             }
 
             // Watching another cat (ghost follow-cam): your ghost waits where it is
-            if (Friendslop.Camera.FirstPersonCamera.Following)
+            if (!IsBot && Friendslop.Camera.FirstPersonCamera.Following)
             {
                 moveInput = Vector3.zero;
                 return;
             }
 
             // WASD / arrows / left stick
-            Vector2 stick = GameInput.Move;
+            Vector2 stick = IsBot ? Vector2.ClampMagnitude(botMove, 1f) : GameInput.Move;
             float h = stick.x, v = stick.y;
             if (HasEffect(Game.PowerUpType.ReverseControls)) h = -h;
             moveInput = Vector3.ClampMagnitude(Quaternion.Euler(0f, yaw, 0f) * new Vector3(h, 0f, v), 1f);
 
             // Forgiving jumps: still works just after the floor crumbles away (coyote time), and a
             // press just before landing goes off on landing (jump buffer)
-            if (GameInput.JumpPressed) jumpPressedAt = Time.time;
+            if (IsBot ? botJump : GameInput.JumpPressed) jumpPressedAt = Time.time;
+            botJump = false;
             if (isGrounded) lastGroundedAt = Time.time;
             bool wantsJump = Time.time - jumpPressedAt <= JumpBufferSeconds;
             bool canJump = Time.time - lastGroundedAt <= CoyoteSeconds && Time.time - lastJumpAt > 0.25f;
@@ -425,6 +480,7 @@ namespace Friendslop.Player
         // sits behind us, so cast from the camera first, then aim the dig from the eyes at that point.
         private Vector3 AimDirection()
         {
+            if (IsBot) return LookDirection; // a bot aims with its own head, not the host's camera
             var cam = UnityEngine.Camera.main;
             if (cam == null) return LookDirection;
 
@@ -458,6 +514,7 @@ namespace Friendslop.Player
 
         private void UpdateTarget()
         {
+            if (IsBot) return; // the highlight is for the person at this machine
             var block = LookActive && DiggingAllowed ? FindBlock(EyePosition, AimDirection(), DigReach) : null;
             if (block == targetBlock) return;
 
@@ -468,6 +525,7 @@ namespace Friendslop.Player
 
         private void HandleDigInput()
         {
+            if (IsBot) { if (botDig) TryDig(); return; } // BotBrain decides when
             // Only while the cursor is captured, so clicking menus never digs
             if (LookActive && GameInput.DigHeld) // left mouse / right trigger
             {
@@ -482,7 +540,7 @@ namespace Friendslop.Player
             if (Time.time - lastDigTime < DigCooldown) return;
 
             // Shop weapon: swinging at a cat up close hits them instead of digging
-            var weapon = Upgrades != null ? Upgrades.GetWeapon(OwnerClientId) : null;
+            var weapon = Upgrades != null ? Upgrades.GetWeapon(PlayerId) : null;
             if (weapon != null && Time.time - lastWeaponTime >= WeaponCooldown(weapon.type))
             {
                 var victim = FindPlayer(EyePosition, AimDirection(), WeaponReach);
@@ -491,7 +549,7 @@ namespace Friendslop.Player
                     lastDigTime = lastWeaponTime = Time.time;
                     netIsDigging.Value = true;
                     OnDig?.Invoke();
-                    WeaponHitServerRpc(victim.OwnerClientId);
+                    WeaponHitServerRpc(victim.PlayerId);
                     StartCoroutine(ResetDigFlag());
                     return;
                 }
@@ -506,7 +564,7 @@ namespace Friendslop.Player
                     lastDigTime = lastBatTime = Time.time;
                     netIsDigging.Value = true;
                     OnDig?.Invoke();
-                    BatHitServerRpc(victim.OwnerClientId);
+                    BatHitServerRpc(victim.PlayerId);
                     StartCoroutine(ResetDigFlag());
                     return;
                 }
@@ -551,13 +609,13 @@ namespace Friendslop.Player
             var block = FindBlock(origin, direction, ReachFor(ServerHasEffect(Game.PowerUpType.LongShovel)));
             if (block == null) return;
 
-            block.BreakBlock(OwnerClientId);
+            block.BreakBlock(PlayerId);
             if (radius > 1)
                 BreakNeighbors(block.transform.position, radius);
 
             // Dig Radius upgrade (server's synced copy): one extra block per stack, in a line
             // from the dug block in the direction you're facing
-            int extra = Upgrades != null ? Upgrades.GetExtraDigBlocks(OwnerClientId) : 0;
+            int extra = Upgrades != null ? Upgrades.GetExtraDigBlocks(PlayerId) : 0;
             if (extra > 0) BreakInLine(block.transform.position, direction, extra);
         }
 
@@ -572,7 +630,7 @@ namespace Friendslop.Player
                 foreach (var col in Physics.OverlapSphere(center + step * i, 0.3f))
                 {
                     var next = col.GetComponent<Game.BreakableBlock>();
-                    if (next != null) next.BreakBlock(OwnerClientId);
+                    if (next != null) next.BreakBlock(PlayerId);
                 }
             }
         }
@@ -607,7 +665,7 @@ namespace Friendslop.Player
                     foreach (var col in hits)
                     {
                         var block = col.GetComponent<Game.BreakableBlock>();
-                        if (block != null) block.BreakBlock(OwnerClientId);
+                        if (block != null) block.BreakBlock(PlayerId);
                     }
                 }
             }
@@ -642,7 +700,9 @@ namespace Friendslop.Player
             lastStepBlock = block;
             if (block == null || block.IsBroken) return;
             var arena = Game.ArenaManager.Instance;
-            if (arena != null) arena.ReportStepServerRpc(block.NetworkObjectId);
+            if (arena == null) return;
+            if (IsBot) arena.ServerStep(this, block.NetworkObjectId); // bots run on the host
+            else arena.ReportStepServerRpc(block.NetworkObjectId);
         }
 
         // ===================== Name =====================
@@ -651,7 +711,7 @@ namespace Friendslop.Player
         private void SubmitNameServerRpc(string requestedName)
         {
             if (gameManager == null) gameManager = Game.GameManager.Instance;
-            gameManager?.SetPlayerName(OwnerClientId, requestedName);
+            gameManager?.SetPlayerName(PlayerId, requestedName);
         }
 
         // ===================== Power-up effects =====================
@@ -670,7 +730,7 @@ namespace Friendslop.Player
             (HasEffect(Game.PowerUpType.SpeedBoost) ? Game.PowerUps.SpeedMultiplier : 1f) *
             (HasEffect(Game.PowerUpType.SlowTrap) ? Game.PowerUps.SlowMultiplier : 1f) *
             (IsBurning ? Game.ArenaManager.BurnSpeedMultiplier : 1f) *
-            (Upgrades != null ? Upgrades.GetMoveSpeedMultiplier(OwnerClientId) : 1f);
+            (Upgrades != null ? Upgrades.GetMoveSpeedMultiplier(PlayerId) : 1f);
 
         // Start (or extend) an effect on this player from outside a power-up orb (Blind Toss, Earthquake)
         public void ApplyEffect(Game.PowerUpType type, float seconds)
@@ -686,14 +746,14 @@ namespace Friendslop.Player
 
         private static Game.UpgradeSystem Upgrades => Game.UpgradeSystem.Instance;
 
-        private float JumpUpgradeMultiplier => Upgrades != null ? Upgrades.GetJumpForceMultiplier(OwnerClientId) : 1f;
+        private float JumpUpgradeMultiplier => Upgrades != null ? Upgrades.GetJumpForceMultiplier(PlayerId) : 1f;
 
         public float DigCooldown => (shovelType != null ? shovelType.digCooldown : 0.25f) /
-            Mathf.Max(0.01f, Upgrades != null ? Upgrades.GetDigSpeedMultiplier(OwnerClientId) : 1f);
+            Mathf.Max(0.01f, Upgrades != null ? Upgrades.GetDigSpeedMultiplier(PlayerId) : 1f);
 
-        private bool HasFeatherFall => Upgrades != null && Upgrades.HasFeatherFall(OwnerClientId);
+        private bool HasFeatherFall => Upgrades != null && Upgrades.HasFeatherFall(PlayerId);
 
-        private bool OnEnemyIcePatch => Upgrades != null && Upgrades.IsOnEnemyIce(OwnerClientId, transform.position);
+        private bool OnEnemyIcePatch => Upgrades != null && Upgrades.IsOnEnemyIce(PlayerId, transform.position);
 
         // Feather Fall: a gentle top speed while falling, so drops to the next floor are soft and steerable
         private void ApplyFeatherFall()
@@ -712,13 +772,13 @@ namespace Friendslop.Player
         public void OnPowerUpGrabbed(ulong grabberId, Game.PowerUpType type)
         {
             var info = Game.PowerUps.Get(type);
-            bool isGrabber = OwnerClientId == grabberId;
+            bool isGrabber = PlayerId == grabberId;
             bool affected = info.hitsOthers ? !isGrabber : isGrabber;
 
             if (affected)
                 effectEndsAt[type] = Time.time + info.duration; // grabbing again refreshes
 
-            if (isGrabber && IsOwner)
+            if (isGrabber && IsMine)
             {
                 LastGrabbed = type;
                 LastGrabbedTime = Time.time;
@@ -726,7 +786,7 @@ namespace Friendslop.Player
             }
 
             // Sounds only for the player on this machine: what you grabbed, or what hit you
-            if (IsOwner)
+            if (IsMine)
             {
                 if (isGrabber) Audio.SoundFx.Play2D(Audio.Sound.Grab);
                 else if (affected) Audio.SoundFx.Play2D(Audio.Sound.HitWarning, 0.8f);
@@ -771,12 +831,11 @@ namespace Friendslop.Player
         private void BatHitServerRpc(ulong targetClientId)
         {
             if (!ServerHasEffect(Game.PowerUpType.Bat) || !DiggingAllowed) return;
-            if (targetClientId == OwnerClientId) return;
+            if (targetClientId == PlayerId) return;
             if (Time.time - serverLastBatTime < Game.PowerUps.BatCooldown * 0.8f) return; // a little slack for lag
-            if (!NetworkManager.ConnectedClients.TryGetValue(targetClientId, out var client) || client.PlayerObject == null) return;
             if (gameManager != null && !gameManager.IsPlayerAlive(targetClientId)) return;
 
-            var target = client.PlayerObject.GetComponent<ShovelController>();
+            var target = ById(targetClientId); // a person or a bot
             if (target == null) return;
             Vector3 delta = target.transform.position - transform.position;
             if (delta.magnitude > Game.PowerUps.BatReach + 1.5f) return; // positions lag a bit behind
@@ -786,8 +845,8 @@ namespace Friendslop.Player
             if (flat.sqrMagnitude < 0.01f) flat = transform.forward;
             Vector3 velocity = flat.normalized * Game.PowerUps.BatLaunchSpeed + Vector3.up * Game.PowerUps.BatLaunchUp;
             target.LaunchClientRpc(velocity, (int)Audio.Sound.BatHit);
-            Game.GameManager.Instance?.CreditFall(targetClientId, OwnerClientId, Game.GameManager.FallCause.Whacked);
-            Debug.Log($"[Friendslop] {gameManager?.NameOf(OwnerClientId)} batted {gameManager?.NameOf(targetClientId)}");
+            Game.GameManager.Instance?.CreditFall(targetClientId, PlayerId, Game.GameManager.FallCause.Whacked);
+            Debug.Log($"[Friendslop] {gameManager?.NameOf(PlayerId)} batted {gameManager?.NameOf(targetClientId)}");
         }
 
         // --- Ghost cats: knocked out mid-round, you float around the arena and can boo blocks ---
@@ -803,10 +862,11 @@ namespace Friendslop.Player
         {
             get
             {
+                if (IsBot) return false; // a knocked-out bot just waits for the next round
                 var gm = Game.GameManager.Instance;
                 if (gm == null || !gm.IsSpawned) return false;
                 var state = gm.CurrentState;
-                return (state == Game.GameState.Playing || state == Game.GameState.RoundOver) && !gm.IsPlayerAlive(OwnerClientId);
+                return (state == Game.GameState.Playing || state == Game.GameState.RoundOver) && !gm.IsPlayerAlive(PlayerId);
             }
         }
 
@@ -902,6 +962,7 @@ namespace Friendslop.Player
 
         private void CheckMeow()
         {
+            if (IsBot) return; // bots meow through BotMeow
             if (Friendslop.UI.PauseMenu.IsOpen) return;
             if (GameInput.MeowPressed)
             {
@@ -917,6 +978,9 @@ namespace Friendslop.Player
             if (!GameInput.MeowHeld) meowHeldSince = -1f;
         }
 
+        // Host: a bot meows (BotBrain)
+        public void BotMeow(bool yowl) { if (IsBot && IsServer) MeowServerRpc(yowl); }
+
         // The server rate-limits so nobody can flood everyone's speakers
         [ServerRpc]
         private void MeowServerRpc(bool yowl)
@@ -930,7 +994,7 @@ namespace Friendslop.Player
         private void MeowClientRpc(bool yowl)
         {
             // Each cat color has its own voice: lighter colors a little higher
-            float pitch = 0.85f + 0.035f * Game.PlayerColors.IndexFor(OwnerClientId) + Random.Range(-0.03f, 0.03f);
+            float pitch = 0.85f + 0.035f * Game.PlayerColors.IndexFor(PlayerId) + Random.Range(-0.03f, 0.03f);
             Audio.SoundFx.PlayAt(yowl ? Audio.Sound.Yowl : Audio.Sound.Meow, EyePosition, yowl ? 1f : 0.85f, pitch);
             meowPopUntil = Time.time + (yowl ? 1.4f : 0.5f);
         }
@@ -966,14 +1030,13 @@ namespace Friendslop.Player
         [ServerRpc]
         private void WeaponHitServerRpc(ulong targetClientId)
         {
-            var weapon = Upgrades != null ? Upgrades.GetWeapon(OwnerClientId) : null;
+            var weapon = Upgrades != null ? Upgrades.GetWeapon(PlayerId) : null;
             if (weapon == null || !DiggingAllowed || IsStunned) return;
-            if (targetClientId == OwnerClientId) return;
+            if (targetClientId == PlayerId) return;
             if (Time.time - serverLastWeaponTime < WeaponCooldown(weapon.type) * 0.8f) return; // a little slack for lag
-            if (!NetworkManager.ConnectedClients.TryGetValue(targetClientId, out var client) || client.PlayerObject == null) return;
             if (gameManager != null && !gameManager.IsPlayerAlive(targetClientId)) return;
 
-            var target = client.PlayerObject.GetComponent<ShovelController>();
+            var target = ById(targetClientId); // a person or a bot
             if (target == null) return;
             Vector3 delta = target.transform.position - transform.position;
             if (delta.magnitude > WeaponReach + 1.5f) return; // positions lag a bit behind
@@ -994,8 +1057,8 @@ namespace Friendslop.Player
                 target.StunClientRpc(weapon.value);
             }
             WeaponSwungClientRpc((int)weapon.type);
-            Game.GameManager.Instance?.CreditFall(targetClientId, OwnerClientId, Game.GameManager.FallCause.Whacked);
-            Debug.Log($"[Friendslop] {gameManager?.NameOf(OwnerClientId)} hit {gameManager?.NameOf(targetClientId)} with {weapon.upgradeName}");
+            Game.GameManager.Instance?.CreditFall(targetClientId, PlayerId, Game.GameManager.FallCause.Whacked);
+            Debug.Log($"[Friendslop] {gameManager?.NameOf(PlayerId)} hit {gameManager?.NameOf(targetClientId)} with {weapon.upgradeName}");
         }
 
         // Everyone sees the weapon come out for the swing
@@ -1016,7 +1079,7 @@ namespace Friendslop.Player
         private void StunClientRpc(float seconds)
         {
             stunnedUntil = Mathf.Max(stunnedUntil, Time.time + Mathf.Clamp(seconds, 0f, 5f));
-            if (IsOwner) Audio.SoundFx.Play2D(Audio.Sound.HitWarning, 0.7f);
+            if (IsMine) Audio.SoundFx.Play2D(Audio.Sound.HitWarning, 0.7f);
         }
 
         // Five little stars circling over a stunned cat's head
@@ -1036,7 +1099,7 @@ namespace Friendslop.Player
                 }
             }
             if (stunStars == null) return;
-            var view = IsOwner && UnityEngine.Camera.main != null ? UnityEngine.Camera.main.GetComponent<Friendslop.Camera.FirstPersonCamera>() : null;
+            var view = IsMine && UnityEngine.Camera.main != null ? UnityEngine.Camera.main.GetComponent<Friendslop.Camera.FirstPersonCamera>() : null;
             stunStars.gameObject.SetActive(stunned && !(view != null && view.IsFirstPerson)); // not in your own face
             if (!stunned) return;
             stunStars.localPosition = new Vector3(0f, bodyHeight + 0.25f + Mathf.Sin(Time.time * 6f) * 0.05f, 0f);
@@ -1049,7 +1112,7 @@ namespace Friendslop.Player
         {
             if (!IsServer) return;
             LaunchClientRpc(velocity, (int)sound);
-            Game.GameManager.Instance?.CreditFall(OwnerClientId, ulong.MaxValue, Game.GameManager.FallCause.Hazard); // kill feed: the map did it
+            Game.GameManager.Instance?.CreditFall(PlayerId, ulong.MaxValue, Game.GameManager.FallCause.Hazard); // kill feed: the map did it
         }
 
         // Everyone hears the hit; only the victim's own machine moves them (movement is owner-authoritative)
@@ -1089,7 +1152,7 @@ namespace Friendslop.Player
         private void UpdateCatColor()
         {
             if (modelGen == null || modelGen.ModelRoot == null || shovelType == null) return;
-            var tint = Game.PlayerColors.TintFor(OwnerClientId);
+            var tint = Game.PlayerColors.TintFor(PlayerId);
             if (tint == modelGen.customModelTint) return;
             modelGen.customModelTint = tint;
             RebuildModel();
@@ -1106,7 +1169,7 @@ namespace Friendslop.Player
             heldShown = ShovelMeshBuilder.Held.Shovel;
             // Your own body stays hidden (shadow only) in first person
             var view = UnityEngine.Camera.main != null ? UnityEngine.Camera.main.GetComponent<Friendslop.Camera.FirstPersonCamera>() : null;
-            if (IsOwner && view != null && view.IsFirstPerson) SetBodyVisible(false);
+            if (IsMine && view != null && view.IsFirstPerson) SetBodyVisible(false);
         }
 
         private void UpdateEffectVisuals()
@@ -1194,7 +1257,7 @@ namespace Friendslop.Player
             if (modelGen != null && modelGen.ModelRoot != null)
                 foreach (var t in modelGen.ModelRoot.GetComponentsInChildren<Transform>(true))
                     if (t.name == "Shovel") roots.Add(t);
-            if (IsOwner && UnityEngine.Camera.main != null)
+            if (IsMine && UnityEngine.Camera.main != null)
             {
                 var view = UnityEngine.Camera.main.transform.Find("ViewModel");
                 if (view != null)
@@ -1212,7 +1275,7 @@ namespace Friendslop.Player
                 foreach (var t in modelGen.ModelRoot.GetComponentsInChildren<Transform>())
                     if (t.name == "Shovel") glowRenderers.AddRange(t.GetComponentsInChildren<Renderer>());
             }
-            if (IsOwner && UnityEngine.Camera.main != null)
+            if (IsMine && UnityEngine.Camera.main != null)
             {
                 var view = UnityEngine.Camera.main.transform.Find("ViewModel");
                 if (view != null) glowRenderers.AddRange(view.GetComponentsInChildren<Renderer>());
@@ -1256,7 +1319,8 @@ namespace Friendslop.Player
             if (id < 0) return;
             pendingPickupClaim = id;
             pendingClaimTime = Time.time;
-            arena.ClaimPickupServerRpc(id);
+            if (IsBot) arena.ServerClaimPickup(this, id); // bots run on the host
+            else arena.ClaimPickupServerRpc(id);
         }
 
         // ===================== Teleport =====================
@@ -1287,7 +1351,7 @@ namespace Friendslop.Player
         [ServerRpc]
         private void NotifyEliminatedServerRpc()
         {
-            Game.GameManager.Instance?.PlayerEliminated(OwnerClientId);
+            Game.GameManager.Instance?.PlayerEliminated(PlayerId);
         }
     }
 }

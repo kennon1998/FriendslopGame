@@ -161,7 +161,7 @@ namespace Friendslop.Game
             Player.ShovelController collector = null;
             if (collectorId != ulong.MaxValue)
                 foreach (var p in Player.ShovelController.All)
-                    if (p != null && p.OwnerClientId == collectorId) collector = p;
+                    if (p != null && p.PlayerId == collectorId) collector = p;
             StartCoinLeaving(v, collector, collectorId == ulong.MaxValue);
         }
 
@@ -175,7 +175,7 @@ namespace Friendslop.Game
 
             if (falling)
                 Audio.SoundFx.PlayAt(Audio.Sound.CoinLost, v.root.transform.position, 0.5f);
-            else if (collector == null || !collector.IsOwner) // the collector hears it in 2D from UpgradeSystem
+            else if (collector == null || !collector.IsMine) // the collector hears it in 2D from UpgradeSystem
                 Audio.SoundFx.PlayAt(Audio.Sound.CoinPickup, v.root.transform.position, 0.45f);
         }
 

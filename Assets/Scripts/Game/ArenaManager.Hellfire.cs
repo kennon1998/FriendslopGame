@@ -161,15 +161,12 @@ namespace Friendslop.Game
         private List<(ulong id, Player.ShovelController shovel)> LivePlayersOn(int layer)
         {
             hazardTargets.Clear();
-            foreach (var kvp in NetworkManager.ConnectedClients)
+            foreach (var shovel in Player.ShovelController.All) // people and bots
             {
-                var obj = kvp.Value.PlayerObject;
-                if (obj == null || (gameManager != null && !gameManager.IsPlayerAlive(kvp.Key))) continue;
-                var shovel = obj.GetComponent<Player.ShovelController>();
-                if (shovel == null) continue;
+                if (shovel == null || (gameManager != null && !gameManager.IsPlayerAlive(shovel.PlayerId))) continue;
                 float feet = shovel.transform.position.y;
                 if (feet < FloorTop(layer) - 0.5f || feet > FloorTop(layer) + floorGap - 1.5f) continue;
-                hazardTargets.Add((kvp.Key, shovel));
+                hazardTargets.Add((shovel.PlayerId, shovel));
             }
             return hazardTargets;
         }

@@ -1,0 +1,390 @@
+using System.Collections.Generic;
+using UnityEngine;
+using Friendslop.Game;
+
+namespace Friendslop.Player
+{
+    // Drives one bot cat on the host (added by ShovelController to bots only). It only fills in
+    // the cat's controls (botMove / botJump / botDig / botYaw / botPitch); ShovelController then
+    // moves and digs exactly as it would for a person, so every rule and server check applies.
+    //   - Picks a target: the nearest living cat, preferring its own floor
+    //   - Walks over and digs the block under (or in front of) them; chases down holes
+    //   - Grabs nearby orbs, passes the Hot Potato on, runs from whoever holds it
+    //   - Looks before stepping: jumps small gaps, turns away from big drops (skill permitting)
+    //   - Meows now and then
+    // Difficulty (0 Easy, 1 Normal, 2 Hard) sets how fast it thinks, how well it aims and moves,
+    // how often it actually digs, and how careful it is near holes.
+    public class BotBrain : MonoBehaviour
+    {
+        static readonly float[] ThinkSeconds = { 0.5f, 0.25f, 0.1f };
+        static readonly float[] AimError = { 0.7f, 0.3f, 0.05f };   // meters off the target block
+        static readonly float[] MoveSpeed = { 0.65f, 0.9f, 1f };
+        static readonly float[] DigChance = { 0.6f, 0.9f, 1f };
+        static readonly float[] Lead = { 0f, 0.2f, 0.35f };         // seconds ahead it predicts where a target is going
+        static readonly float[] Dodge = { 0.15f, 0.55f, 0.92f };    // chance to juke when someone's digging at it
+        static readonly float[] Caution = { 0.35f, 0.75f, 0.97f };  // chance to dodge a drop it sees
+        static readonly float[] ChaseDrops = { 0f, 0.4f, 0.8f };    // chance to dig down after a target below
+
+        private ShovelController me;
+        private float nextThink, nextMeow, stuckSince = -1f;
+        private Vector3 goal, aimPoint, wanderDir, lastPos;
+        private bool hasGoal, wantDig, dropDig, followTarget, seesDrops = true, dodges;
+        private float dodgeSide = 1f, nextSideSwap;
+        private readonly List<Vector3> orbs = new();
+        private static readonly Collider[] blockHits = new Collider[8];
+
+        // The cat it's digging out, tracked every frame so the aim follows them between thinks
+        private ShovelController digTarget;
+        private Vector2 miss;
+        private Vector3 targetVel, targetLastPos;
+
+        private void Awake()
+        {
+            me = GetComponent<ShovelController>();
+            nextMeow = Time.time + Random.Range(8f, 25f);
+            wanderDir = Random.insideUnitSphere;
+        }
+
+        private void Update()
+        {
+            if (me == null || !me.IsSpawned || !me.IsServer) return;
+            me.botMove = Vector2.zero;
+            me.botDig = false;
+
+            var gm = GameManager.Instance;
+            var arena = ArenaManager.Instance;
+            if (gm == null || !gm.IsSpawned || arena == null) return;
+
+            bool alive = gm.IsPlayerAlive(me.PlayerId);
+            var state = gm.CurrentState;
+            me.BotHold(!alive && (state == GameState.Playing || state == GameState.RoundOver));
+            if (Time.time >= nextMeow)
+            {
+                nextMeow = Time.time + Random.Range(12f, 35f);
+                me.BotMeow(Random.value < 0.15f);
+            }
+            if (!alive || !gm.DiggingAllowed) return;
+
+            int d = Mathf.Clamp(me.BotDifficulty, 0, 2);
+            if (Time.time >= nextThink)
+            {
+                // Whether it's watching its feet until the next think (Easy bots sometimes aren't)
+                seesDrops = Random.value < Caution[d];
+                dodges = Random.value < Dodge[d];
+                Think(d, gm, arena);
+                nextThink = Time.time + ThinkSeconds[d] * Random.Range(0.8f, 1.25f);
+            }
+            Steer(d, arena);
+        }
+
+        // ===================== Deciding =====================
+
+        private void Think(int d, GameManager gm, ArenaManager arena)
+        {
+            Vector3 pos = transform.position;
+            int myLayer = arena.LayerAt(pos);
+
+            // Hot Potato: holding it, chase someone to pass it; someone else has it, keep away
+            ShovelController potato = arena.PotatoActive ? ShovelController.ById(arena.PotatoHolder) : null;
+
+            // Target: the nearest living cat, strongly preferring this floor
+            ShovelController target = null;
+            float best = float.MaxValue;
+            foreach (var other in ShovelController.All)
+            {
+                if (other == null || other == me || !gm.IsPlayerAlive(other.PlayerId)) continue;
+                float score = Vector3.Distance(pos, other.transform.position) + Mathf.Abs(arena.LayerAt(other.transform.position) - myLayer) * 12f;
+                if (score < best) { best = score; target = other; }
+            }
+
+            wantDig = false;
+            dropDig = false;
+            hasGoal = false;
+            ShovelController lastDigTarget = digTarget;
+            followTarget = false;
+            digTarget = null;
+
+            if (potato == me && target != null)
+            {
+                goal = target.transform.position; // tag! you're it
+                hasGoal = true;
+                return;
+            }
+            if (potato != null && potato != me && Vector3.Distance(pos, potato.transform.position) < 5f)
+            {
+                Vector3 away = pos - potato.transform.position;
+                goal = pos + new Vector3(away.x, 0f, away.z).normalized * 4f;
+                hasGoal = true;
+                return;
+            }
+
+            // A nearby orb on this floor beats a far-off target
+            arena.GetOrbPositions(orbs);
+            foreach (var orb in orbs)
+            {
+                if (arena.LayerAt(orb) != myLayer) continue;
+                float dist = Vector3.Distance(pos, orb);
+                if (dist < 7f && (target == null || dist < Vector3.Distance(pos, target.transform.position)))
+                {
+                    goal = orb;
+                    hasGoal = true;
+                    break;
+                }
+            }
+
+            if (target == null) return;
+            int targetLayer = arena.LayerAt(target.transform.position);
+
+            if (targetLayer == myLayer)
+            {
+                if (!hasGoal) { goal = target.transform.position; hasGoal = true; followTarget = true; }
+                // Dig them out until the next think; Steer picks the block every frame
+                if (target != lastDigTarget) { targetVel = Vector3.zero; targetLastPos = target.transform.position; }
+                digTarget = Random.value < DigChance[d] ? target : null;
+                miss = Random.insideUnitCircle * AimError[d];
+                wantDig = digTarget != null;
+            }
+            else if (targetLayer > myLayer && myLayer < arena.floorCount - 1 && Random.value < ChaseDrops[d])
+            {
+                // They're below: dig the floor out from under ourselves and drop after them
+                // (never on the bottom floor, where the only thing below is lava)
+                aimPoint = arena.CellCenter(pos) + Vector3.up * (arena.blockHeight * 0.45f);
+                wantDig = true;
+                dropDig = true;
+            }
+            else if (!hasGoal)
+            {
+                // Nobody to chase on this floor: wander, digging whatever's in front now and then
+                if (Random.value < 0.25f) wanderDir = Random.insideUnitSphere;
+                goal = pos + new Vector3(wanderDir.x, 0f, wanderDir.z).normalized * 3f;
+                hasGoal = true;
+                if (Random.value < 0.3f * DigChance[d])
+                {
+                    aimPoint = arena.CellCenter(pos + new Vector3(wanderDir.x, 0f, wanderDir.z).normalized * (SafeDigDistance(arena) + 1f)) + Vector3.up * (arena.blockHeight * 0.45f);
+                    wantDig = SafeToDig(aimPoint, arena);
+                }
+            }
+        }
+
+        // ===================== Moving and aiming (every frame) =====================
+
+        private void Steer(int d, ArenaManager arena)
+        {
+            Vector3 pos = transform.position;
+            Vector3 dir = Vector3.zero;
+
+            // Track the dig target's velocity (smoothed) to lead them
+            if (digTarget != null)
+            {
+                Vector3 tp = digTarget.transform.position;
+                if (Time.deltaTime > 0f)
+                {
+                    Vector3 v = (tp - targetLastPos) / Time.deltaTime;
+                    v.y = 0f;
+                    targetVel = Vector3.Lerp(targetVel, Vector3.ClampMagnitude(v, 12f), Mathf.Clamp01(Time.deltaTime * 10f));
+                }
+                targetLastPos = tp;
+                if (followTarget) goal = tp; // keep circling them, not where they were
+            }
+
+            if (hasGoal)
+            {
+                Vector3 to = goal - pos;
+                to.y = 0f;
+                // Close enough to dig them out: hover just outside our own crater instead of
+                // walking into them (and onto the blocks we're about to dig)
+                float keep = SafeDigDistance(arena) + 1f;
+                if (to.magnitude > keep) dir = to.normalized;
+                else if (to.magnitude < keep - 0.6f) dir = -to.normalized * 0.6f; // too close: back up
+                else dir = Quaternion.Euler(0f, 90f, 0f) * to.normalized * 0.4f; // circle a little
+            }
+
+            // Someone in reach is facing us and digging: juke sideways (and a little away) so their
+            // dig lands on an empty block. Zigzags by flipping sides at random; Hard also hops.
+            // It keeps aiming and digging while it strafes.
+            var threat = dodges ? FindThreat(d, arena) : null;
+            if (threat != null)
+            {
+                Vector3 from = pos - threat.transform.position;
+                from.y = 0f;
+                from = from.sqrMagnitude > 0.0001f ? from.normalized : transform.right;
+                if (Time.time >= nextSideSwap)
+                {
+                    if (Random.value < 0.6f) dodgeSide = -dodgeSide;
+                    nextSideSwap = Time.time + Random.Range(0.3f, 0.7f);
+                }
+                dir = (Vector3.Cross(Vector3.up, from) * dodgeSide + from * 0.35f).normalized;
+                if (d == 2 && me.IsGrounded && Random.value < Time.deltaTime * 1.2f) me.botJump = true;
+            }
+
+            // Look before stepping: a hole ahead. Hop a one-block gap only at a full run (slower
+            // hops fall short); otherwise steer around it, or stop if there's nowhere to go.
+            if (dir.sqrMagnitude > 0.01f && me.IsGrounded && seesDrops && !ClearPath(pos, dir.normalized))
+            {
+                Vector3 flat = dir.normalized;
+                bool fullRun = dir.magnitude > 0.95f && MoveSpeed[d] > 0.8f;
+                if (fullRun && HasGround(pos + flat * 2.2f) && HasGround(pos + flat * 2.8f)) me.botJump = true;
+                else dir = SafeDirection(pos, dir);
+            }
+
+            // Stuck against something: jump and pick a new way
+            if (dir.sqrMagnitude > 0.01f)
+            {
+                if ((pos - lastPos).sqrMagnitude < 0.0004f)
+                {
+                    if (stuckSince < 0f) stuckSince = Time.time;
+                    else if (Time.time - stuckSince > 0.8f)
+                    {
+                        me.botJump = true;
+                        wanderDir = Random.insideUnitSphere;
+                        stuckSince = -1f;
+                    }
+                }
+                else stuckSince = -1f;
+            }
+            lastPos = pos;
+
+            // Spin Cycle: hop now and then to clear the sweepers (careful bots more often)
+            if (arena.CurrentMap == MapType.SpinCycle && me.IsGrounded && Random.value < Time.deltaTime * 0.9f * Caution[d])
+                me.botJump = true;
+
+            // Digging someone out: pick the block every frame so the aim keeps up with them
+            bool digNow = wantDig;
+            if (digTarget != null)
+                digNow = PickTrapBlock(d, arena, out aimPoint);
+
+            // Aim: at the block to dig, otherwise where it's walking, a little downward
+            Vector3 look = digNow ? aimPoint - me.EyePosition : (dir.sqrMagnitude > 0.01f ? dir + Vector3.down * 0.3f : transform.forward);
+            if (look.sqrMagnitude > 0.0001f)
+            {
+                look.Normalize();
+                me.botYaw = Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg;
+                me.botPitch = -Mathf.Asin(Mathf.Clamp(look.y, -1f, 1f)) * Mathf.Rad2Deg;
+            }
+            // Re-checked every frame: it may have walked up to the aim point since it last thought
+            me.botDig = digNow && (dropDig || SafeToDig(aimPoint, arena));
+
+            // Walk, as stick input relative to where it's facing
+            if (dir.sqrMagnitude > 0.0001f)
+            {
+                Vector3 local = Quaternion.Inverse(Quaternion.Euler(0f, me.botYaw, 0f)) * dir;
+                me.botMove = new Vector2(local.x, local.z) * MoveSpeed[d];
+            }
+        }
+
+        // The best block to dig out from under the target right now: where they're headed
+        // (Normal/Hard lead them), then the one they're on, then (Hard) the blocks around them
+        // in the direction they're moving, so a dodge still lands on a hole. Only intact blocks
+        // in reach that won't take our own floor with them.
+        private bool PickTrapBlock(int d, ArenaManager arena, out Vector3 aim)
+        {
+            Vector3 tp = digTarget.transform.position, off = new Vector3(miss.x, 0f, miss.y);
+            Vector3 lift = Vector3.up * (arena.blockHeight * 0.45f);
+            aim = Vector3.zero;
+
+            if (TryTrapCell(arena.CellCenter(tp + targetVel * Lead[d] + off), lift, ref aim)) return true;
+            if (TryTrapCell(arena.CellCenter(tp + off), lift, ref aim)) return true;
+            if (d < 2) return false;
+
+            Vector3 heading = targetVel.sqrMagnitude > 0.25f ? targetVel.normalized : (tp - transform.position).normalized;
+            Vector3 side = Vector3.Cross(Vector3.up, heading);
+            float s = arena.blockSize;
+            return TryTrapCell(arena.CellCenter(tp + heading * s), lift, ref aim)
+                || TryTrapCell(arena.CellCenter(tp + side * s), lift, ref aim)
+                || TryTrapCell(arena.CellCenter(tp - side * s), lift, ref aim)
+                || TryTrapCell(arena.CellCenter(tp - heading * s), lift, ref aim);
+        }
+
+        private bool TryTrapCell(Vector3 cell, Vector3 lift, ref Vector3 aim)
+        {
+            Vector3 p = cell + lift;
+            if (!SafeToDig(p, ArenaManager.Instance) || Vector3.Distance(me.EyePosition, p) > me.DigReach * 0.95f || !BlockAt(cell)) return false;
+            aim = p;
+            return true;
+        }
+
+        // An unbroken block in this cell
+        private static bool BlockAt(Vector3 cell)
+        {
+            int n = Physics.OverlapSphereNonAlloc(cell, 0.3f, blockHits, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var block = blockHits[i].GetComponent<BreakableBlock>();
+                if (block != null && !block.IsBroken) return true;
+            }
+            return false;
+        }
+
+        // The nearest living cat on this floor that could be digging us out: within its reach,
+        // facing us (the host only knows which way a cat faces, not exactly where it aims), and
+        // swinging. Hard bots don't wait for the swing.
+        private ShovelController FindThreat(int d, ArenaManager arena)
+        {
+            var gm = GameManager.Instance;
+            Vector3 pos = transform.position;
+            int myLayer = arena.LayerAt(pos);
+            ShovelController nearest = null;
+            float best = float.MaxValue;
+            foreach (var other in ShovelController.All)
+            {
+                if (other == null || other == me || !gm.IsPlayerAlive(other.PlayerId)) continue;
+                if (arena.LayerAt(other.transform.position) != myLayer) continue;
+                if (d < 2 && !other.IsDigging) continue;
+                Vector3 toMe = pos - other.transform.position;
+                toMe.y = 0f;
+                float dist = toMe.magnitude;
+                if (dist > other.DigReach + 0.5f || dist < 0.01f) continue;
+                Vector3 facing = other.transform.forward;
+                facing.y = 0f;
+                if (Vector3.Dot(facing.normalized, toMe / dist) < 0.8f) continue; // not pointed our way
+                if (dist < best) { best = dist; nearest = other; }
+            }
+            return nearest;
+        }
+
+        // How far (in x or z) a dug block's center must be from us so the crater can't reach
+        // the block we're standing on: half the crater, half a block, plus room for our feet
+        private float SafeDigDistance(ArenaManager arena)
+        {
+            int radius = (me.shovelType != null ? me.shovelType.digRadius : 1) + (me.HasEffect(PowerUpType.BigDig) ? PowerUps.BigDigRadiusBonus : 0);
+            radius = Mathf.Min(radius, PowerUps.MaxDigRadius);
+            return (radius - 0.5f) * arena.blockSize + 0.6f;
+        }
+
+        private bool SafeToDig(Vector3 aim, ArenaManager arena)
+        {
+            Vector3 cell = arena.CellCenter(aim), pos = transform.position;
+            return Mathf.Max(Mathf.Abs(cell.x - pos.x), Mathf.Abs(cell.z - pos.z)) >= SafeDigDistance(arena);
+        }
+
+        // Something to stand on just below this point (a block, a pillar, a bridge)
+        private static bool HasGround(Vector3 at)
+        {
+            return Physics.Raycast(at + Vector3.up * 0.5f, Vector3.down, 1.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        }
+
+        // Floor all the way along the next couple of steps (at a run it covers ~1.5m before it can stop)
+        private static bool ClearPath(Vector3 pos, Vector3 flatDir)
+        {
+            return HasGround(pos + flatDir * 0.6f) && HasGround(pos + flatDir * 1.1f) && HasGround(pos + flatDir * 1.6f);
+        }
+
+        // The direction closest to the one it wanted that has a clear path, fanning out 30
+        // degrees at a time to each side (random side first so it doesn't always go left).
+        // Nowhere safe: stand still.
+        private static Vector3 SafeDirection(Vector3 pos, Vector3 dir)
+        {
+            float speed = dir.magnitude, side = Random.value < 0.5f ? 1f : -1f;
+            Vector3 flat = dir / speed;
+            for (int step = 30; step <= 180; step += 30)
+            {
+                foreach (float sign in new[] { side, -side })
+                {
+                    Vector3 tryDir = Quaternion.Euler(0f, step * sign, 0f) * flat;
+                    if (ClearPath(pos, tryDir)) return tryDir * speed;
+                }
+            }
+            return Vector3.zero;
+        }
+    }
+}

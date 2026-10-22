@@ -119,13 +119,13 @@ namespace Friendslop.Game
             float outY = ArenaManager.Instance != null ? ArenaManager.Instance.SpectateBelowY : -1000f;
             foreach (var other in Player.ShovelController.All)
             {
-                if (other == null || other.OwnerClientId == sender || !Game.IsPlayerAlive(other.OwnerClientId)) continue;
+                if (other == null || other.PlayerId == sender || !Game.IsPlayerAlive(other.PlayerId)) continue;
                 if (other.transform.position.y < outY) continue;
                 float d = (other.transform.position - thrower.transform.position).sqrMagnitude;
                 if (d < best) { best = d; target = other; }
             }
             if (target == null) return false;
-            BlindTossClientRpc(sender, target.OwnerClientId, ValueOf(UpgradeType.BlindToss));
+            BlindTossClientRpc(sender, target.PlayerId, ValueOf(UpgradeType.BlindToss));
             return true;
         }
 
@@ -157,7 +157,7 @@ namespace Friendslop.Game
         private static Player.ShovelController PlayerOf(ulong clientId)
         {
             foreach (var p in Player.ShovelController.All)
-                if (p != null && p.OwnerClientId == clientId) return p;
+                if (p != null && p.PlayerId == clientId) return p;
             return null;
         }
 
@@ -192,7 +192,7 @@ namespace Friendslop.Game
             // Rumble for everyone; a jolt for the other cats on that floor
             Audio.SoundFx.Play2D(Audio.Sound.Earthquake, 0.8f);
             var me = Player.ShovelController.Local;
-            if (me != null && me.OwnerClientId != userId && arena.LayerAt(me.transform.position) == layer)
+            if (me != null && me.PlayerId != userId && arena.LayerAt(me.transform.position) == layer)
                 me.ApplyEffect(PowerUpType.ScreenShake, earthquakeShakeSeconds);
         }
 
@@ -232,7 +232,7 @@ namespace Friendslop.Game
 
             target.ApplyEffect(PowerUpType.Blinded, blindSeconds);
             Audio.SoundFx.PlayAt(Audio.Sound.DirtSplat, splat, 0.9f);
-            if (target.IsOwner) Audio.SoundFx.Play2D(Audio.Sound.HitWarning, 0.7f);
+            if (target.IsMine) Audio.SoundFx.Play2D(Audio.Sound.HitWarning, 0.7f);
 
             // A few clods fly off (no colliders)
             for (int i = 0; i < 6; i++)

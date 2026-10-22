@@ -1,6 +1,7 @@
 using UnityEngine;
 using Unity.Netcode;
 using Friendslop.Game;
+using Friendslop.Player;
 
 namespace Friendslop.UI
 {
@@ -116,7 +117,7 @@ namespace Friendslop.UI
                 float x = left + col * (CardW + Gap);
                 float y = TopRow + row * (CardH + Gap);
                 if (slot < players.Count) DrawCard(R, s, slot, players[slot], x, y, me, host);
-                else DrawEmpty(R, s, x, y);
+                else DrawEmpty(R, s, x, y, slot, me == host);
             }
 
             if (!gameManager.TryGetPlayer(me, out var mine)) return;
@@ -181,6 +182,8 @@ namespace Friendslop.UI
                 GUI.DrawTextureWithTexCoords(R(x + 8, y + ArtY, CardW - 16, ArtH), stage.Texture, CatPreviewStage.CellUV(slot));
             if (p.clientId == host) Badge(R(x + 14, y + ArtY + 6, 64, 24), "HOST", new Color(1f, 0.8f, 0.2f), Color.black);
             if (mineCard) Badge(R(x + CardW - 66, y + ArtY + 6, 52, 24), "YOU", Color.white, Color.black);
+            bool botCard = GameManager.IsBotId(p.clientId);
+            if (botCard) Badge(R(x + 14, y + ArtY + 6, 56, 24), "BOT", new Color(0.55f, 0.8f, 1f), Color.black);
 
             // Row 1: "< Color >". Arrows only on your own card (unready to change color)
             float rowY = y + ArtY + ArtH + 8f;
@@ -203,6 +206,29 @@ namespace Friendslop.UI
             else if (clash) { Fill(statusRect, new Color(0.85f, 0.2f, 0.15f, 0.9f)); GUI.Label(statusRect, "SAME COLOR!", rowStyle); }
             else { Fill(statusRect, new Color(0f, 0f, 0f, 0.4f)); GUI.Label(statusRect, "Not ready", rowStyle); }
 
+            // Row 3 (a bot's card): its difficulty; the host can change it or remove the bot
+            if (botCard)
+            {
+                rowY += 42f;
+                var bot = ShovelController.ById(p.clientId);
+                int diff = bot != null ? Mathf.Clamp(bot.BotDifficulty, 0, GameManager.BotDifficulties.Length - 1) : 1;
+                var diffRect = R(x + 8, rowY, CardW - 16 - (me == host ? 52 : 0), 40);
+                Fill(diffRect, new Color(0f, 0f, 0f, 0.4f));
+                GUI.Label(diffRect, GameManager.BotDifficulties[diff], rowStyle);
+                if (me == host)
+                {
+                    if (PadNav.Button($"lobby.bot{slot}.easier", R(x + 8, rowY, 44, 40), "<", arrowStyle) && diff > 0)
+                        gameManager.SetBotDifficultyServerRpc(p.clientId, diff - 1);
+                    if (PadNav.Button($"lobby.bot{slot}.harder", R(x + CardW - 104, rowY, 44, 40), ">", arrowStyle) && diff < GameManager.BotDifficulties.Length - 1)
+                        gameManager.SetBotDifficultyServerRpc(p.clientId, diff + 1);
+                    GUI.backgroundColor = new Color(1f, 0.45f, 0.4f);
+                    if (PadNav.Button($"lobby.bot{slot}.remove", R(x + CardW - 52, rowY, 44, 40), "X", arrowStyle))
+                        gameManager.RemoveBotServerRpc(p.clientId);
+                    GUI.backgroundColor = Color.white;
+                }
+                return;
+            }
+
             // Row 3 (your card): the Ready button
             if (!mineCard) return;
             rowY += 42f;
@@ -215,11 +241,17 @@ namespace Friendslop.UI
             GUI.enabled = true;
         }
 
-        private void DrawEmpty(Layout R, float s, float x, float y)
+        private void DrawEmpty(Layout R, float s, float x, float y, int slot, bool isHost)
         {
             Fill(R(x, y, CardW, CardH), new Color(0f, 0f, 0f, 0.35f));
             Frame(R(x, y, CardW, CardH), new Color(1f, 1f, 1f, 0.15f), 2f * s);
-            GUI.Label(R(x, y, CardW, CardH), "Waiting for player...", emptyStyle);
+            GUI.Label(R(x, y, CardW, CardH - (isHost ? 80f : 0f)), "Waiting for player...", emptyStyle);
+            if (!isHost) return;
+            // The host can fill the slot with a bot (GameManager.Bots); difficulty is set on its card
+            GUI.backgroundColor = new Color(0.55f, 0.8f, 1f);
+            if (PadNav.Button($"lobby.addBot{slot}", R(x + 40, y + CardH - 110, CardW - 80, 56), "+ ADD BOT", buttonStyle))
+                gameManager.AddBotServerRpc();
+            GUI.backgroundColor = Color.white;
         }
 
         private static Color Shade(Color c, float k) => new Color(c.r * k, c.g * k, c.b * k, 1f);

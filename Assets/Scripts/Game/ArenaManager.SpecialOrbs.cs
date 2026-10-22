@@ -32,6 +32,7 @@ namespace Friendslop.Game
         private ulong potatoPasser = ulong.MaxValue; // server: who handed it to the current holder
         private float potatoNoPassBackUntil;
 
+        public ulong PotatoHolder => potatoHolder.Value;
         public bool PotatoActive => potatoHolder.Value != ulong.MaxValue;
         public float PotatoSecondsLeft => PotatoActive ? Mathf.Max(0f, (float)(potatoBoomAt.Value - ServerNow)) : 0f;
 
@@ -57,10 +58,10 @@ namespace Friendslop.Game
             var me = ShovelOf(grabberId);
             if (me == null) return;
             var others = new List<Player.ShovelController>();
-            foreach (var kvp in NetworkManager.ConnectedClients)
+            foreach (var cat in Player.ShovelController.All) // people and bots
             {
-                if (kvp.Key == grabberId || (gameManager != null && !gameManager.IsPlayerAlive(kvp.Key))) continue;
-                var shovel = ShovelOf(kvp.Key);
+                if (cat.PlayerId == grabberId || (gameManager != null && !gameManager.IsPlayerAlive(cat.PlayerId))) continue;
+                var shovel = cat;
                 if (shovel != null) others.Add(shovel);
             }
             if (others.Count == 0) return; // alone: nothing to swap with
@@ -69,9 +70,9 @@ namespace Friendslop.Game
             Vector3 mine = me.transform.position + Vector3.up * 0.1f, theirs = them.transform.position + Vector3.up * 0.1f;
             me.TeleportTo(theirs);
             them.TeleportTo(mine);
-            gameManager?.CreditFall(them.OwnerClientId, grabberId, GameManager.FallCause.Swapped);
+            gameManager?.CreditFall(them.PlayerId, grabberId, GameManager.FallCause.Swapped);
             SwapFxClientRpc(mine, theirs);
-            Debug.Log($"[Friendslop] {gameManager?.NameOf(grabberId)} swapped with {gameManager?.NameOf(them.OwnerClientId)}");
+            Debug.Log($"[Friendslop] {gameManager?.NameOf(grabberId)} swapped with {gameManager?.NameOf(them.PlayerId)}");
         }
 
         [ClientRpc]
@@ -114,16 +115,16 @@ namespace Friendslop.Game
 
             // Pass: the first other living cat touching the holder (not straight back to the passer)
             Vector3 hp = holderShovel.transform.position;
-            foreach (var kvp in NetworkManager.ConnectedClients)
+            foreach (var cat in Player.ShovelController.All) // people and bots
             {
-                if (kvp.Key == holder || (gameManager != null && !gameManager.IsPlayerAlive(kvp.Key))) continue;
-                if (kvp.Key == potatoPasser && Time.time < potatoNoPassBackUntil) continue;
-                var other = ShovelOf(kvp.Key);
+                if (cat.PlayerId == holder || (gameManager != null && !gameManager.IsPlayerAlive(cat.PlayerId))) continue;
+                if (cat.PlayerId == potatoPasser && Time.time < potatoNoPassBackUntil) continue;
+                var other = cat;
                 if (other == null) continue;
                 Vector3 d = other.transform.position - hp;
                 if (new Vector2(d.x, d.z).magnitude > potatoPassDistance || Mathf.Abs(d.y) > 1.5f) continue;
-                GivePotato(kvp.Key, holder, freshFuse: false);
-                PotatoPassedClientRpc(kvp.Key);
+                GivePotato(cat.PlayerId, holder, freshFuse: false);
+                PotatoPassedClientRpc(cat.PlayerId);
                 return;
             }
         }
@@ -131,7 +132,7 @@ namespace Friendslop.Game
         private void Explode(Player.ShovelController holder)
         {
             Vector3 at = holder.transform.position;
-            ulong victim = holder.OwnerClientId, blame = potatoPasser;
+            ulong victim = holder.PlayerId, blame = potatoPasser;
             ResetSpecialOrbs();
 
             // Straight down through the holder's floor and every one below it
@@ -154,7 +155,7 @@ namespace Friendslop.Game
         {
             var shovel = ShovelOf(newHolder);
             if (shovel != null) Audio.SoundFx.PlayAt(Audio.Sound.BatHit, shovel.EyePosition, 0.6f, 1.4f);
-            if (Player.ShovelController.Local != null && Player.ShovelController.Local.OwnerClientId == newHolder)
+            if (Player.ShovelController.Local != null && Player.ShovelController.Local.PlayerId == newHolder)
                 Audio.SoundFx.Play2D(Audio.Sound.HitWarning, 0.9f);
         }
 
@@ -233,9 +234,7 @@ namespace Friendslop.Game
 
         private static Player.ShovelController ShovelOf(ulong clientId)
         {
-            foreach (var shovel in Player.ShovelController.All)
-                if (shovel != null && shovel.OwnerClientId == clientId) return shovel;
-            return null;
+            return Player.ShovelController.ById(clientId);
         }
     }
 }

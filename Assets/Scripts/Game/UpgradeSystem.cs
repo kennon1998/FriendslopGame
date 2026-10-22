@@ -298,7 +298,7 @@ namespace Friendslop.Game
             if (isBonus) w.roundBonus += amount;
             else w.roundPickups += amount;
             wallets[i] = w;
-            CoinsAwardedClientRpc(amount, isBonus, To(clientId));
+            if (!IsBotId(clientId)) CoinsAwardedClientRpc(amount, isBonus, To(clientId)); // bots have no screen to show it on
         }
 
         // Server: blocks each player has dug toward their next mining coin (carries across rounds)
@@ -388,7 +388,7 @@ namespace Friendslop.Game
                 var item = Item(stacks[i].Type);
                 if (item != null && item.IsWeapon) stacks.RemoveAt(i);
             }
-            foreach (var clientId in NetworkManager.ConnectedClientsIds)
+            foreach (var clientId in PlayerIds())
             {
                 int w = EnsureWallet(clientId);
                 var wallet = wallets[w];
@@ -397,15 +397,48 @@ namespace Friendslop.Game
 
                 var offers = RollOffers(clientId);
                 serverOffers[clientId] = offers;
-                ShopOffersClientRpc(offers, To(clientId));
+                if (IsBotId(clientId)) BotShop(clientId, offers);
+                else ShopOffersClientRpc(offers, To(clientId));
             }
             Debug.Log($"[Friendslop] Shop open for {serverOffers.Count} players");
+        }
+
+        // Everyone in the match: people and bots (the synced player list)
+        private List<ulong> PlayerIds()
+        {
+            var ids = new List<ulong>();
+            if (Game != null) foreach (var p in Game.Players) ids.Add(p.clientId);
+            return ids;
+        }
+
+        private static bool IsBotId(ulong id) => id >= Player.ShovelController.BotIdBase;
+
+        // A bot spends at random on what it can afford (up to two things), then it's done
+        private void BotShop(ulong botId, int[] offers)
+        {
+            var slots = new List<int>();
+            for (int i = 0; i < offers.Length; i++) slots.Add(i);
+            for (int i = slots.Count - 1; i > 0; i--)
+            {
+                int j = Random.Range(0, i + 1);
+                (slots[i], slots[j]) = (slots[j], slots[i]);
+            }
+            int bought = 0;
+            foreach (int slot in slots)
+            {
+                if (bought >= 2) break;
+                if (TryBuy(botId, slot, out _) == null) bought++;
+            }
+            int w = EnsureWallet(botId);
+            var wallet = wallets[w];
+            wallet.shopDone = true;
+            wallets[w] = wallet;
         }
 
         // Players who joined during the shop have no offers and don't hold anyone up
         public bool AllShoppersDone()
         {
-            foreach (var clientId in NetworkManager.ConnectedClientsIds)
+            foreach (var clientId in PlayerIds())
                 if (serverOffers.ContainsKey(clientId) && !GetWallet(clientId).shopDone) return false;
             return true;
         }

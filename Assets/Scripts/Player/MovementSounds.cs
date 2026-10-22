@@ -98,7 +98,7 @@ namespace Friendslop.Player
 
         private void Play(Audio.Sound sound, float volume, float pitch)
         {
-            if (shovel != null && shovel.IsOwner)
+            if (shovel != null && shovel.IsMine)
                 Audio.SoundFx.Play2D(sound, volume, pitch);
             else
                 Audio.SoundFx.PlayAt(sound, transform.position + Vector3.up * 0.3f, volume, pitch);

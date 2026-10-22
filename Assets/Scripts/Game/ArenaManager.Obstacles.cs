@@ -149,13 +149,8 @@ namespace Friendslop.Game
         private void LaunchMeteor(float now)
         {
             var live = new List<Player.ShovelController>();
-            foreach (var kvp in NetworkManager.ConnectedClients)
-            {
-                var obj = kvp.Value.PlayerObject;
-                if (obj == null || (gameManager != null && !gameManager.IsPlayerAlive(kvp.Key))) continue;
-                var shovel = obj.GetComponent<Player.ShovelController>();
-                if (shovel != null) live.Add(shovel);
-            }
+            foreach (var shovel in Player.ShovelController.All) // people and bots
+                if (shovel != null && (gameManager == null || gameManager.IsPlayerAlive(shovel.PlayerId))) live.Add(shovel);
 
             float half = ArenaWidth / 2f - 1f;
             for (int attempt = 0; attempt < 12; attempt++)
