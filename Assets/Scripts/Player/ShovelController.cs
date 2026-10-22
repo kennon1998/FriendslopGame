@@ -1125,7 +1125,12 @@ namespace Friendslop.Player
             serverLastBossStun = Time.time;
             target.StunClientRpc(Boss.stunSeconds);
             if (Boss.stunCrackRadius > 0f)
-                Game.ArenaManager.Instance?.ServerCrackAround(target.transform.position, Boss.stunCrackRadius, Boss.stunCrackProgress);
+            {
+                // Never the blocks under the boss itself (half a block plus its body, plus a step)
+                var arena = Game.ArenaManager.Instance;
+                float spare = arena != null ? arena.blockSize * 0.5f + Boss.bodyRadius + 0.5f : 0f;
+                arena?.ServerCrackAround(target.transform.position, Boss.stunCrackRadius, Boss.stunCrackProgress, transform.position, spare);
+            }
             BossStunClientRpc(target.transform.position);
             Game.GameManager.Instance?.CreditFall(target.PlayerId, PlayerId, Game.GameManager.FallCause.Whacked);
             Debug.Log($"[Friendslop] {gameManager?.NameOf(PlayerId)} stunned {gameManager?.NameOf(target.PlayerId)}");

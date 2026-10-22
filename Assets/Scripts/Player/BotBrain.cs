@@ -106,14 +106,20 @@ namespace Friendslop.Player
             // Hot Potato: holding it, chase someone to pass it; someone else has it, keep away
             ShovelController potato = arena.PotatoActive ? ShovelController.ById(arena.PotatoHolder) : null;
 
-            // Target: the nearest living cat, strongly preferring this floor
+            // Target: the nearest living cat, strongly preferring this floor. A boss leans toward
+            // real players (counts them a few meters closer), then other bosses, then cat bots.
             ShovelController target = null;
             float best = float.MaxValue;
             foreach (var other in ShovelController.All)
             {
                 if (other == null || other == me || !gm.IsPlayerAlive(other.PlayerId)) continue;
                 float score = Vector3.Distance(pos, other.transform.position) + Mathf.Abs(arena.LayerAt(other.transform.position) - myLayer) * 12f;
-                if (me.Boss != null && other == focus) score -= 6f; // a boss hunts one cat at a time
+                if (me.Boss != null)
+                {
+                    if (!other.IsBot) score -= 4f;
+                    else if (other.Boss != null) score -= 2.5f;
+                    if (other == focus) score -= 6f; // a boss hunts one cat at a time
+                }
                 if (score < best) { best = score; target = other; }
             }
             focus = target;
@@ -179,10 +185,12 @@ namespace Friendslop.Player
                 miss = Random.insideUnitCircle * AimError[d];
                 wantDig = digTarget != null;
             }
-            else if (targetLayer > myLayer && me.CanDig && myLayer < arena.floorCount - 1 && Random.value < ChaseDrops[d])
+            else if (targetLayer > myLayer && me.CanDig && myLayer < arena.floorCount - 1 && Random.value < ChaseDrops[d]
+                     && BlockAt(arena.CellCenter(pos) + Vector3.down * arena.floorGap))
             {
                 // They're below: dig the floor out from under ourselves and drop after them
-                // (never on the bottom floor, where the only thing below is lava)
+                // (never on the bottom floor, where the only thing below is lava, and only with a
+                // block right below to land on, not a hole down to the floor under that)
                 aimPoint = arena.CellCenter(pos) + Vector3.up * (arena.blockHeight * 0.45f);
                 wantDig = true;
                 dropDig = true;

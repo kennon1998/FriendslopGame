@@ -356,27 +356,32 @@ namespace Friendslop.Game
 
         // Server: crack the blocks within `radius` (flat meters) of a spot on its floor, like a little
         // earthquake (the Gorilla's stun slam). The server's decay counts; everyone sees the cracks.
-        public void ServerCrackAround(Vector3 feet, float radius, float progress)
+        // Blocks within `spareReach` (flat meters, x or z) of `spare` are left alone: the slammer's
+        // own footing, so a slam at close range doesn't crack the floor out from under the boss.
+        public void ServerCrackAround(Vector3 feet, float radius, float progress, Vector3 spare = default, float spareReach = 0f)
         {
             if (!IsServer || radius <= 0f) return;
-            CrackAround(feet, radius, progress);
-            CrackAroundClientRpc(feet, radius, progress);
+            CrackAround(feet, radius, progress, spare, spareReach);
+            CrackAroundClientRpc(feet, radius, progress, spare, spareReach);
         }
 
         [ClientRpc]
-        private void CrackAroundClientRpc(Vector3 feet, float radius, float progress)
+        private void CrackAroundClientRpc(Vector3 feet, float radius, float progress, Vector3 spare, float spareReach)
         {
-            if (!IsServer) CrackAround(feet, radius, progress);
+            if (!IsServer) CrackAround(feet, radius, progress, spare, spareReach);
         }
 
-        private void CrackAround(Vector3 feet, float radius, float progress)
+        private void CrackAround(Vector3 feet, float radius, float progress, Vector3 spare, float spareReach)
         {
             Vector3 under = feet - Vector3.up * (blockHeight * 0.5f);
             var half = new Vector3(radius, blockHeight * 0.25f, radius);
             foreach (var col in Physics.OverlapBox(under, half, Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
                 var block = col.GetComponent<BreakableBlock>();
-                if (block != null) CrackBlock(block, Mathf.Clamp01(progress), 0.6f);
+                if (block == null) continue;
+                Vector3 p = block.transform.position;
+                if (spareReach > 0f && Mathf.Abs(p.x - spare.x) < spareReach && Mathf.Abs(p.z - spare.z) < spareReach) continue;
+                CrackBlock(block, Mathf.Clamp01(progress), 0.6f);
             }
         }
 
