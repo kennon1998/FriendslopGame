@@ -48,10 +48,13 @@ namespace Friendslop.UI
 
         private void Start()
         {
+            // First screen: name, HOST GAME, JOIN GAME. Join opens the code / IP box (SetJoinMode).
             if (hostButton != null)
-                hostButton.onClick.AddListener(OnHostClicked);
+                hostButton.onClick.AddListener(OnHostButton);
             if (joinButton != null)
-                joinButton.onClick.AddListener(OnJoinClicked);
+                joinButton.onClick.AddListener(OnJoinButton);
+            if (addressInput != null)
+                addressInput.onSubmit.AddListener(_ => { if (joinMode) OnJoinClicked(); });
             if (startGameButton != null)
                 startGameButton.onClick.AddListener(OnStartGameClicked);
             if (playAgainButton != null)
@@ -82,6 +85,8 @@ namespace Friendslop.UI
             }
             // No port box: games use NetworkSetup.defaultPort (7777); join codes don't need one
             if (portInput != null) portInput.gameObject.SetActive(false);
+            if (addressInput != null) addressInput.text = ""; // the scene's 127.0.0.1 default
+            SetJoinMode(false);
 
             // The main menu's HOST GAME / JOIN GAME (or Play Again's new lobby): go straight there.
             // The old join screen's boxes stay hidden meanwhile; they come back only if joining fails.
@@ -422,6 +427,7 @@ namespace Friendslop.UI
                     string reason = DescribeOnlineError(e);
                     Debug.LogWarning($"[Friendslop] Join by code failed: {reason}\n{e}");
                     SetConnectionControlsVisible(true); // retype the code here
+                    SetJoinMode(true);
                     SetStatus($"Couldn't join {entry.ToUpperInvariant()}: {reason}");
                 }
                 busy = false;
@@ -455,13 +461,73 @@ namespace Friendslop.UI
                 networkSetup.SetPort(portInput.text);
         }
 
-        // The old join screen's name / code boxes and Host / Join buttons (the port box stays hidden)
+        // The first screen's name / code boxes and buttons (the port box stays hidden)
         private void SetConnectionControlsVisible(bool visible)
         {
             if (nameInput != null) nameInput.gameObject.SetActive(visible);
-            if (addressInput != null) addressInput.gameObject.SetActive(visible);
+            if (addressInput != null) addressInput.gameObject.SetActive(visible && joinMode);
             if (hostButton != null) hostButton.gameObject.SetActive(visible);
             if (joinButton != null) joinButton.gameObject.SetActive(visible);
+        }
+
+        // ----- First screen: HOST GAME / JOIN GAME, then the join code or IP -----
+
+        private bool joinMode;
+
+        // Off: name, HOST GAME, JOIN GAME. On: name, the code / IP box, JOIN LOBBY, BACK
+        // (the Host button becomes Back, so the scene needs no extra button)
+        private void SetJoinMode(bool on)
+        {
+            joinMode = on;
+            if (addressInput != null)
+            {
+                addressInput.gameObject.SetActive(on);
+                if (on) addressInput.ActivateInputField();
+            }
+            SetLabel(hostButton, on ? "Back" : "Host Game");
+            SetLabel(joinButton, on ? "Join Lobby" : "Join Game");
+
+            // Stacked under the name box with no gaps: Host, Join / or code box, Join Lobby, Back
+            Place(addressInput, 96f);
+            Place(hostButton, on ? -30f : 90f);
+            Place(joinButton, on ? 32f : 28f);
+        }
+
+        private static void Place(Component c, float y)
+        {
+            if (c == null) return;
+            var rt = (RectTransform)c.transform;
+            rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, y);
+        }
+
+        private static void SetLabel(Button button, string text)
+        {
+            var label = button != null ? button.GetComponentInChildren<TMP_Text>(true) : null;
+            if (label != null) label.text = text;
+        }
+
+        private void OnHostButton()
+        {
+            if (busy) return;
+            if (joinMode) { SetJoinMode(false); SetStatus(""); } // Back
+            else OnHostClicked();
+        }
+
+        private void OnJoinButton()
+        {
+            if (busy) return;
+            if (!joinMode)
+            {
+                if (EnsureName()) SetJoinMode(true); // name first, then the code
+                return;
+            }
+            if (addressInput == null || string.IsNullOrWhiteSpace(addressInput.text))
+            {
+                SetStatus("Enter a join code or an IP address");
+                if (addressInput != null) addressInput.ActivateInputField();
+                return;
+            }
+            OnJoinClicked();
         }
 
         private void ShowClientLobby()
