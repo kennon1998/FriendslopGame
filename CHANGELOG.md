@@ -157,3 +157,4 @@ Commit hashes in brackets link each entry to git history.
 - ShovelController split into partial files: Movement, Dig, Effects, Combat, Ghost, Meow, Visuals [af1cc3c]
 - ArenaManager block decay, scenery building and power-up orbs moved to their own partial files [8c5fde1]
 - ShopUI trading cards and pixel-art assets moved to their own partial files [6b0c8d0]
+- Power-up orbs are 3D figures you can tell apart at a glance (bomb, snail, gold shovel, shaking screen, arrows, ice, lightning, bat, spring, long shovel, swapping cats, potato) on a glowing disc in their color [4057923]
