@@ -283,10 +283,19 @@ namespace Friendslop.Game
             shakeRoutine = null;
         }
 
+        private static float lastBreakAt = -100f; // every peer: for the rising-pitch break chain
+        private static int chainCount;
+
         private System.Collections.IEnumerator BreakAnimation()
         {
             SpawnDebris();
-            Audio.SoundFx.PlayAt(Audio.Sound.BlockBreak, restPosition, 0.8f, Random.Range(0.85f, 1.2f));
+            // Breaks in quick succession climb in pitch, so a fast dig chain sounds like a combo
+            chainCount = Time.time - lastBreakAt < 0.35f ? Mathf.Min(chainCount + 1, 10) : 0;
+            lastBreakAt = Time.time;
+            Audio.SoundFx.PlayAt(Audio.Sound.BlockBreak, restPosition, 0.8f, 0.9f + chainCount * 0.05f + Random.Range(-0.05f, 0.08f));
+            // A puff of dust where it was
+            Friendslop.Common.ProceduralPrimitives.Burst(restPosition + Vector3.up * 0.4f, new Color(0.62f, 0.52f, 0.4f, 0.8f),
+                new Color(0.45f, 0.38f, 0.3f, 0.6f), 14, 1.6f, 0.35f, -0.15f);
 
             if (blockRenderer != null)
                 SetTint(blockRenderer, originalColor * flashBrightness);

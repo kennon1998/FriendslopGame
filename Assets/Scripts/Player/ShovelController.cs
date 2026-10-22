@@ -276,17 +276,31 @@ namespace Friendslop.Player
             if (HasEffect(Game.PowerUpType.ReverseControls)) h = -h;
             moveInput = Vector3.ClampMagnitude(Quaternion.Euler(0f, yaw, 0f) * new Vector3(h, 0f, v), 1f);
 
-            if (GameInput.JumpPressed && isGrounded && !IsStunned && !IsGhost)
+            // Forgiving jumps: still works just after the floor crumbles away (coyote time), and a
+            // press just before landing goes off on landing (jump buffer)
+            if (GameInput.JumpPressed) jumpPressedAt = Time.time;
+            if (isGrounded) lastGroundedAt = Time.time;
+            bool wantsJump = Time.time - jumpPressedAt <= JumpBufferSeconds;
+            bool canJump = Time.time - lastGroundedAt <= CoyoteSeconds && Time.time - lastJumpAt > 0.25f;
+            if (wantsJump && canJump && !IsStunned && !IsGhost)
             {
+                jumpPressedAt = lastGroundedAt = -100f;
+                lastJumpAt = Time.time;
                 float jumpForce = (shovelType != null ? shovelType.jumpForce : 6f) * JumpUpgradeMultiplier;
                 if (HasEffect(Game.PowerUpType.SuperJump))
                 {
                     jumpForce *= Game.PowerUps.SuperJumpMultiplier;
                     Audio.SoundFx.Play2D(Audio.Sound.SuperJump, 0.5f, Random.Range(0.95f, 1.1f));
                 }
+                // Already dropping (a coyote jump): start from level so the jump isn't eaten
+                var fall = rb.linearVelocity;
+                if (fall.y < 0f) rb.linearVelocity = new Vector3(fall.x, 0f, fall.z);
                 rb.AddForce(Vector3.up * jumpForce, ForceMode.Impulse);
             }
         }
+
+        private const float CoyoteSeconds = 0.12f, JumpBufferSeconds = 0.12f;
+        private float lastGroundedAt = -100f, jumpPressedAt = -100f, lastJumpAt = -100f;
 
         private void ApplyMovement()
         {

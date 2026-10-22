@@ -143,6 +143,20 @@ namespace Friendslop.UI
                 GUI.backgroundColor = Color.white;
                 GUI.enabled = true;
             }
+
+            // Match length: everyone sees it, the host changes it ("< 10 ROUNDS >")
+            var roundsRect = R((1920f - 340f) / 2f - 300f, barY + 46f, 280, 64);
+            Fill(roundsRect, new Color(0f, 0f, 0f, 0.5f));
+            GUI.Label(roundsRect, $"{gameManager.RoundsPerMatch} ROUNDS", rowStyle);
+            if (isHost)
+            {
+                int[] choices = GameManager.RoundChoices;
+                int at = Mathf.Max(0, System.Array.IndexOf(choices, gameManager.RoundsPerMatch));
+                if (PadNav.Button("lobby.roundsPrev", R((1920f - 340f) / 2f - 300f, barY + 46f, 54, 64), "<", arrowStyle) && at > 0)
+                    gameManager.SetMatchRoundsServerRpc(choices[at - 1]);
+                if (PadNav.Button("lobby.roundsNext", R((1920f - 340f) / 2f - 74f, barY + 46f, 54, 64), ">", arrowStyle) && at < choices.Length - 1)
+                    gameManager.SetMatchRoundsServerRpc(choices[at + 1]);
+            }
         }
 
         private delegate Rect Layout(float x, float y, float w, float h);

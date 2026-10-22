@@ -322,7 +322,7 @@ namespace Friendslop.UI
             GUI.DrawTexture(area, Texture2D.whiteTexture);
             GUI.color = Color.white;
 
-            GUI.Label(new Rect(area.x, area.y + 10f * s, w, titleH), $"SCOREBOARD   Round {gameManager.RoundNumber} / {gameManager.roundsPerMatch}", boardTitle);
+            GUI.Label(new Rect(area.x, area.y + 10f * s, w, titleH), $"SCOREBOARD   Round {gameManager.RoundNumber} / {gameManager.RoundsPerMatch}", boardTitle);
             float headerY = area.y + titleH;
             GUI.Label(new Rect(nameX, headerY, nameW, headerH), "NAME", boardHeader);
             GUI.Label(new Rect(pointsX, headerY, pointsW, headerH), "POINTS", boardHeader);

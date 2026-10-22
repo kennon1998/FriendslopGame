@@ -122,6 +122,8 @@ namespace Friendslop.Game
         {
             gameState.OnValueChanged += (prev, curr) => OnGameStateChanged?.Invoke(curr);
 
+            if (IsServer && System.Array.IndexOf(RoundChoices, roundsPerMatch) >= 0) matchRounds.Value = roundsPerMatch;
+
             if (IsServer)
             {
                 NetworkManager.Singleton.OnClientConnectedCallback += OnPlayerJoined;
@@ -249,6 +251,20 @@ namespace Friendslop.Game
         public float allReadyStartSeconds = 3f;
 
         private NetworkVariable<double> lobbyStartAt = new(0); // server time; 0 = not counting down
+
+        // Match length, picked by the host in the lobby (roundsPerMatch is only the starting value)
+        public static readonly int[] RoundChoices = { 5, 10, 15, 20 };
+        private NetworkVariable<int> matchRounds = new(10);
+        public int RoundsPerMatch => IsSpawned && matchRounds.Value > 0 ? matchRounds.Value : roundsPerMatch;
+
+        [ServerRpc(RequireOwnership = false)]
+        public void SetMatchRoundsServerRpc(int rounds, ServerRpcParams rpcParams = default)
+        {
+            if (rpcParams.Receive.SenderClientId != NetworkManager.ServerClientId) return; // host only
+            if (gameState.Value != GameState.Lobby) return;
+            if (System.Array.IndexOf(RoundChoices, rounds) < 0) return;
+            matchRounds.Value = rounds;
+        }
 
         public float LobbyStartsIn => IsSpawned && gameState.Value == GameState.Lobby && lobbyStartAt.Value > 0
             ? Mathf.Max(0f, (float)(lobbyStartAt.Value - NetworkManager.ServerTime.Time)) : -1f;
@@ -569,7 +585,7 @@ namespace Friendslop.Game
                 Debug.Log("[Friendslop] Round draw, everyone fell!");
             }
 
-            if (roundNumber.Value >= roundsPerMatch)
+            if (roundNumber.Value >= RoundsPerMatch)
             {
                 EndMatch();
                 return;
