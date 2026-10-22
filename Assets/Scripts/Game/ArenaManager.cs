@@ -294,6 +294,9 @@ namespace Friendslop.Game
             precracked.Remove(block);
             var upgrades = UpgradeSystem.Instance;
             decayTimeScale[block] = upgrades != null ? upgrades.GetDecayTimeMultiplier(stepperId) : 1f;
+            // A boss's feet can wreck the floor faster (the Cheetah's crumble in a quarter of the time)
+            var boss = Player.ShovelController.ById(stepperId)?.Boss;
+            if (boss != null) decayTimeScale[block] *= boss.stepCrumbleTime;
         }
 
         // Server: start the block under a player as if they had just stepped on it (Ghost Step ending)
@@ -391,6 +394,14 @@ namespace Friendslop.Game
         }
 
         // Straight down from the feet: only the block directly underneath, never its neighbors
+        // Server: the block at this spot is well on its way to crumbling (bots steer around it)
+        public bool IsCrumbling(Vector3 feet, float atLeast = 0.4f)
+        {
+            if (!IsServer) return false;
+            var block = BlockUnder(feet);
+            return block != null && decay.TryGetValue(block, out float progress) && progress >= atLeast;
+        }
+
         public static BreakableBlock BlockUnder(Vector3 feet)
         {
             if (Physics.Raycast(feet + Vector3.up * 0.1f, Vector3.down, out RaycastHit hit, 0.35f,

@@ -24,7 +24,7 @@ namespace Friendslop.Player
 
         private PlayableGraph graph;
         private AnimationMixerPlayable mixer;
-        private AnimationClipPlayable walkPlayable;
+        private AnimationClipPlayable walkPlayable, idlePlayable;
         private Transform body;
         private Vector3 lastPosition;
         private float speed;
@@ -49,7 +49,7 @@ namespace Friendslop.Player
             graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
 
             mixer = AnimationMixerPlayable.Create(graph, 2);
-            var idlePlayable = AnimationClipPlayable.Create(graph, idleClip);
+            idlePlayable = AnimationClipPlayable.Create(graph, idleClip);
             walkPlayable = AnimationClipPlayable.Create(graph, walkClip);
             graph.Connect(idlePlayable, 0, mixer, 0);
             graph.Connect(walkPlayable, 0, mixer, 1);
@@ -86,6 +86,17 @@ namespace Friendslop.Player
             // Match leg cadence to ground speed so paws don't skate
             float rate = Mathf.Clamp(speed / Mathf.Max(0.01f, walkClipSpeed), playbackRateRange.x, playbackRateRange.y);
             walkPlayable.SetSpeed(rate * rateScale);
+
+            // Clips imported without "Loop Time" (the boss packs) would freeze on their last frame
+            Wrap(idlePlayable, idleClip);
+            Wrap(walkPlayable, walkClip);
+        }
+
+        private static void Wrap(AnimationClipPlayable playable, AnimationClip clip)
+        {
+            if (clip.isLooping || clip.length <= 0f) return;
+            double t = playable.GetTime();
+            if (t > clip.length) playable.SetTime(t % clip.length);
         }
 
         private void OnDestroy()

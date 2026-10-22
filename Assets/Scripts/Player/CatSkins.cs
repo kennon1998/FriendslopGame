@@ -73,17 +73,20 @@ namespace Friendslop.Player
             return mask;
         }
 
-        // Works whether or not the texture is marked readable: copy it through the GPU
-        private static Color32[] ReadPixels(Texture original)
+        // Works whether or not the texture is marked readable: copy it through the GPU.
+        // width/height default to the texture's own (a boss skin passes a smaller size)
+        internal static Color32[] ReadPixels(Texture original, int width = 0, int height = 0)
         {
-            var rt = RenderTexture.GetTemporary(original.width, original.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            if (width <= 0) width = original.width;
+            if (height <= 0) height = original.height;
+            var rt = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             var previous = RenderTexture.active;
             try
             {
                 Graphics.Blit(original, rt);
                 RenderTexture.active = rt;
-                var copy = new Texture2D(original.width, original.height, TextureFormat.RGBA32, false);
-                copy.ReadPixels(new Rect(0, 0, original.width, original.height), 0, 0);
+                var copy = new Texture2D(width, height, TextureFormat.RGBA32, false);
+                copy.ReadPixels(new Rect(0, 0, width, height), 0, 0);
                 copy.Apply();
                 var pixels = copy.GetPixels32();
                 Object.Destroy(copy);

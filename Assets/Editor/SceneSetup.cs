@@ -155,11 +155,16 @@ public class SceneSetup : EditorWindow
 
         // ====== BOSS TYPES (lobby slot arrows) ======
         // Created only if missing, so tuning done in the inspector survives a re-run.
-        // Stats are BossType's defaults (the Gorilla); edit the asset to tune.
+        // Stats are BossType.Defaults (Gorilla, Cheetah); edit the assets to tune.
         if (!AssetDatabase.IsValidFolder("Assets/Resources/BossTypes"))
             AssetDatabase.CreateFolder("Assets/Resources", "BossTypes");
-        if (AssetDatabase.LoadAssetAtPath<BossType>("Assets/Resources/BossTypes/Gorilla.asset") == null)
-            AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<BossType>(), "Assets/Resources/BossTypes/Gorilla.asset");
+        foreach (BossType.Body body in System.Enum.GetValues(typeof(BossType.Body)))
+        {
+            string bossPath = $"Assets/Resources/BossTypes/{body}.asset";
+            if (AssetDatabase.LoadAssetAtPath<BossType>(bossPath) == null)
+                AssetDatabase.CreateAsset(BossType.Defaults(body), bossPath);
+        }
+        if (BossModelSetup.PackImported) BossModelSetup.SetupBossModels(); // the Hugo gorilla
 
         // ====== UI CANVAS ======
         var canvasGO = new GameObject("UICanvas");

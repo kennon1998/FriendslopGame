@@ -59,6 +59,7 @@ namespace Friendslop.Player
         public int BotDifficulty => netBotDifficulty.Value;
         public int BossIndex => netBossType.Value;
         public BossType Boss { get; private set; } // set on spawn for a boss bot, on every machine
+        public bool CanDig => Boss == null || Boss.canDig;
 
         // Host, before Spawn: make this cat a bot (bossType -1), or a boss bot
         public void InitBot(ulong botId, int difficulty, int bossType = -1)
@@ -555,7 +556,7 @@ namespace Friendslop.Player
 
         private void TryDig()
         {
-            if (shovelType == null || !DiggingAllowed) return;
+            if (shovelType == null || !DiggingAllowed || !CanDig) return;
             if (IsStunned) return;
             if (Time.time - lastDigTime < DigCooldown) return;
 
@@ -615,7 +616,7 @@ namespace Friendslop.Player
         private void DigRequestServerRpc(Vector3 origin, Vector3 direction)
         {
             // Blocks are unbreakable during the 3-2-1 countdown and between rounds
-            if (shovelType == null || !DiggingAllowed) return;
+            if (shovelType == null || !DiggingAllowed || !CanDig) return; // a non-digging boss (Cheetah) never digs
 
             // Reject digs from somewhere the server doesn't think this player's eyes are
             if ((origin - EyePosition).sqrMagnitude > 9f) return;

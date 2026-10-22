@@ -5,13 +5,17 @@ namespace Friendslop.Player
 {
     // A boss bot's body and stats (the host picks one per lobby slot). The bot keeps its own
     // shovel's look; these numbers replace its movement and digging stats. New bosses are new
-    // assets in Resources/BossTypes (SceneSetup makes the Gorilla); with none there, the
-    // built-in Gorilla defaults below are used.
+    // assets in Resources/BossTypes (SceneSetup makes the Gorilla and the Cheetah); any built-in
+    // boss without an asset there uses the defaults from Defaults() below.
     [CreateAssetMenu(fileName = "NewBossType", menuName = "Friendslop/Boss Type")]
     public class BossType : ScriptableObject
     {
+        public enum Body { Gorilla, Cheetah }
+
         [Header("Identity")]
         public string bossName = "Gorilla";
+        [Tooltip("Blocky body built in code; also the fallback when the model below isn't set up")]
+        public Body body = Body.Gorilla;
         // Natural mountain gorilla: near-black fur, a silver saddle on the back, dark leathery
         // skin on the face, chest, hands and feet, brown eyes
         public Color furColor = new Color(0.09f, 0.085f, 0.09f);
@@ -19,28 +23,74 @@ namespace Friendslop.Player
         public Color skinColor = new Color(0.2f, 0.17f, 0.16f);
         public Color eyeColor = new Color(0.32f, 0.19f, 0.08f);
 
+        [Header("Model (optional)")]
+        [Tooltip("Resources path of a rigged model prefab (made by Friendslop > Setup Boss Models); empty or missing = the blocky body")]
+        public string modelResource = "BossModels/Gorilla";
+        [Tooltip("Extra turn if the model faces the wrong way")]
+        public float modelYaw = 0f;
+        [Tooltip("Hue range (0..1) of the model's fur, recolored to Fur Color (the Hugo gorilla's zombie green)")]
+        public Vector2 recolorFurHue = new Vector2(0.17f, 0.5f);
+        [Tooltip("Hue range of the model's eyes, recolored to Eye Color (Hugo's yellow)")]
+        public Vector2 recolorEyeHue = new Vector2(0.1f, 0.17f);
+        [Tooltip("Materials (by name, any part) painted plain fur color: Hugo's cyborg bits and pants")]
+        public string[] plainFurMaterials = { "Deco", "pants" };
+
         [Header("Body")]
         [Tooltip("A cat is 1.2m tall")]
-        [Range(1f, 4f)] public float bodyHeight = 2.2f;
+        [Range(0.6f, 4f)] public float bodyHeight = 2.2f;
         [Tooltip("Keep under 0.5 (half a block) or it can straddle one-block holes")]
         [Range(0.2f, 0.49f)] public float bodyRadius = 0.45f;
         [Tooltip("Heavier is harder to knock around; jumps are an impulse, so raise jumpForce with it")]
         [Range(0.5f, 3f)] public float mass = 1.5f;
 
         [Header("Movement")]
-        [Range(3f, 12f)] public float moveSpeed = 6.5f;
+        [Range(3f, 16f)] public float moveSpeed = 6.5f;
         [Tooltip("Jump speed is jumpForce / mass (The Classic cat: 5.5 / 1)")]
         [Range(5f, 20f)] public float jumpForce = 9.5f;
         [Tooltip("Extra jumps in the air (1 = double jump)")]
         [Range(0, 3)] public int airJumps = 1;
 
         [Header("Digging")]
+        [Tooltip("Off: no shovel at all (the server refuses its digs); it wrecks the floor with its feet")]
+        public bool canDig = true;
         [Tooltip("1 = one block, 2 = 3x3, 3 = 5x5 (the cap, Big Dig included)")]
         [Range(1, 3)] public int digRadius = 2;
         [Range(1f, 6f)] public float digRange = 4f;
         [Range(0.05f, 0.5f)] public float digCooldown = 0.3f;
+        [Tooltip("Blocks it steps on crumble in this fraction of the normal time (1 = like a cat)")]
+        [Range(0.1f, 1f)] public float stepCrumbleTime = 1f;
 
-        // Every boss, in a fixed order so an index means the same boss on every machine
+        // The built-in bosses' numbers (the field defaults above are the Gorilla)
+        public static BossType Defaults(Body body)
+        {
+            var b = CreateInstance<BossType>();
+            b.name = body.ToString();
+            b.body = body;
+            if (body == Body.Cheetah)
+            {
+                // Doesn't dig: outruns everyone and the floor crumbles behind it
+                b.bossName = "Cheetah";
+                b.modelResource = "";
+                b.furColor = new Color(0.85f, 0.63f, 0.3f);   // tawny
+                b.backColor = new Color(0.08f, 0.07f, 0.06f); // spots and tear marks
+                b.skinColor = new Color(0.95f, 0.9f, 0.8f);   // pale belly and muzzle
+                b.eyeColor = new Color(0.75f, 0.55f, 0.15f);  // amber
+                b.plainFurMaterials = new string[0];
+                b.bodyHeight = 1.1f;
+                b.bodyRadius = 0.4f;
+                b.mass = 1f;
+                b.moveSpeed = 12f;
+                b.jumpForce = 7f;
+                b.airJumps = 0;
+                b.canDig = false;
+                b.digRadius = 1;
+                b.stepCrumbleTime = 0.25f;
+            }
+            return b;
+        }
+
+        // Every boss, in a fixed order so an index means the same boss on every machine: the
+        // assets in Resources/BossTypes, plus built-in defaults for any body without one
         private static List<BossType> all;
         public static IReadOnlyList<BossType> All
         {
@@ -48,13 +98,9 @@ namespace Friendslop.Player
             {
                 if (all != null) return all;
                 all = new List<BossType>(Resources.LoadAll<BossType>("BossTypes"));
+                foreach (Body body in System.Enum.GetValues(typeof(Body)))
+                    if (!all.Exists(b => b.name == body.ToString())) all.Add(Defaults(body));
                 all.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
-                if (all.Count == 0)
-                {
-                    var gorilla = CreateInstance<BossType>(); // defaults above
-                    gorilla.name = "Gorilla";
-                    all.Add(gorilla);
-                }
                 return all;
             }
         }

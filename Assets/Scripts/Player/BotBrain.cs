@@ -43,6 +43,10 @@ namespace Friendslop.Player
         private Vector2 miss;
         private Vector3 targetVel, targetLastPos;
 
+        // A non-digging boss (Cheetah) laps this cat instead, crumbling the floor around them
+        private ShovelController runTarget;
+        private float orbitRadius = 1.5f, orbitSide = 1f;
+
         private void Awake()
         {
             me = GetComponent<ShovelController>();
@@ -110,6 +114,7 @@ namespace Friendslop.Player
             hasGoal = false;
             ShovelController lastDigTarget = digTarget;
             followTarget = false;
+            runTarget = null;
             digTarget = null;
 
             if (potato == me && target != null)
@@ -143,7 +148,16 @@ namespace Friendslop.Player
             if (target == null) return;
             int targetLayer = arena.LayerAt(target.transform.position);
 
-            if (targetLayer == myLayer)
+            if (targetLayer == myLayer && !me.CanDig)
+            {
+                // No shovel (Cheetah): run rings around them so the floor crumbles all around,
+                // now and then straight across the block they're on; flip direction sometimes
+                runTarget = target;
+                orbitRadius = Random.value < 0.3f ? 0.3f : Random.Range(1.1f, 2f);
+                if (Random.value < 0.15f) orbitSide = -orbitSide;
+                hasGoal = true;
+            }
+            else if (targetLayer == myLayer)
             {
                 if (!hasGoal) { goal = target.transform.position; hasGoal = true; followTarget = true; }
                 // Dig them out until the next think; Steer picks the block every frame
@@ -152,7 +166,7 @@ namespace Friendslop.Player
                 miss = Random.insideUnitCircle * AimError[d];
                 wantDig = digTarget != null;
             }
-            else if (targetLayer > myLayer && myLayer < arena.floorCount - 1 && Random.value < ChaseDrops[d])
+            else if (targetLayer > myLayer && me.CanDig && myLayer < arena.floorCount - 1 && Random.value < ChaseDrops[d])
             {
                 // They're below: dig the floor out from under ourselves and drop after them
                 // (never on the bottom floor, where the only thing below is lava)
@@ -166,7 +180,7 @@ namespace Friendslop.Player
                 if (Random.value < 0.25f) wanderDir = Random.insideUnitSphere;
                 goal = pos + new Vector3(wanderDir.x, 0f, wanderDir.z).normalized * 3f;
                 hasGoal = true;
-                if (Random.value < 0.3f * DigChance[d])
+                if (me.CanDig && Random.value < 0.3f * DigChance[d])
                 {
                     aimPoint = arena.CellCenter(pos + new Vector3(wanderDir.x, 0f, wanderDir.z).normalized * (SafeDigDistance(arena) + 1f)) + Vector3.up * (arena.blockHeight * 0.45f);
                     wantDig = SafeToDig(aimPoint, arena);
@@ -195,7 +209,17 @@ namespace Friendslop.Player
                 if (followTarget) goal = tp; // keep circling them, not where they were
             }
 
-            if (hasGoal)
+            if (runTarget != null)
+            {
+                // Cheetah: close in, then lap them at orbitRadius (steering back onto the circle)
+                Vector3 from = pos - runTarget.transform.position;
+                from.y = 0f;
+                float dist = from.magnitude;
+                Vector3 radial = dist > 0.05f ? from / dist : transform.forward;
+                if (dist > orbitRadius + 3f) dir = -radial;
+                else dir = (Vector3.Cross(Vector3.up, radial) * orbitSide + radial * Mathf.Clamp(orbitRadius - dist, -1f, 1f)).normalized;
+            }
+            else if (hasGoal)
             {
                 Vector3 to = goal - pos;
                 to.y = 0f;
@@ -463,25 +487,37 @@ namespace Friendslop.Player
             return Vector3.zero;
         }
 
-        // Floor all the way along the next couple of steps (at a run it covers ~1.5m before it can stop)
-        private static bool ClearPath(Vector3 pos, Vector3 flatDir)
+        // Floor all the way along the next couple of steps (at a run it covers ~1.5m before it can
+        // stop; a sprinter like the Cheetah looks further), and none of it about to crumble away
+        private bool ClearPath(Vector3 pos, Vector3 flatDir, bool avoidCrumbling = true)
         {
-            return HasGround(pos + flatDir * 0.6f) && HasGround(pos + flatDir * 1.1f) && HasGround(pos + flatDir * 1.6f);
+            var arena = ArenaManager.Instance;
+            float far = me.shovelType != null && me.shovelType.moveSpeed > 9f ? 2.4f : 1.6f;
+            foreach (float d in new[] { 0.6f, 1.1f, far })
+            {
+                Vector3 p = pos + flatDir * d;
+                if (!HasGround(p)) return false;
+                if (avoidCrumbling && arena != null && arena.IsCrumbling(p)) return false;
+            }
+            return true;
         }
 
         // The direction closest to the one it wanted that has a clear path, fanning out 30
         // degrees at a time to each side (random side first so it doesn't always go left).
-        // Nowhere safe: stand still.
-        private static Vector3 SafeDirection(Vector3 pos, Vector3 dir)
+        // Crumbling floor everywhere: take one that's at least still there. Nowhere: stand still.
+        private Vector3 SafeDirection(Vector3 pos, Vector3 dir)
         {
             float speed = dir.magnitude, side = Random.value < 0.5f ? 1f : -1f;
             Vector3 flat = dir / speed;
-            for (int step = 30; step <= 180; step += 30)
+            foreach (bool strict in new[] { true, false })
             {
-                foreach (float sign in new[] { side, -side })
+                for (int step = 30; step <= 180; step += 30)
                 {
-                    Vector3 tryDir = Quaternion.Euler(0f, step * sign, 0f) * flat;
-                    if (ClearPath(pos, tryDir)) return tryDir * speed;
+                    foreach (float sign in new[] { side, -side })
+                    {
+                        Vector3 tryDir = Quaternion.Euler(0f, step * sign, 0f) * flat;
+                        if (ClearPath(pos, tryDir, strict)) return tryDir * speed;
+                    }
                 }
             }
             return Vector3.zero;

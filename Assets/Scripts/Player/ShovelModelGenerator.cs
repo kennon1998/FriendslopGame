@@ -63,10 +63,14 @@ namespace Friendslop.Player
             modelRoot.SetParent(transform, false);
             modelRoot.localPosition = modelOffset;
 
-            // A boss bot is its boss's body instead of a cat
+            // A boss bot is its boss's body instead of a cat: its downloaded model if that's set
+            // up (Friendslop > Setup Boss Models), else the blocky one built in code
             if (boss != null)
             {
-                GorillaModel.Build(modelRoot, boss, shovelType, customModelTint);
+                var bossModel = string.IsNullOrEmpty(boss.modelResource) ? null : Resources.Load<GameObject>(boss.modelResource);
+                if (bossModel != null) BuildBossModel(bossModel);
+                else if (boss.body == BossType.Body.Cheetah) CheetahModel.Build(modelRoot, boss, customModelTint);
+                else GorillaModel.Build(modelRoot, boss, shovelType, customModelTint);
                 return;
             }
 
@@ -163,8 +167,15 @@ namespace Friendslop.Player
                 }
             }
 
-            // Bounds in modelRoot space from actual vertices. Skinned renderers report
-            // unreliable bounds before their first frame, so bake their current pose.
+            if (!FitModel(model.transform, renderers, customModelHeight)) return;
+            AttachHeldShovel(model.transform);
+        }
+
+        // Scales and places a model so its feet are at y = -1, `height` units tall, centered.
+        // Bounds in modelRoot space from actual vertices. Skinned renderers report
+        // unreliable bounds before their first frame, so bake their current pose.
+        private bool FitModel(Transform model, Renderer[] renderers, float height)
+        {
             bool first = true;
             var bounds = new Bounds();
             var baked = new Mesh();
@@ -190,14 +201,55 @@ namespace Friendslop.Player
                 }
             }
             Destroy(baked);
-            if (first) return;
+            if (first || bounds.size.y < 0.0001f) return false;
 
-            if (bounds.size.y < 0.0001f) return;
-            float scale = customModelHeight / bounds.size.y;
-            model.transform.localScale = Vector3.one * scale;
-            model.transform.localPosition = new Vector3(-bounds.center.x * scale, -1f - bounds.min.y * scale, -bounds.center.z * scale);
+            float scale = height / bounds.size.y;
+            model.localScale = Vector3.one * scale;
+            model.localPosition = new Vector3(-bounds.center.x * scale, -1f - bounds.min.y * scale, -bounds.center.z * scale);
+            return true;
+        }
 
-            AttachHeldShovel(model.transform);
+        // A boss with a downloaded model (BossType.modelResource): the full body height, its
+        // natural colors (BossSkins), and the shovel in its right hand. Diggers only.
+        private void BuildBossModel(GameObject source)
+        {
+            var model = Instantiate(source, modelRoot);
+            model.name = "BossModel";
+            model.transform.localPosition = Vector3.zero;
+            model.transform.localRotation = Quaternion.Euler(0f, boss.modelYaw, 0f);
+            model.transform.localScale = Vector3.one;
+            foreach (var col in model.GetComponentsInChildren<Collider>())
+                DestroyImmediate(col);
+            foreach (var body in model.GetComponentsInChildren<Rigidbody>())
+                DestroyImmediate(body);
+
+            var renderers = model.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) return;
+            BossSkins.Apply(renderers, boss);
+            if (!FitModel(model.transform, renderers, 2f)) return;
+            if (!boss.canDig || shovelType == null) return;
+
+            // Right hand: the rig's bones have no useful names, so take the bone furthest out to
+            // the model's right in its rest pose (a fingertip's parent, not the tip itself)
+            Transform hand = null;
+            float best = float.MinValue;
+            foreach (var smr in model.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                foreach (var bone in smr.bones)
+                {
+                    if (bone == null || bone.name.EndsWith("_end")) continue;
+                    float x = modelRoot.InverseTransformPoint(bone.position).x;
+                    if (x > best) { best = x; hand = bone; }
+                }
+            }
+            if (hand == null) return;
+
+            var holder = new GameObject("HeldShovel").transform;
+            holder.SetParent(hand, false);
+            holder.SetPositionAndRotation(hand.position, modelRoot.rotation * Quaternion.Euler(70f, 0f, 0f));
+            float boneScale = Mathf.Max(0.0001f, hand.lossyScale.x);
+            holder.localScale = Vector3.one * 1.3f * modelRoot.lossyScale.x / boneScale;
+            ShovelMeshBuilder.Build(holder, shovelType, castShadows: true);
         }
 
         // Parented to a bone so it follows the animation (head bob while walking, the dig chop)
