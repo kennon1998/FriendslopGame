@@ -148,3 +148,5 @@ Commit hashes in brackets link each entry to git history.
 - Bottom-left CONTROLS panel: every action you have right now with its key [9ab7cdc]
 - Bosses stop killing themselves: the Gorilla's slam no longer cracks the floor under the Gorilla, and bots only dig down after a cat below when there's a block to land on [202e5ab]
 - Bosses go after real players a bit more than cat bots, and fight other bosses too [202e5ab]
+- Gorilla has 3 air jumps (4 jumps in all, 5 while powered up) [2f10dd4]
+- Bosses save themselves from any fall, not just a dug-out floor: short hops, knockbacks, floor gone mid-jump. They spend air jumps one at a time on the way down, steer for the nearest floor that isn't crumbling, and don't fight a drop they dug on purpose [2f10dd4]
