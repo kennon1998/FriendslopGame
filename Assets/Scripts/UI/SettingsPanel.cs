@@ -14,11 +14,25 @@ namespace Friendslop.UI
         private float messageUntil; // unscaled: time may be frozen by a pause
         private readonly string idPrefix; // controller focus ids ("pause." keeps the pause menu modal)
 
-        public SettingsPanel(string idPrefix) => this.idPrefix = idPrefix;
+        private readonly KeybindsPanel keybinds;
+        private bool showKeybinds;
+
+        public SettingsPanel(string idPrefix)
+        {
+            this.idPrefix = idPrefix;
+            keybinds = new KeybindsPanel(idPrefix);
+        }
 
         // Returns true when Back is clicked
         public bool Draw(float s)
         {
+            // Keybinds is its own page; its Back returns here
+            if (showKeybinds)
+            {
+                if (keybinds.Draw(s)) showKeybinds = false;
+                return false;
+            }
+
             EnsureStyles(s);
             if (PadNav.Cancel()) // B / Circle
             {
@@ -48,6 +62,10 @@ namespace Friendslop.UI
             Section(ref ly, leftX, colW, s, "CONTROLS");
             GameSettings.MouseSensitivity = Slider(ref ly, leftX, colW, rowH, s, "Look sensitivity", GameSettings.MouseSensitivity, 0.1f, 3f, $"{GameSettings.MouseSensitivity:0.00}x");
             GameSettings.FieldOfView = Mathf.Round(Slider(ref ly, leftX, colW, rowH, s, "Field of view", GameSettings.FieldOfView, 55f, 110f, $"{GameSettings.FieldOfView:0}°"));
+            GUI.Label(new Rect(leftX, ly, colW * 0.42f, rowH), "Keybinds", label);
+            if (PadNav.Button(idPrefix + "keybinds", new Rect(leftX + colW * 0.44f, ly + 4f * s, colW * 0.56f, rowH - 8f * s), "CHANGE KEYS...", button))
+                showKeybinds = true;
+            ly += rowH + 6f * s;
 
             // ---- Right column: display + graphics ----
             float ry = columnsTop;
