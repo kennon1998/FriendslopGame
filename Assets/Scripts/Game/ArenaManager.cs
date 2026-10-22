@@ -434,6 +434,34 @@ namespace Friendslop.Game
         }
 
         // Straight down from the feet: only the block directly underneath, never its neighbors
+        // Server: a random intact, not-crumbling block on the top floor that has intact neighbors
+        // on all four sides, to drop a cat back onto (Extra Life). Falls back to any intact top
+        // block; false if the whole top floor is gone.
+        public bool TryTopFloorRespawn(out Vector3 position)
+        {
+            position = Vector3.zero;
+            if (!IsServer) return false;
+            var good = new List<BreakableBlock>();
+            var any = new List<BreakableBlock>();
+            foreach (var block in FindObjectsByType<BreakableBlock>(FindObjectsSortMode.None))
+            {
+                if (block.IsBroken || LayerOf(block.transform.position) != 0 || decay.ContainsKey(block)) continue;
+                any.Add(block);
+                Vector3 c = block.transform.position;
+                bool surrounded = true;
+                foreach (var step in new[] { Vector3.forward, Vector3.back, Vector3.left, Vector3.right })
+                {
+                    var next = BlockUnder(c + step * blockSize + Vector3.up * (blockHeight * 0.5f));
+                    if (next == null || next.IsBroken || decay.ContainsKey(next)) { surrounded = false; break; }
+                }
+                if (surrounded) good.Add(block);
+            }
+            var pool = good.Count > 0 ? good : any;
+            if (pool.Count == 0) return false;
+            position = pool[Random.Range(0, pool.Count)].transform.position + Vector3.up * (blockHeight * 0.5f + 0.6f);
+            return true;
+        }
+
         // Server: the block at this spot is well on its way to crumbling (bots steer around it)
         public bool IsCrumbling(Vector3 feet, float atLeast = 0.4f)
         {

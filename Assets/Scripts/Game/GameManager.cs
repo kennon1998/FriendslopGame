@@ -546,7 +546,22 @@ namespace Friendslop.Game
         public void PlayerEliminated(ulong clientId)
         {
             if (!IsServer || gameState.Value != GameState.Playing) return;
-            if (!alivePlayers.Remove(clientId)) return;
+            if (!alivePlayers.Contains(clientId)) return;
+
+            // Extra Life: spend it and drop them back onto the top floor instead (server decides
+            // where; the owner just gets teleported). No floor left up there: the life is kept.
+            var cat = Player.ShovelController.ById(clientId);
+            var arena = arenaManager != null ? arenaManager : ArenaManager.Instance;
+            if (cat != null && arena != null && Upgrades != null && Upgrades.GetExtraLives(clientId) > 0
+                && arena.TryTopFloorRespawn(out Vector3 spot) && Upgrades.TryUseExtraLife(clientId))
+            {
+                cat.TeleportTo(spot);
+                ExtraLifeUsedClientRpc(clientId, spot);
+                Debug.Log($"[Friendslop] {NameOf(clientId)} used an Extra Life");
+                return;
+            }
+
+            alivePlayers.Remove(clientId);
 
             UpdateEntry(clientId, e => { e.alive = false; return e; });
             NotifyEliminationClientRpc(clientId);
@@ -557,6 +572,16 @@ namespace Friendslop.Game
             Upgrades?.GrantEliminationBonus(clientId, Mathf.Max(0, outIndex), roundStartPlayerCount);
 
             Debug.Log($"[Friendslop] {NameOf(clientId)} eliminated! {alivePlayers.Count} remaining.");
+        }
+
+        // Everyone sees and hears the save (a sparkle where they land); the saved player hears it up close
+        [ClientRpc]
+        private void ExtraLifeUsedClientRpc(ulong clientId, Vector3 spot)
+        {
+            Audio.SoundFx.PlayAt(Audio.Sound.CoinBonus, spot, 0.9f, 1.2f);
+            Common.ProceduralPrimitives.Burst(spot, new Color(1f, 0.35f, 0.45f), new Color(1f, 0.85f, 0.3f), 24, 2.5f, 0.25f, 0.3f);
+            if (NetworkManager.Singleton != null && clientId == NetworkManager.Singleton.LocalClientId)
+                Audio.SoundFx.Play2D(Audio.Sound.CoinBonus, 0.8f);
         }
 
         [ClientRpc]

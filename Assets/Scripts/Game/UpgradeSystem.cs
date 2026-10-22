@@ -42,6 +42,7 @@ namespace Friendslop.Game
         IcePatch,
         GolfClub,   // weapon: launch a cat (value = launch speed)
         Sword,      // weapon: stun a cat (value = stun seconds)
+        ExtraLife,  // falling out puts you back on the top floor once (used up; buy another)
     }
 
     [System.Serializable]
@@ -212,6 +213,23 @@ namespace Friendslop.Game
         // Multiplies how long a block this player starts crumbling takes to break (1 stack = twice as long)
         public float GetDecayTimeMultiplier(ulong clientId) =>
             1f + ValueOf(UpgradeType.DecayResist) * GetUpgradeLevel(clientId, UpgradeType.DecayResist);
+
+        // Extra Life: how many saves this player holds (synced, so the HUD/shop can show it)
+        public int GetExtraLives(ulong clientId) => GetUpgradeLevel(clientId, UpgradeType.ExtraLife);
+
+        // Server: spend one Extra Life, if they have one. GameManager calls this instead of
+        // knocking them out; it's the only way a life gets used.
+        public bool TryUseExtraLife(ulong clientId)
+        {
+            if (!IsServer) return false;
+            int i = StackIndex(clientId, UpgradeType.ExtraLife);
+            if (i < 0 || stacks[i].stacks <= 0) return false;
+            var s = stacks[i];
+            s.stacks--;
+            if (s.stacks <= 0) stacks.RemoveAt(i);
+            else stacks[i] = s;
+            return true;
+        }
 
         // Coin Magnet's value is the reach in blocks (1 block = 1m)
         public float GetCoinPickupRadius(ulong clientId, float touchRadius) =>
@@ -427,12 +445,10 @@ namespace Friendslop.Game
                 int j = Random.Range(0, i + 1);
                 (slots[i], slots[j]) = (slots[j], slots[i]);
             }
-            int bought = 0;
+            // Cat bots shop like a player: through their own offers in a random order, buying
+            // everything they can afford (TryBuy checks coins and stack limits, as for anyone)
             foreach (int slot in slots)
-            {
-                if (bought >= 2) break;
-                if (TryBuy(botId, slot, out _) == null) bought++;
-            }
+                TryBuy(botId, slot, out _);
             int w = EnsureWallet(botId);
             var wallet = wallets[w];
             wallet.shopDone = true;
@@ -589,6 +605,7 @@ namespace Friendslop.Game
                 // Utility
                 new() { upgradeName = "Block Decay Immunity", description = "Blocks you step on take 2.5x as long to crumble", type = UpgradeType.DecayResist, category = UpgradeCategory.Utility, value = 1.5f, cost = 7, maxStacks = 3, icon = "#" },
                 new() { upgradeName = "Ghost Step", description = "For 8s, blocks you walk on don't start crumbling. Once per round", type = UpgradeType.GhostStep, category = UpgradeCategory.Utility, value = 8f, cost = 11, maxStacks = 1, icon = "o o" },
+                new() { upgradeName = "Extra Life", description = "Fall out once and you're back on the top floor instead. Used up when it saves you", type = UpgradeType.ExtraLife, category = UpgradeCategory.Utility, value = 1f, cost = 20, costPerStack = 0, maxStacks = 1, icon = "+1" },
                 // Sabotage (one equipped at a time)
                 new() { upgradeName = "Earthquake", description = "Crack every block on your floor to 70% broken. Once per round", type = UpgradeType.Earthquake, category = UpgradeCategory.Sabotage, value = 0.7f, cost = 15, maxStacks = 1, icon = "/\\/" },
                 new() { upgradeName = "Blind Toss", description = "Throw dirt at the nearest cat: 5s of total darkness. Once per round", type = UpgradeType.BlindToss, category = UpgradeCategory.Sabotage, value = 5f, cost = 12, maxStacks = 1, icon = "(o)" },

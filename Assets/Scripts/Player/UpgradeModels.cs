@@ -151,6 +151,16 @@ namespace Friendslop.Player
                         Part(root, PrimitiveType.Cube, new Color(1f, 0.9f, 0.25f), Look.Glow, new Vector3(-0.1f + i * 0.1f, 0.17f + (i == 1 ? 0.03f : 0f), -0.03f), new Vector3(0f, 0f, 45f), Vector3.one * 0.035f);
                     break;
 
+                case UpgradeType.ExtraLife: // a glowing red heart (two tilted cubes and a point) with a gold plus
+                {
+                    var heart = new Color(0.95f, 0.2f, 0.3f);
+                    Part(root, PrimitiveType.Cube, heart, Look.Glow, new Vector3(-0.045f, 0.03f, 0f), new Vector3(0f, 0f, 45f), new Vector3(0.12f, 0.17f, 0.08f));
+                    Part(root, PrimitiveType.Cube, heart, Look.Glow, new Vector3(0.045f, 0.03f, 0f), new Vector3(0f, 0f, -45f), new Vector3(0.12f, 0.17f, 0.08f));
+                    Part(root, PrimitiveType.Cube, Gold, Look.Glow, new Vector3(0f, 0.04f, -0.05f), Vector3.zero, new Vector3(0.09f, 0.025f, 0.01f));
+                    Part(root, PrimitiveType.Cube, Gold, Look.Glow, new Vector3(0f, 0.04f, -0.05f), Vector3.zero, new Vector3(0.025f, 0.09f, 0.01f));
+                    break;
+                }
+
                 case UpgradeType.IcePatch: // glassy ice cube with a frosty core
                     Part(root, PrimitiveType.Cube, new Color(0.7f, 0.93f, 1f, 0.55f), Look.Glass, Vector3.zero, new Vector3(15f, 20f, 10f), Vector3.one * 0.2f);
                     Part(root, PrimitiveType.Cube, Color.white, Look.Glow, Vector3.zero, new Vector3(15f, 20f, 10f), Vector3.one * 0.09f);
