@@ -125,3 +125,4 @@ Commit hashes in brackets link each entry to git history.
 - Main menu: HOST GAME goes straight to a lobby, JOIN GAME asks for the join code [1ac7d56]
 - Boss sounds: gorilla grunts, chest-beat roar and heavy steps; cheetah chirps, snarl and light paws [1ac7d56]
 - Removed the 7777 port box; the old join screen no longer flashes up when hosting or joining from the main menu [378e035]
+- First screen is now name + HOST GAME + JOIN GAME; Join asks for a join code or IP, then takes you to that lobby [ff5c93f]
