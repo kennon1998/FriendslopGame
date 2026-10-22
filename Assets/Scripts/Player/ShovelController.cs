@@ -350,7 +350,7 @@ namespace Friendslop.Player
             // press just before landing goes off on landing (jump buffer)
             if (IsBot ? botJump : GameInput.JumpPressed) jumpPressedAt = Time.time;
             botJump = false;
-            if (isGrounded) { lastGroundedAt = Time.time; airJumpsLeft = shovelType != null ? shovelType.airJumps : 0; }
+            if (isGrounded) { lastGroundedAt = Time.time; airJumpsLeft = (shovelType != null ? shovelType.airJumps : 0) + (IsPoweredUp ? 1 : 0); }
             bool wantsJump = Time.time - jumpPressedAt <= JumpBufferSeconds;
             bool canJump = Time.time - lastGroundedAt <= CoyoteSeconds && Time.time - lastJumpAt > 0.25f;
             // Double jump (bosses): a jump in mid-air, once the first one has had a moment
@@ -360,7 +360,7 @@ namespace Friendslop.Player
                 if (!canJump) airJumpsLeft--;
                 jumpPressedAt = lastGroundedAt = -100f;
                 lastJumpAt = Time.time;
-                float jumpForce = (shovelType != null ? shovelType.jumpForce : 6f) * JumpUpgradeMultiplier;
+                float jumpForce = (shovelType != null ? shovelType.jumpForce : 6f) * JumpUpgradeMultiplier * (IsPoweredUp ? Boss.powerUpJump : 1f);
                 if (HasEffect(Game.PowerUpType.SuperJump))
                 {
                     jumpForce *= Game.PowerUps.SuperJumpMultiplier;
@@ -393,6 +393,7 @@ namespace Friendslop.Player
             float speed = (shovelType != null ? shovelType.moveSpeed : 6f) * speedMultiplier * CurrentBuffMultiplier;
             // Leapers (the Gorilla) carry more speed through the air, so their jumps go further
             if (!isGrounded && shovelType != null) speed *= shovelType.airSpeedMultiplier;
+            if (IsPoweredUp) speed *= Boss.powerUpSpeed; // a boss just landed a stun
             Vector3 targetVelocity = moveInput * speed;
             Vector3 velocityChange = targetVelocity - new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
 
@@ -1099,6 +1100,45 @@ namespace Friendslop.Player
         {
             weaponShown = (Game.UpgradeType)weaponType == Game.UpgradeType.GolfClub ? ShovelMeshBuilder.Held.GolfClub : ShovelMeshBuilder.Held.Sword;
             weaponShownUntil = Time.time + 0.8f;
+        }
+
+        // --- Boss stun (Gorilla slam, Cheetah pounce) ---
+        // Boss bots run on the host, so their BotBrain calls ServerBossStun directly; no client ever
+        // asks for it. The server checks the cooldown, reach and target, then stuns, cracks the
+        // floor under the target (Gorilla) and powers the boss up for a few seconds.
+
+        private float serverLastBossStun = -100f;
+        private float poweredUntil; // every peer; movement only reads it on the owner (the host)
+        public bool IsPoweredUp => Boss != null && Time.time < poweredUntil;
+        public bool BossStunReady => IsServer && Boss != null && Boss.stunSeconds > 0f && Time.time - serverLastBossStun >= Boss.stunCooldown;
+
+        public bool ServerBossStun(ShovelController target)
+        {
+            if (!BossStunReady || target == null || target == this || !DiggingAllowed || IsStunned) return false;
+            if (gameManager != null && !gameManager.IsPlayerAlive(target.PlayerId)) return false;
+            if (target.IsStunned) return false; // no stun-locking
+            Vector3 delta = target.transform.position - transform.position;
+            if (new Vector2(delta.x, delta.z).magnitude > Boss.stunReach || Mathf.Abs(delta.y) > 1.5f) return false;
+
+            serverLastBossStun = Time.time;
+            target.StunClientRpc(Boss.stunSeconds);
+            if (Boss.stunCrackRadius > 0f)
+                Game.ArenaManager.Instance?.ServerCrackAround(target.transform.position, Boss.stunCrackRadius, Boss.stunCrackProgress);
+            BossStunClientRpc(target.transform.position);
+            Game.GameManager.Instance?.CreditFall(target.PlayerId, PlayerId, Game.GameManager.FallCause.Whacked);
+            Debug.Log($"[Friendslop] {gameManager?.NameOf(PlayerId)} stunned {gameManager?.NameOf(target.PlayerId)}");
+            return true;
+        }
+
+        [ClientRpc]
+        private void BossStunClientRpc(Vector3 at)
+        {
+            if (Boss == null) return;
+            poweredUntil = Time.time + Boss.powerUpSeconds;
+            if (IsOwner && Boss.powerUpSeconds > 0f) airJumpsLeft++; // the extra air jump is usable right away
+            bool gorilla = Boss.body == BossType.Body.Gorilla;
+            Audio.SoundFx.PlayAt(Audio.Sound.BatHit, at, 0.9f, gorilla ? 0.7f : 1.1f);
+            Audio.SoundFx.PlayAt(gorilla ? Audio.Sound.Earthquake : Audio.Sound.CheetahSnarl, at, gorilla ? 0.7f : 0.8f);
         }
 
         // --- Stun (Sword) ---

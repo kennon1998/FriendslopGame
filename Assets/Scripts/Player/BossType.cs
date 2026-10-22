@@ -44,11 +44,11 @@ namespace Friendslop.Player
         [Range(0.5f, 3f)] public float mass = 1.5f;
 
         [Header("Movement")]
-        [Range(3f, 16f)] public float moveSpeed = 6.5f;
+        [Range(3f, 16f)] public float moveSpeed = 7.5f;
         [Tooltip("Jump speed is jumpForce / mass (The Classic cat: 5.5 / 1)")]
-        [Range(5f, 20f)] public float jumpForce = 10.5f;
+        [Range(5f, 20f)] public float jumpForce = 12f;
         [Tooltip("Extra jumps in the air (1 = double jump)")]
-        [Range(0, 3)] public int airJumps = 1;
+        [Range(0, 3)] public int airJumps = 2;
         [Tooltip("Run speed in the air, times moveSpeed: above 1 its jumps go further")]
         [Range(1f, 2f)] public float airSpeedMultiplier = 1.45f;
 
@@ -63,6 +63,23 @@ namespace Friendslop.Player
         [Range(0.1f, 1f)] public float stepCrumbleTime = 1f;
         [Tooltip("Meters around its feet that also start crumbling when it steps on a block (0 = just that block; 0.5 = clips every neighbor it passes)")]
         [Range(0f, 0.6f)] public float stepCrumbleReach = 0f;
+
+        [Header("Stun (Gorilla slam, Cheetah pounce)")]
+        [Tooltip("How long a cat it stuns can't move, jump or dig (0 = no stun)")]
+        [Range(0f, 3f)] public float stunSeconds = 1.5f;
+        [Range(2f, 20f)] public float stunCooldown = 10f;
+        [Tooltip("How close (meters, flat) a cat has to be")]
+        [Range(0.8f, 4f)] public float stunReach = 2.6f;
+        [Tooltip("Blocks within this many meters of the stunned cat crack (a little earthquake); 0 = none")]
+        [Range(0f, 2.5f)] public float stunCrackRadius = 1.2f;
+        [Tooltip("How far those blocks crack (1 = gone)")]
+        [Range(0f, 0.95f)] public float stunCrackProgress = 0.6f;
+
+        [Header("Power-up after a stun")]
+        [Tooltip("Seconds of extra speed, jump and one more air jump after landing a stun (0 = none)")]
+        [Range(0f, 10f)] public float powerUpSeconds = 4f;
+        [Range(1f, 2f)] public float powerUpSpeed = 1.3f;
+        [Range(1f, 2f)] public float powerUpJump = 1.25f;
 
         // The built-in bosses' numbers (the field defaults above are the Gorilla)
         public static BossType Defaults(Body body)
@@ -83,7 +100,7 @@ namespace Friendslop.Player
                 b.bodyHeight = 1.1f;
                 b.bodyRadius = 0.4f;
                 b.mass = 1f;
-                b.moveSpeed = 12f;
+                b.moveSpeed = 14f;
                 b.jumpForce = 7f;
                 b.airJumps = 0;
                 b.airSpeedMultiplier = 1f;
@@ -91,6 +108,11 @@ namespace Friendslop.Player
                 b.digRadius = 1;
                 b.stepCrumbleTime = 0.25f;
                 b.stepCrumbleReach = 0.4f; // slightly wide paws: near an edge it takes the next block too
+                b.stunSeconds = 1.2f;   // pounce: running into a cat freezes it
+                b.stunCooldown = 6f;
+                b.stunReach = 1.2f;
+                b.stunCrackRadius = 0f;
+                b.powerUpSeconds = 0f;
             }
             return b;
         }

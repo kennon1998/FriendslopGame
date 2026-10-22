@@ -416,7 +416,11 @@ namespace Friendslop.Game
         // A bot spends at random on what it can afford (up to two things), then it's done
         private void BotShop(ulong botId, int[] offers)
         {
+            // Bosses don't shop: their abilities are built in (BossType)
+            var bot = Player.ShovelController.ById(botId);
+            bool boss = bot != null && bot.Boss != null;
             var slots = new List<int>();
+            if (boss) offers = System.Array.Empty<int>();
             for (int i = 0; i < offers.Length; i++) slots.Add(i);
             for (int i = slots.Count - 1; i > 0; i--)
             {

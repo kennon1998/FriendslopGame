@@ -320,6 +320,32 @@ namespace Friendslop.Game
             }
         }
 
+        // Server: crack the blocks within `radius` (flat meters) of a spot on its floor, like a little
+        // earthquake (the Gorilla's stun slam). The server's decay counts; everyone sees the cracks.
+        public void ServerCrackAround(Vector3 feet, float radius, float progress)
+        {
+            if (!IsServer || radius <= 0f) return;
+            CrackAround(feet, radius, progress);
+            CrackAroundClientRpc(feet, radius, progress);
+        }
+
+        [ClientRpc]
+        private void CrackAroundClientRpc(Vector3 feet, float radius, float progress)
+        {
+            if (!IsServer) CrackAround(feet, radius, progress);
+        }
+
+        private void CrackAround(Vector3 feet, float radius, float progress)
+        {
+            Vector3 under = feet - Vector3.up * (blockHeight * 0.5f);
+            var half = new Vector3(radius, blockHeight * 0.25f, radius);
+            foreach (var col in Physics.OverlapBox(under, half, Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                var block = col.GetComponent<BreakableBlock>();
+                if (block != null) CrackBlock(block, Mathf.Clamp01(progress), 0.6f);
+            }
+        }
+
         // Every peer: push one block's crumble at least to `progress` (0..1) and shake it.
         // The server's copy is the one that counts (Earthquake, ghost boos).
         public void CrackBlock(BreakableBlock block, float progress, float shakeSeconds)

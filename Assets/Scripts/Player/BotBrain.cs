@@ -32,7 +32,7 @@ namespace Friendslop.Player
         private float dodgeSide = 1f, nextSideSwap;
         // Bosses' double jump: the second jump of a gap hop, and saving itself from a dug-out floor
         private float airJumpAt = -1f, selfJumpAt = -100f, rescueNextAt;
-        private int rescueStage; // 0 on the ground, 1 after the first save jump, 2 after the air jump
+        private int rescueStage; // 0 on the ground, 1 after the first save jump, +1 per air jump after
         private Vector3 rescueDir;
         private bool wasGrounded;
         private readonly List<Vector3> orbs = new();
@@ -45,6 +45,8 @@ namespace Friendslop.Player
 
         // A non-digging boss (Cheetah) laps this cat instead, crumbling the floor around them
         private ShovelController runTarget;
+        // The cat it's after (bosses keep the same one; the stun goes to them)
+        private ShovelController focus;
         private float orbitRadius = 1.5f, orbitSide = 1f;
 
         private void Awake()
@@ -111,8 +113,10 @@ namespace Friendslop.Player
             {
                 if (other == null || other == me || !gm.IsPlayerAlive(other.PlayerId)) continue;
                 float score = Vector3.Distance(pos, other.transform.position) + Mathf.Abs(arena.LayerAt(other.transform.position) - myLayer) * 12f;
+                if (me.Boss != null && other == focus) score -= 6f; // a boss hunts one cat at a time
                 if (score < best) { best = score; target = other; }
             }
+            focus = target;
 
             wantDig = false;
             dropDig = false;
@@ -158,7 +162,11 @@ namespace Friendslop.Player
                 // No shovel (Cheetah): run rings around them so the floor crumbles all around,
                 // now and then straight across the block they're on; flip direction sometimes
                 runTarget = target;
-                orbitRadius = Random.value < 0.3f ? 0.3f : Random.Range(1.1f, 2f);
+                // Pounce ready: run straight through them (contact stuns). A stunned cat gets tight
+                // laps so its floor goes while it's frozen.
+                orbitRadius = me.BossStunReady ? 0.2f
+                    : target.IsStunned ? 1.1f
+                    : Random.value < 0.3f ? 0.3f : Random.Range(1.1f, 2f);
                 if (Random.value < 0.15f) orbitSide = -orbitSide;
                 hasGoal = true;
             }
@@ -214,6 +222,14 @@ namespace Friendslop.Player
                 if (followTarget) goal = tp; // keep circling them, not where they were
             }
 
+            // Boss stun (Gorilla slam, Cheetah pounce): the moment its target is in reach and the
+            // cooldown is up. The server-side call checks everything again.
+            if (focus != null && me.BossStunReady && me.ServerBossStun(focus))
+            {
+                if (runTarget != null) orbitRadius = 1.1f; // lap the frozen cat
+                rescueStage = 0;
+            }
+
             if (runTarget != null)
             {
                 // Cheetah: close in, then lap them at orbitRadius (steering back onto the circle)
@@ -253,6 +269,14 @@ namespace Friendslop.Player
                 }
                 dir = (Vector3.Cross(Vector3.up, from) * dodgeSide + from * 0.35f).normalized;
                 if (d == 2 && me.IsGrounded && Random.value < Time.deltaTime * 1.2f) me.botJump = true;
+            }
+
+            // The block underfoot is well on its way to crumbling: step off onto the nearest solid
+            // floor, leaning toward where it was headed (bosses and Hard bots)
+            if ((me.Boss != null || d == 2) && me.IsGrounded && arena.IsCrumbling(pos, 0.55f))
+            {
+                Vector3 off = NearestSolidDirection(pos, dir, arena);
+                if (off.sqrMagnitude > 0.01f) dir = off;
             }
 
             // Look before stepping: a hole ahead. Hop a one-block gap only at a full run (slower
@@ -305,11 +329,13 @@ namespace Friendslop.Player
                     rescueStage = 1;
                     rescueNextAt = Time.time + 0.28f;     // then the air jump, near the top
                 }
-                else if (rescueStage == 1 && Time.time >= rescueNextAt && !FloorBelow(pos, 2.5f))
+                // Then each air jump in turn (the Gorilla has two, three while powered up)
+                else if (rescueStage >= 1 && rescueStage <= me.shovelType.airJumps + (me.IsPoweredUp ? 1 : 0) && Time.time >= rescueNextAt && !FloorBelow(pos, 2.5f))
                 {
                     rescueDir = NearestFloorDirection(pos);
                     me.botJump = true;
-                    rescueStage = 2;
+                    rescueStage++;
+                    rescueNextAt = Time.time + 0.28f;
                 }
                 if (rescueStage > 0 && rescueDir.sqrMagnitude > 0.01f) dir = rescueDir; // full speed for the edge
             }
@@ -502,6 +528,28 @@ namespace Friendslop.Player
                     Vector3 dir = Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward;
                     if (FloorBelow(pos + dir * r, 3f)) return dir;
                 }
+            }
+            return Vector3.zero;
+        }
+
+        // Of 8 directions, the one with solid, not-crumbling floor a step or two away that's closest
+        // to `want` (any, if it isn't moving); zero if there's none
+        private static Vector3 NearestSolidDirection(Vector3 pos, Vector3 want, ArenaManager arena)
+        {
+            Vector3 heading = want.sqrMagnitude > 0.01f ? want.normalized : Vector3.zero;
+            foreach (float r in new[] { 0.8f, 1.4f })
+            {
+                Vector3 best = Vector3.zero;
+                float bestDot = float.MinValue;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 d = Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward;
+                    Vector3 p = pos + d * r;
+                    if (!HasGround(p) || arena.IsCrumbling(p, 0.3f)) continue;
+                    float dot = Vector3.Dot(d, heading);
+                    if (dot > bestDot) { bestDot = dot; best = d; }
+                }
+                if (best != Vector3.zero) return best;
             }
             return Vector3.zero;
         }
