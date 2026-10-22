@@ -122,3 +122,5 @@ Commit hashes in brackets link each entry to git history.
 - Cheetah boss: no shovel, 12 m/s, blocks it steps on crumble 4x faster; laps you to crumble a ring around you [2b77ec6]
 - Gorilla boss uses the Hugo model (Friendslop > Setup Boss Models), repainted in natural colors; bots avoid crumbling blocks [2b77ec6]
 - Sound: at most 6 sounds start in the same instant, so a pile-up (shop entry glitch) can't jam into one loud burst [5ed9d1e]
+- Main menu: HOST GAME goes straight to a lobby, JOIN GAME asks for the join code [1ac7d56]
+- Boss sounds: gorilla grunts, chest-beat roar and heavy steps; cheetah chirps, snarl and light paws [1ac7d56]
