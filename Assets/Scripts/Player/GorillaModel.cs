@@ -5,9 +5,10 @@ using Look = Friendslop.Common.ProceduralPrimitives.Look;
 namespace Friendslop.Player
 {
     // A blocky gorilla built from primitives, for boss bots. Same model space as the cat (2 units
-    // tall, feet at -1, facing +Z), so ShovelController sizes it the same way. Hunched torso,
+    // tall, feet at -1, facing +Z), so ShovelController sizes it the same way. Natural colors
+    // (black fur, silverback saddle, dark skin, brown eyes), hunched torso,
     // brow ridge, long knuckle-walking arms that swing with its speed, the player's color as a
-    // headband, and the shovel in its right fist. Purely cosmetic; built on every machine.
+    // wristband, and the shovel in its right fist. Purely cosmetic; built on every machine.
     public class GorillaModel : MonoBehaviour
     {
         private Transform armL, armR, legL, legR, torso;
@@ -35,6 +36,9 @@ namespace Friendslop.Player
             Box(g.torso, fur, new Vector3(0f, 0.15f, 0f), new Vector3(10f, 0f, 0f), new Vector3(0.9f, 0.5f, 0.6f));   // belly
             Box(g.torso, fur, new Vector3(0f, 0.65f, 0.12f), new Vector3(25f, 0f, 0f), new Vector3(1.15f, 0.65f, 0.75f)); // shoulders
             Box(g.torso, skin, new Vector3(0f, 0.55f, 0.47f), new Vector3(25f, 0f, 0f), new Vector3(0.6f, 0.45f, 0.06f)); // chest
+            // Silverback: the grey saddle over the back and down to the hips
+            Box(g.torso, boss.backColor, new Vector3(0f, 0.6f, -0.12f), new Vector3(25f, 0f, 0f), new Vector3(1.17f, 0.56f, 0.44f));
+            Box(g.torso, boss.backColor, new Vector3(0f, 0.2f, -0.16f), new Vector3(10f, 0f, 0f), new Vector3(0.92f, 0.44f, 0.3f));
 
             // Head: low and forward between the shoulders
             var head = Pivot(g.torso, new Vector3(0f, 1.08f, 0.42f));
@@ -44,11 +48,10 @@ namespace Friendslop.Player
             Box(head, skin, new Vector3(0f, -0.09f, 0.21f), Vector3.zero, new Vector3(0.36f, 0.22f, 0.16f));        // muzzle
             Box(head, dark, new Vector3(-0.06f, -0.03f, 0.29f), Vector3.zero, new Vector3(0.05f, 0.04f, 0.02f));    // nostrils
             Box(head, dark, new Vector3(0.06f, -0.03f, 0.29f), Vector3.zero, new Vector3(0.05f, 0.04f, 0.02f));
-            Box(head, Color.white, new Vector3(-0.12f, 0.01f, 0.225f), Vector3.zero, new Vector3(0.08f, 0.06f, 0.02f)); // eyes
-            Box(head, Color.white, new Vector3(0.12f, 0.01f, 0.225f), Vector3.zero, new Vector3(0.08f, 0.06f, 0.02f));
-            Box(head, Color.black, new Vector3(-0.12f, 0.005f, 0.236f), Vector3.zero, new Vector3(0.04f, 0.04f, 0.01f));
-            Box(head, Color.black, new Vector3(0.12f, 0.005f, 0.236f), Vector3.zero, new Vector3(0.04f, 0.04f, 0.01f));
-            Box(head, playerTint, new Vector3(0f, 0.14f, 0f), Vector3.zero, new Vector3(0.52f, 0.08f, 0.48f));     // headband: whose gorilla
+            Box(head, boss.eyeColor, new Vector3(-0.12f, 0.01f, 0.225f), Vector3.zero, new Vector3(0.08f, 0.06f, 0.02f)); // eyes
+            Box(head, boss.eyeColor, new Vector3(0.12f, 0.01f, 0.225f), Vector3.zero, new Vector3(0.08f, 0.06f, 0.02f));
+            Box(head, Color.black, new Vector3(-0.12f, 0.008f, 0.236f), Vector3.zero, new Vector3(0.03f, 0.03f, 0.01f));
+            Box(head, Color.black, new Vector3(0.12f, 0.008f, 0.236f), Vector3.zero, new Vector3(0.03f, 0.03f, 0.01f));
 
             // Arms: long, from the shoulders down to the knuckles
             g.armL = Pivot(g.torso, new Vector3(-0.66f, 0.85f, 0.2f));
@@ -59,6 +62,9 @@ namespace Friendslop.Player
                 Box(arm, fur, new Vector3(0f, -0.97f, 0.06f), Vector3.zero, new Vector3(0.28f, 0.6f, 0.28f)); // forearm
                 Box(arm, skin, new Vector3(0f, -1.32f, 0.1f), Vector3.zero, new Vector3(0.3f, 0.16f, 0.3f)); // fist
             }
+
+            // A thin wristband in the player's color, so you can still tell whose gorilla it is
+            Box(g.armL, playerTint, new Vector3(0f, -1.2f, 0.06f), Vector3.zero, new Vector3(0.31f, 0.07f, 0.31f));
 
             // The shovel, gripped in the right fist and pointing ahead
             if (shovel != null)

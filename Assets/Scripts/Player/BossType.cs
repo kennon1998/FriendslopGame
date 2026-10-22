@@ -12,8 +12,12 @@ namespace Friendslop.Player
     {
         [Header("Identity")]
         public string bossName = "Gorilla";
-        public Color furColor = new Color(0.16f, 0.15f, 0.15f);
-        public Color skinColor = new Color(0.36f, 0.3f, 0.28f);
+        // Natural mountain gorilla: near-black fur, a silver saddle on the back, dark leathery
+        // skin on the face, chest, hands and feet, brown eyes
+        public Color furColor = new Color(0.09f, 0.085f, 0.09f);
+        public Color backColor = new Color(0.52f, 0.52f, 0.53f);
+        public Color skinColor = new Color(0.2f, 0.17f, 0.16f);
+        public Color eyeColor = new Color(0.32f, 0.19f, 0.08f);
 
         [Header("Body")]
         [Tooltip("A cat is 1.2m tall")]
