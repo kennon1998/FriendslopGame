@@ -130,3 +130,6 @@ Commit hashes in brackets link each entry to git history.
 - Gorilla and Cheetah make no sound until the round starts; cat bots meow every 12-25s [d18363c]
 - Cheetah stays on the ground (no dodge or gap hops) and its paws crumble a slightly wider trail (0.4m reach) [f84c6c8]
 - Gorilla jumps further: 1.45x speed in the air and a slightly stronger jump [439a9db]
+- Gorilla: always faster with a triple jump; every 10s a stun slam that cracks the floor under you and powers him up for 4s [5d66268]
+- Cheetah: 14 m/s and a pounce that stuns on contact (6s cooldown), then laps you while you're frozen [5d66268]
+- Bosses hunt one cat at a time, skip the shop, and step off crumbling blocks (Hard bots too) [5d66268]
