@@ -24,8 +24,8 @@ namespace Friendslop.Player
         public Color eyeColor = new Color(0.32f, 0.19f, 0.08f);
 
         [Header("Model (optional)")]
-        [Tooltip("Resources path of a rigged model prefab (made by Friendslop > Setup Boss Models); empty or missing = the blocky body")]
-        public string modelResource = "BossModels/Gorilla";
+        [Tooltip("Resources path of a rigged model prefab, e.g. BossModels/Gorilla for the Hugo gorilla (Friendslop > Setup Boss Models); empty = the blocky body")]
+        public string modelResource = ""; // the blocky gorilla; set BossModels/Gorilla to use Hugo
         [Tooltip("Extra turn if the model faces the wrong way")]
         public float modelYaw = 0f;
         [Tooltip("Hue range (0..1) of the model's fur, recolored to Fur Color (the Hugo gorilla's zombie green)")]
