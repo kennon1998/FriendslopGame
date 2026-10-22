@@ -29,7 +29,8 @@ MATCH FLOW
     - Host can force-start any time once they're ready (duplicates get moved
       to free colors).
     - Join code box top-left with a COPY button; host START button bottom middle.
-- A match is always 10 rounds; most round wins takes it (ties share).
+- A match is 5, 10, 15 or 20 rounds (host picks in the lobby, default 10); most
+  round wins takes it (ties share).
 - Each round: 3-2-1 countdown, "DIG!", last cat standing wins the round.
 - Between rounds (except the last): the shop.
 - Match ends on a fake "crypto miner takeover" prank screen (pure joke, nothing
@@ -97,6 +98,9 @@ MAPS (9)
 POWER-UP ORBS (one per floor at a time, expire after 5s)
 ---------------------------------------------------------
 Hit everyone else:
+- Swap - you instantly trade places with a random living cat.
+- Hot Potato (8s fuse) - a bomb over your head; touch a cat to pass it (no instant
+  pass-backs). It blasts a 3x3 hole through your floor and every floor below.
 - Blur Bomb (5s) - heavy blur + blue haze on everyone else's screen.
 - Slow Trap (4s) - everyone else stuck in mud, half speed.
 - Screen Shake (3s) - everyone else's camera and aim jolt around.
@@ -160,6 +164,23 @@ AUDIO
   row, crossfades to the next when one ends. Calm loop in menus, lobby and shop.
 - Wind/hum ambience during rounds. Music and effects volume sliders.
 
+
+KNOCKED OUT? BE A GHOST
+-----------------------
+- Fall out and you come back as a see-through ghost cat inside the arena: fly
+  (Space up, C / LB down), pass through everything, can't be hit.
+- Dig at a block to BOO it (cracks it to 70%, every 8s) - ghosts can weaken the
+  floor but never break it outright.
+- F / RB cycles a follow-cam through the living cats.
+- Kill feed (top right): every fall says who did it ("Kenny got their floor
+  STOLEN by Jake", "dug their own grave", swaps, potatoes, hazards).
+
+FUN EXTRAS
+----------
+- Meow: M / Y (Triangle). Hold for a long yowl. Each cat color has its own pitch.
+- Forgiving jumps: a jump still works just after the floor crumbles, and a press
+  just before landing counts.
+- Dust puffs on every broken block; fast chains of breaks climb in pitch.
 
 CONTROLS & SETTINGS
 -------------------

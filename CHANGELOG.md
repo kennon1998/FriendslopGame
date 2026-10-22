@@ -101,3 +101,14 @@ Commit hashes in brackets link each entry to git history.
 - Shared geometry/particle helpers moved to Scripts/Common/ProceduralPrimitives; one shared upgrade category color table [b8813c7]
 - MaterialFactory: one way to copy material templates, cached plain colors; fixes materials leaking on every shovel, mud puddle and dirt clod [467d9fc]
 - Controller hint style cached, pillar cells keyed by Vector2Int, lobby UI unsubscribes from game events [5c4e7a4]
+
+### Lobby, looks and the shop
+- Party-style lobby: 8 cards with live 3D cats, color picker, ready rules (no shared colors), host start; deep matte fur colors that only recolor the orange fur [f3a1c97]
+- Tool-pack shovel with Minecraft-style blade tiers, bat swap, card art from the pack; map color themes; solid roof and hidden lights; battle music pack; new menu and lobby art [f3a1c97]
+- Weapons for one round: Golf Club (huge launch) and Sword (2s stun); Stone Garden pillars anywhere with safe spawns; ~100 Ollie lines; tuning [f3a1c97]
+
+### Friendslop features
+- Dig credit and a kill feed: every fall names who's to blame [b245923]
+- Meow button (tap meow, hold yowl); Swap orb; Hot Potato orb [2e2e6c0]
+- Ghost cats: knocked-out players fly around and boo blocks to 70%; spectator follow-cam [c9c125d]
+- Coyote time and jump buffer; host picks 5 / 10 / 15 / 20 rounds; dust puffs and rising-pitch break chains [e64cbc7]
