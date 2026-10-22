@@ -111,6 +111,14 @@ namespace Friendslop.Player
 
         private void Play(Audio.Sound sound, float volume, float pitch)
         {
+            // Bosses stay silent in the lobby (spawn thuds, switching bot <-> boss); they're heard
+            // from the countdown on
+            if (shovel != null && shovel.Boss != null)
+            {
+                var gm = Game.GameManager.Instance;
+                var state = gm != null && gm.IsSpawned ? gm.CurrentState : Game.GameState.Lobby;
+                if (state != Game.GameState.Starting && state != Game.GameState.Playing && state != Game.GameState.RoundOver) return;
+            }
             if (shovel != null && shovel.IsMine)
                 Audio.SoundFx.Play2D(sound, volume, pitch);
             else

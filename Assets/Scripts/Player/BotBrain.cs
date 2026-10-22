@@ -50,7 +50,7 @@ namespace Friendslop.Player
         private void Awake()
         {
             me = GetComponent<ShovelController>();
-            nextMeow = Time.time + Random.Range(8f, 25f);
+            nextMeow = Time.time + Random.Range(12f, 25f);
             wanderDir = Random.insideUnitSphere;
         }
 
@@ -69,10 +69,13 @@ namespace Friendslop.Player
             me.BotHold(!alive && (state == GameState.Playing || state == GameState.RoundOver));
             if (Time.time >= nextMeow)
             {
-                // Bosses are noisier: grunts and chirps more often, and more roars and snarls
-                bool loud = me.Boss != null;
-                nextMeow = Time.time + (loud ? Random.Range(6f, 16f) : Random.Range(12f, 35f));
-                me.BotMeow(Random.value < (loud ? 0.4f : 0.15f));
+                // Cat bots meow every 12-25s, anywhere (lobby included). Bosses only make noise once
+                // a round is on (countdown onward), and more often: grunts and chirps, plus more
+                // roars and snarls.
+                bool boss = me.Boss != null;
+                bool inRound = state == GameState.Starting || state == GameState.Playing || state == GameState.RoundOver;
+                nextMeow = Time.time + (boss ? Random.Range(6f, 16f) : Random.Range(12f, 25f));
+                if (!boss || inRound) me.BotMeow(Random.value < (boss ? 0.4f : 0.15f));
             }
             if (!alive || !gm.DiggingAllowed) return;
 
