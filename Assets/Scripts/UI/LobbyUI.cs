@@ -72,6 +72,7 @@ namespace Friendslop.UI
             Audio.MusicPlayer.Ensure();
             MapVoteUI.Ensure();
             LobbyRoster.Ensure(); // the player cards with live cats, colors and ready
+            KillFeedUI.Ensure();  // who dug who out (GameManager.Credit)
 
             // Coming back from a game (the scene was reloaded)
             if (!string.IsNullOrEmpty(Network.NetworkSetup.PendingMenuMessage))

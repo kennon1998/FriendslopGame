@@ -1,8 +1,10 @@
 # Friendslop Spleef
 
-Multiplayer spleef for Steam. Every player IS a shovel (with physics googly
-eyes). Mine the blocks under your friends; last shovel standing wins the round;
-the winner picks roguelike upgrades that stack across rounds. 2 to 8 players.
+Multiplayer spleef for Steam. Every player is a low-poly cat carrying a shovel
+in its mouth (the cat is the player model; the shovel is what you dig with).
+Mine the blocks under your friends; last cat standing wins the round. Coins buy
+roguelike upgrades in Ollie's shop between rounds; they stack for the match.
+2 to 8 players. See FEATURES.txt for the full current feature list.
 
 ## The hook
 "You're a shovel. Dig the floor out from under your friends."
@@ -11,7 +13,8 @@ say so before building it.
 
 ## Team
 Two developers (brothers), part-time, first shipped game. Neither is an artist,
-so visuals are procedural primitives (ShovelModelGenerator). Prefer boring,
+so visuals are downloaded low-poly packs (cat, dog, cafe, tools) plus procedural
+primitives built in code (Common/ProceduralPrimitives). Prefer boring,
 well-documented solutions over clever ones.
 
 ## Exact stack, do not substitute
@@ -35,7 +38,10 @@ Rigidbody.linearVelocity, FindFirstObjectByType); match what the code uses.
   Owner write permission in ShovelController). Keep that unless we decide
   otherwise; never let a client decide another player's state.
 - Never trust RPC arguments: clamp/validate ranges, indices, and radii on the
-  server (e.g. DigRequestServerRpc currently trusts client-sent range/radius).
+  server. DigRequestServerRpc is the model to copy: the client sends only its eye
+  position and aim; the server rejects an eye position more than 3m from where it
+  thinks the player is, computes reach and radius itself, and rate-limits digs.
+  Any new way to break blocks (abilities, weapons, ghosts) must do the same.
 - Never attempt deterministic physics. PhysX is non-deterministic.
 - Every networked object needs an explicit ownership answer. If you write one
   without deciding ownership, flag it in your summary.

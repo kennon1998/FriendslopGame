@@ -553,7 +553,28 @@ namespace Friendslop.Game
             brokenBlocks++;
             DropCoinsOn(block); // a coin sitting on it falls and is lost
             // Only digging pays; decayed blocks pass NoMiner and earn nothing
-            if (minerId != BreakableBlock.NoMiner) UpgradeSystem.Instance?.AddMinedBlock(minerId);
+            if (minerId != BreakableBlock.NoMiner)
+            {
+                UpgradeSystem.Instance?.AddMinedBlock(minerId);
+                CreditStandersOn(block, minerId);
+            }
+        }
+
+        // Dig credit (server): anyone standing on this block, or at its edge, owes a fall to whoever dug it
+        private void CreditStandersOn(BreakableBlock block, ulong minerId)
+        {
+            var gm = GameManager.Instance;
+            if (!IsServer || gm == null) return;
+            Vector3 top = block.RestPosition + Vector3.up * (blockHeight / 2f);
+            foreach (var kvp in NetworkManager.ConnectedClients)
+            {
+                var obj = kvp.Value.PlayerObject;
+                if (obj == null) continue;
+                Vector3 feet = obj.transform.position;
+                float flat = new Vector2(feet.x - top.x, feet.z - top.z).magnitude;
+                if (flat < 0.95f && feet.y > top.y - 0.4f && feet.y < top.y + 1.5f)
+                    gm.CreditFall(kvp.Key, minerId, GameManager.FallCause.DugOut);
+            }
         }
 
         public void ResetArena()

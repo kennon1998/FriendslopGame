@@ -762,6 +762,7 @@ namespace Friendslop.Player
             if (flat.sqrMagnitude < 0.01f) flat = transform.forward;
             Vector3 velocity = flat.normalized * Game.PowerUps.BatLaunchSpeed + Vector3.up * Game.PowerUps.BatLaunchUp;
             target.LaunchClientRpc(velocity, (int)Audio.Sound.BatHit);
+            Game.GameManager.Instance?.CreditFall(targetClientId, OwnerClientId, Game.GameManager.FallCause.Whacked);
             Debug.Log($"[Friendslop] {gameManager?.NameOf(OwnerClientId)} batted {gameManager?.NameOf(targetClientId)}");
         }
 
@@ -812,6 +813,7 @@ namespace Friendslop.Player
                 target.StunClientRpc(weapon.value);
             }
             WeaponSwungClientRpc((int)weapon.type);
+            Game.GameManager.Instance?.CreditFall(targetClientId, OwnerClientId, Game.GameManager.FallCause.Whacked);
             Debug.Log($"[Friendslop] {gameManager?.NameOf(OwnerClientId)} hit {gameManager?.NameOf(targetClientId)} with {weapon.upgradeName}");
         }
 
@@ -864,7 +866,9 @@ namespace Friendslop.Player
         // decides the hit and the velocity; the owner's machine applies it.
         public void ServerKnockback(Vector3 velocity, Audio.Sound sound)
         {
-            if (IsServer) LaunchClientRpc(velocity, (int)sound);
+            if (!IsServer) return;
+            LaunchClientRpc(velocity, (int)sound);
+            Game.GameManager.Instance?.CreditFall(OwnerClientId, ulong.MaxValue, Game.GameManager.FallCause.Hazard); // kill feed: the map did it
         }
 
         // Everyone hears the hit; only the victim's own machine moves them (movement is owner-authoritative)

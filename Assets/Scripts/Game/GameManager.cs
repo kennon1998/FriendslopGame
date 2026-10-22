@@ -40,7 +40,7 @@ namespace Friendslop.Game
             color == other.color && ready == other.ready;
     }
 
-    public class GameManager : NetworkBehaviour
+    public partial class GameManager : NetworkBehaviour
     {
         [Header("Round Settings")]
         [Tooltip("A match is always this many rounds; most round wins takes it (replaced first-to-3)")]
@@ -482,6 +482,7 @@ namespace Friendslop.Game
         private void StartRound()
         {
             roundNumber.Value++;
+            ClearFallCredits(); // GameManager.Credit
             countdownTimer.Value = countdownDuration;
             gameState.Value = GameState.Starting;
 
@@ -529,6 +530,7 @@ namespace Friendslop.Game
 
             UpdateEntry(clientId, e => { e.alive = false; return e; });
             NotifyEliminationClientRpc(clientId);
+            AnnounceFall(clientId); // kill feed: who dug them out (GameManager.Credit)
 
             // Catch-up coins: 0 = first one out this round
             int outIndex = roundStartPlayerCount - alivePlayers.Count - 1;
