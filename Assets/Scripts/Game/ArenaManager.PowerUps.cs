@@ -189,34 +189,19 @@ namespace Friendslop.Game
         private GameObject CreatePickupVisual(Vector3 position, PowerUpType type)
         {
             var info = PowerUps.Get(type);
-            var template = Resources.Load<Material>("Materials/PickupGlass");
-            var shellMat = MaterialFactory.FromTemplate(template);
-            shellMat.color = new Color(info.color.r, info.color.g, info.color.b, 0.35f);
-            shellMat.SetColor("_EmissionColor", info.color * 1.6f);
-
-            var coreMat = new Material(shellMat);
-            coreMat.color = new Color(info.color.r, info.color.g, info.color.b, 0.8f);
-            coreMat.SetColor("_EmissionColor", info.color * 2.5f);
-
             var root = new GameObject($"PowerUp_{info.name}").transform;
             root.position = position;
 
-            // Translucent glowing shell with a denser spinning core, both tinted by type
+            // A 3D figure of what it does (Player.PowerUpModels) standing on a glowing disc in the type's color
             var bob = new GameObject("Bob").transform;
             bob.SetParent(root, false);
 
-            var shell = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            Destroy(shell.GetComponent<Collider>());
-            shell.transform.SetParent(bob, false);
-            shell.transform.localScale = Vector3.one * 0.85f;
-            shell.GetComponent<Renderer>().sharedMaterial = shellMat;
+            var figure = Player.PowerUpModels.Build(type).transform;
+            figure.SetParent(bob, false);
+            figure.localScale = Vector3.one * 0.8f;
 
-            var core = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Destroy(core.GetComponent<Collider>());
-            core.transform.SetParent(bob, false);
-            core.transform.localScale = Vector3.one * 0.3f;
-            core.transform.localRotation = Quaternion.Euler(45f, 0f, 45f);
-            core.GetComponent<Renderer>().sharedMaterial = coreMat;
+            ProceduralPrimitives.Part(bob, PrimitiveType.Cylinder, new Color(info.color.r, info.color.g, info.color.b, 0.45f),
+                ProceduralPrimitives.Look.Glass, Vector3.down * 0.45f, Vector3.zero, new Vector3(0.95f, 0.01f, 0.95f));
 
             // A soft colored light so it reads from across the arena
             var light = root.gameObject.AddComponent<Light>();
@@ -271,11 +256,7 @@ namespace Friendslop.Game
                 if (v.label != null && UnityEngine.Camera.main != null) // the name always faces you
                     v.label.rotation = Quaternion.LookRotation(v.label.position - UnityEngine.Camera.main.transform.position);
                 if (root.childCount > 0)
-                {
-                    var bob = root.GetChild(0);
-                    bob.localPosition = Vector3.up * Mathf.Sin(Time.time * 2.5f + kvp.Key) * 0.15f;
-                    if (bob.childCount > 1) bob.GetChild(1).Rotate(60f * Time.deltaTime, 90f * Time.deltaTime, 0f, Space.Self);
-                }
+                    root.GetChild(0).localPosition = Vector3.up * Mathf.Sin(Time.time * 2.5f + kvp.Key) * 0.15f;
             }
         }
     }
