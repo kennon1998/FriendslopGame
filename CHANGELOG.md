@@ -159,6 +159,8 @@ Commit hashes in brackets link each entry to git history.
 - ShopUI trading cards and pixel-art assets moved to their own partial files [6b0c8d0]
 - Power-up orbs are 3D figures you can tell apart at a glance (bomb, snail, gold shovel, shaking screen, arrows, ice, lightning, bat, spring, long shovel, swapping cats, potato) on a glowing disc in their color [4057923]
 
+## 2026-10-22
+
 ### Bot difficulties
 - All bot difficulties put not falling first: they watch for holes and step off crumbling floor ~90% of the time (Hard always), and dodge diggers more [b454787]
 - Easy bots mostly wander and only dig at you now and then; Normal bots hunt the nearest cat and dig at them almost every chance; Hard bots lock onto one cat, ignore far-off orbs, and almost always dig down after a cat that dropped a floor [b454787]
