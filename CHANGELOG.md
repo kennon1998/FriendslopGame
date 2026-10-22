@@ -133,3 +133,5 @@ Commit hashes in brackets link each entry to git history.
 - Gorilla: always faster with a triple jump; every 10s a stun slam that cracks the floor under you and powers him up for 4s [5d66268]
 - Cheetah: 14 m/s and a pounce that stuns on contact (6s cooldown), then laps you while you're frozen [5d66268]
 - Bosses hunt one cat at a time, skip the shop, and step off crumbling blocks (Hard bots too) [5d66268]
+- New shop item Extra Life (20 coins): fall out once and you're dropped back onto the top floor [2757a0a]
+- Cat bots buy everything they can afford, like players; bosses never shop [2757a0a]
