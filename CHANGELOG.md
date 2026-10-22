@@ -143,3 +143,6 @@ Commit hashes in brackets link each entry to git history.
 - Kills: +2 coins each, a big "YOU DUG OUT ...!" message, and a KILLS column on the scoreboard [8c89906]
 - Power-up timers are cards with a draining bar and big seconds, red when done to you, blinking near the end [8c89906]
 - Bigger, nicer coin counter at the top middle (spinning coin, counts up) [8c89906]
+- New voices for the cat meow and yowl, gorilla grunt and chest-beat roar, cheetah chirps and snarl [9ab7cdc]
+- Meow is on T by default (was M) [9ab7cdc]
+- Bottom-left CONTROLS panel: every action you have right now with its key [9ab7cdc]
