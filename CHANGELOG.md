@@ -146,3 +146,5 @@ Commit hashes in brackets link each entry to git history.
 - New voices for the cat meow and yowl, gorilla grunt and chest-beat roar, cheetah chirps and snarl [9ab7cdc]
 - Meow is on T by default (was M) [9ab7cdc]
 - Bottom-left CONTROLS panel: every action you have right now with its key [9ab7cdc]
+- Bosses stop killing themselves: the Gorilla's slam no longer cracks the floor under the Gorilla, and bots only dig down after a cat below when there's a block to land on [202e5ab]
+- Bosses go after real players a bit more than cat bots, and fight other bosses too [202e5ab]
