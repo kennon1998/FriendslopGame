@@ -177,15 +177,31 @@ namespace Friendslop.Player
         private bool FitModel(Transform model, Renderer[] renderers, float height)
         {
             bool first = true;
+            // A skinned mesh is measured two ways: with the renderer's scale (right for the cat) and
+            // without it. When the mesh object itself is scaled (Blender exports at 100x, like the
+            // Hugo gorilla) only one is its real size; the wrong one shrank Hugo to a speck, leaving
+            // just his shovel. The skeleton's own height picks the right one.
             var bounds = new Bounds();
+            var unscaled = new Bounds();
+            bool firstUnscaled = true, skinned = false;
+            var bones = new Bounds();
+            bool firstBone = true;
             var baked = new Mesh();
             foreach (var r in renderers)
             {
                 Mesh mesh = null;
                 if (r is SkinnedMeshRenderer smr)
                 {
-                    smr.BakeMesh(baked, false); // unscaled; TransformPoint below applies the scale
+                    smr.BakeMesh(baked, false);
                     mesh = baked;
+                    skinned = true;
+                    foreach (var bone in smr.bones)
+                    {
+                        if (bone == null) continue;
+                        var p = modelRoot.InverseTransformPoint(bone.position);
+                        if (firstBone) { bones = new Bounds(p, Vector3.zero); firstBone = false; }
+                        else bones.Encapsulate(p);
+                    }
                 }
                 else if (r.TryGetComponent<MeshFilter>(out var mf))
                 {
@@ -193,15 +209,25 @@ namespace Friendslop.Player
                 }
                 if (mesh == null) continue;
 
+                var noScale = Matrix4x4.TRS(r.transform.position, r.transform.rotation, Vector3.one);
                 foreach (var v in mesh.vertices)
                 {
                     var local = modelRoot.InverseTransformPoint(r.transform.TransformPoint(v));
                     if (first) { bounds = new Bounds(local, Vector3.zero); first = false; }
                     else bounds.Encapsulate(local);
+                    var local2 = modelRoot.InverseTransformPoint(noScale.MultiplyPoint3x4(v));
+                    if (firstUnscaled) { unscaled = new Bounds(local2, Vector3.zero); firstUnscaled = false; }
+                    else unscaled.Encapsulate(local2);
                 }
             }
             Destroy(baked);
-            if (first || bounds.size.y < 0.0001f) return false;
+            if (first) return false;
+            if (skinned && !firstBone && bones.size.y > 0.0001f)
+            {
+                float Off(Bounds b) => b.size.y > 0.0001f ? Mathf.Abs(Mathf.Log(b.size.y / bones.size.y)) : float.MaxValue;
+                if (Off(unscaled) < Off(bounds)) bounds = unscaled;
+            }
+            if (bounds.size.y < 0.0001f) return false;
 
             float scale = height / bounds.size.y;
             model.localScale = Vector3.one * scale;
@@ -226,7 +252,12 @@ namespace Friendslop.Player
             var renderers = model.GetComponentsInChildren<Renderer>();
             if (renderers.Length == 0) return;
             BossSkins.Apply(renderers, boss);
-            if (!FitModel(model.transform, renderers, 2f)) return;
+            if (!FitModel(model.transform, renderers, 2f))
+            {
+                Debug.LogWarning($"[Friendslop] Couldn't size the {boss.bossName} model");
+                return;
+            }
+            Debug.Log($"[Friendslop] {boss.bossName} model fitted at scale {model.transform.localScale.x:0.####}");
             if (!boss.canDig || shovelType == null) return;
 
             // Right hand: the rig's bones have no useful names, so take the bone furthest out to
