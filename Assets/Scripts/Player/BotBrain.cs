@@ -13,17 +13,24 @@ namespace Friendslop.Player
     //   - Looks before stepping: jumps small gaps, turns away from big drops (skill permitting)
     //   - Meows now and then
     // Difficulty (0 Easy, 1 Normal, 2 Hard) sets how fast it thinks, how well it aims and moves,
-    // how often it actually digs, and how careful it is near holes.
+    // how often it actually digs, and how careful it is near holes. Every difficulty puts staying
+    // up first; what changes is how hard it goes after you:
+    //   Easy:   careful, barely digs (mostly wanders, digs you out only now and then)
+    //   Normal: just as careful, hunts the nearest cat and digs at them most of the time
+    //   Hard:   never stops watching its feet, locks onto one cat and chases it relentlessly
     public class BotBrain : MonoBehaviour
     {
         static readonly float[] ThinkSeconds = { 0.5f, 0.25f, 0.1f };
         static readonly float[] AimError = { 0.7f, 0.3f, 0.05f };   // meters off the target block
         static readonly float[] MoveSpeed = { 0.65f, 0.9f, 1f };
-        static readonly float[] DigChance = { 0.6f, 0.9f, 1f };
+        static readonly float[] Hunt = { 0.35f, 0.85f, 1f };        // chance per think to go after a cat instead of wandering
+        static readonly float[] DigChance = { 0.25f, 0.95f, 1f };   // chance to dig while it's on a cat
         static readonly float[] Lead = { 0f, 0.2f, 0.35f };         // seconds ahead it predicts where a target is going
-        static readonly float[] Dodge = { 0.15f, 0.55f, 0.92f };    // chance to juke when someone's digging at it
-        static readonly float[] Caution = { 0.35f, 0.75f, 0.97f };  // chance to dodge a drop it sees
-        static readonly float[] ChaseDrops = { 0f, 0.4f, 0.8f };    // chance to dig down after a target below
+        static readonly float[] Dodge = { 0.6f, 0.65f, 0.97f };     // chance to juke when someone's digging at it
+        static readonly float[] Caution = { 0.9f, 0.9f, 1f };       // chance to watch its feet (holes, crumbling floor)
+        static readonly float[] ChaseDrops = { 0f, 0.5f, 0.95f };   // chance to dig down after a target below
+        static readonly float[] Stick = { 0f, 1f, 5f };             // meters of preference for the cat it was already after
+        static readonly float[] OrbRange = { 7f, 6f, 3.5f };        // how close an orb must be to pull it off a target
 
         private ShovelController me;
         private float nextThink, nextMeow, stuckSince = -1f;
@@ -122,6 +129,7 @@ namespace Friendslop.Player
                     if (!other.IsBot) score -= 4f;
                     if (other == focus) score -= 6f; // a boss hunts one cat at a time
                 }
+                else if (other == focus) score -= Stick[d]; // Hard keeps after the same cat
                 if (score < best) { best = score; target = other; }
             }
             focus = target;
@@ -154,7 +162,7 @@ namespace Friendslop.Player
             {
                 if (arena.LayerAt(orb) != myLayer) continue;
                 float dist = Vector3.Distance(pos, orb);
-                if (dist < 7f && (target == null || dist < Vector3.Distance(pos, target.transform.position)))
+                if (dist < OrbRange[d] && (target == null || dist < Vector3.Distance(pos, target.transform.position)))
                 {
                     goal = orb;
                     hasGoal = true;
@@ -162,8 +170,9 @@ namespace Friendslop.Player
                 }
             }
 
-            if (target == null) return;
-            int targetLayer = arena.LayerAt(target.transform.position);
+            // Not in the mood to hunt this time (Easy mostly isn't): wander instead. Bosses always hunt.
+            if (target != null && me.Boss == null && Random.value >= Hunt[d]) target = null;
+            int targetLayer = target != null ? arena.LayerAt(target.transform.position) : -1; // -1: no target, so none of the chases below
 
             if (targetLayer == myLayer && !me.CanDig)
             {
@@ -282,8 +291,8 @@ namespace Friendslop.Player
             }
 
             // The block underfoot is well on its way to crumbling: step off onto the nearest solid
-            // floor, leaning toward where it was headed (bosses and Hard bots)
-            if ((me.Boss != null || d == 2) && me.IsGrounded && arena.IsCrumbling(pos, 0.55f))
+            // floor, leaning toward where it was headed (bosses, and any bot watching its feet)
+            if ((me.Boss != null || seesDrops) && me.IsGrounded && arena.IsCrumbling(pos, 0.55f))
             {
                 Vector3 off = NearestSolidDirection(pos, dir, arena);
                 if (off.sqrMagnitude > 0.01f) dir = off;
