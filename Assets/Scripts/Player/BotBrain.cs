@@ -239,7 +239,8 @@ namespace Friendslop.Player
             // Someone in reach is facing us and digging: juke sideways (and a little away) so their
             // dig lands on an empty block. Zigzags by flipping sides at random; Hard also hops.
             // It keeps aiming and digging while it strafes.
-            var threat = dodges ? FindThreat(d, arena) : null;
+            // A runner (Cheetah) doesn't bother: it's too fast to hit and its laps are its attack.
+            var threat = dodges && me.CanDig ? FindThreat(d, arena) : null;
             if (threat != null)
             {
                 Vector3 from = pos - threat.transform.position;
@@ -261,14 +262,25 @@ namespace Friendslop.Player
                 Vector3 flat = dir.normalized;
                 bool fullRun = dir.magnitude > 0.95f && MoveSpeed[d] > 0.8f;
                 bool canDouble = me.shovelType != null && me.shovelType.airJumps > 0;
-                if (fullRun && HasGround(pos + flat * 2.2f) && HasGround(pos + flat * 2.8f)) me.botJump = true;
-                else if (canDouble && HasGround(pos + flat * 3.6f) && HasGround(pos + flat * 4.2f))
+                // Only a real gap is worth a hop; floor that's merely crumbling gets steered around.
+                // A runner (Cheetah) stays on the floor whenever it can: every block it touches
+                // crumbles, and a jump touches none. It hops only when there's no way around.
+                bool realHole = !ClearPath(pos, flat, avoidCrumbling: false);
+                bool hopper = me.CanDig;
+                if (hopper && realHole && fullRun && HasGround(pos + flat * 2.2f) && HasGround(pos + flat * 2.8f)) me.botJump = true;
+                else if (hopper && realHole && canDouble && HasGround(pos + flat * 3.6f) && HasGround(pos + flat * 4.2f))
                 {
                     // A boss clears a wider gap with its double jump: jump, then jump again near the top
                     me.botJump = true;
                     airJumpAt = Time.time + 0.3f;
                 }
-                else dir = SafeDirection(pos, dir);
+                else
+                {
+                    Vector3 around = SafeDirection(pos, dir);
+                    if (around.sqrMagnitude < 0.01f && realHole && HasGround(pos + flat * 2.2f) && HasGround(pos + flat * 2.8f))
+                        me.botJump = true; // boxed in: the hop is the only way out
+                    else dir = around;
+                }
             }
 
             // Bosses (anything with a double jump): the second jump of a gap hop, and saving itself
@@ -310,7 +322,8 @@ namespace Friendslop.Player
                     if (stuckSince < 0f) stuckSince = Time.time;
                     else if (Time.time - stuckSince > 0.8f)
                     {
-                        me.botJump = true;
+                        if (me.CanDig) me.botJump = true;
+                        else orbitSide = -orbitSide; // a runner turns back the other way instead
                         wanderDir = Random.insideUnitSphere;
                         stuckSince = -1f;
                     }

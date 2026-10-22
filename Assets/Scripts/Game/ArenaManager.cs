@@ -380,6 +380,20 @@ namespace Friendslop.Game
             if (upgrades != null && upgrades.IsGhosting(sender)) return;
 
             StartDecay(block, sender);
+
+            // A boss with wide paws (Cheetah) also starts the blocks its feet overlap, from the
+            // server's copy of where it is (not from the report)
+            var boss = stepper.Boss;
+            if (boss != null && boss.stepCrumbleReach > 0f)
+            {
+                Vector3 under = stepper.transform.position - Vector3.up * (blockHeight * 0.5f);
+                var half = new Vector3(boss.stepCrumbleReach, blockHeight * 0.25f, boss.stepCrumbleReach);
+                foreach (var col in Physics.OverlapBox(under, half, Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                {
+                    var near = col.GetComponent<BreakableBlock>();
+                    if (near != null && !near.IsBroken && !decay.ContainsKey(near)) StartDecay(near, sender);
+                }
+            }
         }
 
         private void ClearDecay()

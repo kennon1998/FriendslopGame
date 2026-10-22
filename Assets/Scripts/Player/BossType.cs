@@ -59,6 +59,8 @@ namespace Friendslop.Player
         [Range(0.05f, 0.5f)] public float digCooldown = 0.3f;
         [Tooltip("Blocks it steps on crumble in this fraction of the normal time (1 = like a cat)")]
         [Range(0.1f, 1f)] public float stepCrumbleTime = 1f;
+        [Tooltip("Meters around its feet that also start crumbling when it steps on a block (0 = just that block; 0.5 = clips every neighbor it passes)")]
+        [Range(0f, 0.6f)] public float stepCrumbleReach = 0f;
 
         // The built-in bosses' numbers (the field defaults above are the Gorilla)
         public static BossType Defaults(Body body)
@@ -85,6 +87,7 @@ namespace Friendslop.Player
                 b.canDig = false;
                 b.digRadius = 1;
                 b.stepCrumbleTime = 0.25f;
+                b.stepCrumbleReach = 0.4f; // slightly wide paws: near an edge it takes the next block too
             }
             return b;
         }
