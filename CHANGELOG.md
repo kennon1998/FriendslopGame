@@ -135,3 +135,4 @@ Commit hashes in brackets link each entry to git history.
 - Bosses hunt one cat at a time, skip the shop, and step off crumbling blocks (Hard bots too) [5d66268]
 - New shop item Extra Life (20 coins): fall out once and you're dropped back onto the top floor [2757a0a]
 - Cat bots buy everything they can afford, like players; bosses never shop [2757a0a]
+- Cheetah trail waits 0.5s before crumbling and shakes 0.3s before each block drops, so it no longer falls into its own trail [c9f04dc]
