@@ -48,7 +48,7 @@ namespace Friendslop.Player
         [Tooltip("Jump speed is jumpForce / mass (The Classic cat: 5.5 / 1)")]
         [Range(5f, 20f)] public float jumpForce = 12f;
         [Tooltip("Extra jumps in the air (1 = double jump)")]
-        [Range(0, 3)] public int airJumps = 2;
+        [Range(0, 3)] public int airJumps = 3;
         [Tooltip("Run speed in the air, times moveSpeed: above 1 its jumps go further")]
         [Range(1f, 2f)] public float airSpeedMultiplier = 1.45f;
 

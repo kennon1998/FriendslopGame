@@ -379,6 +379,7 @@ namespace Friendslop.Player
         private const float CoyoteSeconds = 0.12f, JumpBufferSeconds = 0.12f;
         private float lastGroundedAt = -100f, jumpPressedAt = -100f, lastJumpAt = -100f;
         private int airJumpsLeft;
+        public int AirJumpsLeft => airJumpsLeft; // the owner's count (bots: the host)
 
         private void ApplyMovement()
         {

@@ -32,7 +32,9 @@ namespace Friendslop.Player
         private float dodgeSide = 1f, nextSideSwap;
         // Bosses' double jump: the second jump of a gap hop, and saving itself from a dug-out floor
         private float airJumpAt = -1f, selfJumpAt = -100f, rescueNextAt;
-        private int rescueStage; // 0 on the ground, 1 after the first save jump, +1 per air jump after
+        private int rescueStage; // 0 not saving itself, 1 after the first save jump, +1 per air jump after
+        private float groundY;              // height it last stood at: the floor it's trying to stay on
+        private float dropOnPurposeUntil;   // dug its own floor out to chase a cat below: let it fall
         private Vector3 rescueDir;
         private bool wasGrounded;
         private readonly List<Vector3> orbs = new();
@@ -317,11 +319,12 @@ namespace Friendslop.Player
             }
 
             // Bosses (anything with a double jump): the second jump of a gap hop, and saving itself
-            // when the floor is dug out from under it. The moment it drops without having jumped,
-            // it jumps right away (coyote time still allows a ground jump), steers for the nearest
-            // floor, and spends the air jump on the way down if it still isn't over any.
+            // from any fall with no floor under it at the height it left from (dug out, a hop that
+            // came up short, knocked off, the floor crumbling mid-jump). The moment the floor drops
+            // out it jumps (coyote time still allows a ground jump); on the way down it spends its
+            // air jumps one at a time, always steering for the nearest solid floor.
             bool canDoubleJump = me.shovelType != null && me.shovelType.airJumps > 0;
-            if (me.IsGrounded) { rescueStage = 0; }
+            if (me.IsGrounded) { rescueStage = 0; groundY = pos.y; }
 
             // On a Funnel slope it's a slide, not a fall: ride it down toward the middle (the next
             // floor) and never jump. Jumping there sent big bosses back up into the wedge under
@@ -340,23 +343,29 @@ namespace Friendslop.Player
                 airJumpAt = -1f;
                 if (!me.IsGrounded) me.botJump = true;
             }
-            else if (canDoubleJump && seesDrops && !me.IsGrounded && airJumpAt < 0f)
+            else if (canDoubleJump && seesDrops && !me.IsGrounded && airJumpAt < 0f && Time.time >= dropOnPurposeUntil)
             {
-                bool droppedOut = wasGrounded && Time.time - selfJumpAt > 0.3f && !FloorBelow(pos, 1.5f);
-                if (rescueStage == 0 && droppedOut)
+                // Nothing to land on down to just below the floor it left: this fall ends a floor
+                // down, or in the lava
+                float depth = Mathf.Max(0f, pos.y - groundY) + 1.5f;
+                bool noFloor = !FloorBelow(pos, depth);
+                float sinking = Time.deltaTime > 0f ? (lastPos.y - pos.y) / Time.deltaTime : 0f;
+                if (noFloor)
                 {
-                    rescueDir = NearestFloorDirection(pos);
-                    me.botJump = true;                    // the coyote-time ground jump
-                    rescueStage = 1;
-                    rescueNextAt = Time.time + 0.28f;     // then the air jump, near the top
-                }
-                // Then each air jump in turn (the Gorilla has two, three while powered up)
-                else if (rescueStage >= 1 && rescueStage <= me.shovelType.airJumps + (me.IsPoweredUp ? 1 : 0) && Time.time >= rescueNextAt && !FloorBelow(pos, 2.5f))
-                {
-                    rescueDir = NearestFloorDirection(pos);
-                    me.botJump = true;
-                    rescueStage++;
-                    rescueNextAt = Time.time + 0.28f;
+                    rescueDir = NearestFloorDirection(pos, depth, arena);
+                    if (rescueStage == 0 && wasGrounded && Time.time - selfJumpAt > 0.3f)
+                    {
+                        me.botJump = true;                // dropped out: the coyote-time ground jump
+                        rescueStage = 1;
+                        rescueNextAt = Time.time + 0.28f; // then the air jumps, near the top
+                    }
+                    else if (sinking > 0.5f && Time.time >= rescueNextAt && me.AirJumpsLeft > 0)
+                    {
+                        me.botJump = true;                // on the way down: the next air jump
+                        rescueStage++;
+                        rescueNextAt = Time.time + 0.28f;
+                    }
+                    else if (rescueStage == 0) rescueStage = 1; // out of jumps: still steer for floor
                 }
                 if (rescueStage > 0 && rescueDir.sqrMagnitude > 0.01f) dir = rescueDir; // full speed for the edge
             }
@@ -399,6 +408,7 @@ namespace Friendslop.Player
             }
             // Re-checked every frame: it may have walked up to the aim point since it last thought
             me.botDig = digNow && (dropDig || SafeToDig(aimPoint, arena));
+            if (me.botDig && dropDig) dropOnPurposeUntil = Time.time + 1.5f;
 
             // Walk, as stick input relative to where it's facing
             if (dir.sqrMagnitude > 0.0001f)
@@ -539,18 +549,24 @@ namespace Friendslop.Player
             return Physics.Raycast(at + Vector3.up * 0.2f, Vector3.down, depth, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         }
 
-        // Mid-air over a hole: which way (of 8) has floor closest, within a double jump's reach
-        private static Vector3 NearestFloorDirection(Vector3 pos)
+        // Mid-air over a hole: which way (of 16) has floor closest, within `depth` below (the floor
+        // it left, not the one under that) and within a few air jumps' reach. Floor that isn't
+        // crumbling wins over closer floor that is.
+        private static Vector3 NearestFloorDirection(Vector3 pos, float depth, ArenaManager arena)
         {
-            for (float r = 1f; r <= 3f; r += 1f)
+            Vector3 fallback = Vector3.zero;
+            for (float r = 1f; r <= 4.5f; r += 0.75f)
             {
-                for (int i = 0; i < 8; i++)
+                for (int i = 0; i < 16; i++)
                 {
-                    Vector3 dir = Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward;
-                    if (FloorBelow(pos + dir * r, 3f)) return dir;
+                    Vector3 dir = Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward;
+                    if (!Physics.Raycast(pos + dir * r + Vector3.up * 0.2f, Vector3.down, out RaycastHit hit, depth,
+                            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                    if (!arena.IsCrumbling(hit.point, 0.3f)) return dir;
+                    if (fallback == Vector3.zero) fallback = dir;
                 }
             }
-            return Vector3.zero;
+            return fallback;
         }
 
         // Of 8 directions, the one with solid, not-crumbling floor a step or two away that's closest
