@@ -7,6 +7,6 @@ namespace Friendslop.Game
     public class SlipperySurface : MonoBehaviour
     {
         [Tooltip("Extra downhill push (m/s^2) on top of gravity, so nobody can cling to the slope")]
-        public float slideAcceleration = 18f;
+        public float slideAcceleration = 28f;
     }
 }

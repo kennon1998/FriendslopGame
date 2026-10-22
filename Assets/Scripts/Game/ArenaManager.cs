@@ -59,9 +59,9 @@ namespace Friendslop.Game
         public float orbSpawnDelayMinSeconds = 2f;
         public float orbSpawnDelayMaxSeconds = 6f;
         [Tooltip("An orb nobody grabs vanishes after this many seconds")]
-        public float orbLifetimeSeconds = 5f; // (renamed from powerUpLifetime=4 so the old value cannot stick)
+        public float orbStaySeconds = 8f; // (renamed from orbLifetimeSeconds=5 so the old scene value cannot stick)
         [Tooltip("How close (body center to orb) counts as touching it")]
-        public float pickupRadius = 0.9f;
+        public float orbTouchRadius = 1.4f; // (renamed from pickupRadius=0.9 so the old scene value cannot stick)
 
         [Header("Block Appearance")]
         public Color[] layerColors = new Color[]
@@ -101,6 +101,7 @@ namespace Friendslop.Game
             public GameObject root;
             public Renderer[] renderers; // cached: looked up once, not every frame
             public Light light;
+            public Transform label; // floating name over the orb, turned to face the camera
             public float expiresAt;
             public float blinkPhase;
         }
@@ -136,6 +137,11 @@ namespace Friendslop.Game
             // Walls, lights, roof, lava and pillars: local scenery, identical on every peer, rebuilt
             // whenever the host switches maps (ArenaManager.Maps)
             layout.OnValueChanged += (prev, curr) => OnLayoutChanged();
+            // Floors: the host's lobby setting (ArenaManager.Maps). The host publishes its starting
+            // count; a joining peer takes the host's before building anything.
+            floors.OnValueChanged += (prev, curr) => ApplyFloors(curr);
+            if (IsServer) floors.Value = floorCount = Mathf.Clamp(floorCount, MinFloors, MaxFloors);
+            else if (floors.Value >= MinFloors) floorCount = floors.Value;
             RebuildScenery();
             RefreshPickupVisuals();
             RefreshCoinVisuals();
@@ -1097,7 +1103,7 @@ namespace Friendslop.Game
                     orbs.Add(new PickupState
                     {
                         id = ++nextPickupId, type = (int)type, floor = floor, position = pos,
-                        expiresAt = ServerNow + orbLifetimeSeconds,
+                        expiresAt = ServerNow + orbStaySeconds,
                     });
                     Debug.Log($"[Friendslop] Floor {floor + 1}: power up spawned: {PowerUps.Get(type).name}");
                     return;
@@ -1146,7 +1152,7 @@ namespace Friendslop.Game
 
             // The claimer must actually be near it (generous for latency)
             Vector3 body = grabber.transform.position + Vector3.up * 0.6f;
-            if (Vector3.Distance(body, orb.position) > pickupRadius + 2f)
+            if (Vector3.Distance(body, orb.position) > orbTouchRadius + 2f)
                 return;
 
             orbs.RemoveAt(index);
@@ -1180,7 +1186,7 @@ namespace Friendslop.Game
         public int FindTouchedPickup(Vector3 bodyCenter)
         {
             foreach (var orb in orbs)
-                if (Vector3.Distance(bodyCenter, orb.position) <= pickupRadius)
+                if (Vector3.Distance(bodyCenter, orb.position) <= orbTouchRadius)
                     return orb.id;
             return -1;
         }
@@ -1203,6 +1209,7 @@ namespace Friendslop.Game
                         root = root,
                         renderers = root.GetComponentsInChildren<Renderer>(),
                         light = root.GetComponent<Light>(),
+                        label = root.transform.Find("Label"),
                         expiresAt = orb.expiresAt,
                     };
                     Audio.SoundFx.PlayAt(Audio.Sound.OrbSpawn, orb.position, 0.7f);
@@ -1246,13 +1253,13 @@ namespace Friendslop.Game
             var shell = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             Destroy(shell.GetComponent<Collider>());
             shell.transform.SetParent(bob, false);
-            shell.transform.localScale = Vector3.one * 0.65f;
+            shell.transform.localScale = Vector3.one * 0.85f;
             shell.GetComponent<Renderer>().sharedMaterial = shellMat;
 
             var core = GameObject.CreatePrimitive(PrimitiveType.Cube);
             Destroy(core.GetComponent<Collider>());
             core.transform.SetParent(bob, false);
-            core.transform.localScale = Vector3.one * 0.24f;
+            core.transform.localScale = Vector3.one * 0.3f;
             core.transform.localRotation = Quaternion.Euler(45f, 0f, 45f);
             core.GetComponent<Renderer>().sharedMaterial = coreMat;
 
@@ -1260,8 +1267,26 @@ namespace Friendslop.Game
             var light = root.gameObject.AddComponent<Light>();
             light.type = LightType.Point;
             light.color = info.color;
-            light.range = 3f;
-            light.intensity = 1.5f;
+            light.range = 4.5f;
+            light.intensity = 1.8f;
+
+            // What it is, readable from across the floor: the name big, then what it does, with a
+            // red "!" when it hits everyone else and a green "+" when it's for you
+            var labelGo = new GameObject("Label");
+            labelGo.transform.SetParent(root, false);
+            labelGo.transform.localPosition = Vector3.up * 0.95f;
+            var text = labelGo.AddComponent<TMPro.TextMeshPro>();
+            var font = Resources.Load<TMPro.TMP_FontAsset>("Fonts & Materials/Bangers SDF");
+            if (font != null) text.font = font;
+            text.fontSize = 3.6f;
+            text.alignment = TMPro.TextAlignmentOptions.Center;
+            text.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+            text.color = Color.Lerp(info.color, Color.white, 0.25f);
+            text.fontMaterial = new Material(text.fontSharedMaterial);
+            text.outlineWidth = 0.3f;
+            text.outlineColor = new Color32(15, 12, 20, 255);
+            string tag = info.hitsOthers ? "<color=#FF7A6A>! </color>" : "<color=#7CFF8A>+ </color>";
+            text.text = $"{tag}{info.name.ToUpperInvariant()}\n<size=55%><color=#FFFFFF>{info.description}</color></size>";
 
             return root.gameObject;
         }
@@ -1288,6 +1313,8 @@ namespace Friendslop.Game
                 if (v.light != null) v.light.enabled = visible;
 
                 root.Rotate(0f, 45f * Time.deltaTime, 0f, Space.World); // slow spin
+                if (v.label != null && UnityEngine.Camera.main != null) // the name always faces you
+                    v.label.rotation = Quaternion.LookRotation(v.label.position - UnityEngine.Camera.main.transform.position);
                 if (root.childCount > 0)
                 {
                     var bob = root.GetChild(0);

@@ -162,6 +162,24 @@ namespace Friendslop.UI
                 if (PadNav.Button("lobby.roundsNext", R((1920f - 340f) / 2f - 74f, barY + 46f, 54, 64), ">", arrowStyle) && at < choices.Length - 1)
                     gameManager.SetMatchRoundsServerRpc(choices[at + 1]);
             }
+
+            // Floors on every map: everyone sees it, the host changes it ("< 5 FLOORS >"), on the
+            // other side of Start
+            var arena = ArenaManager.Instance;
+            if (arena != null)
+            {
+                float fx = (1920f + 340f) / 2f + 20f;
+                var floorsRect = R(fx, barY + 46f, 280, 64);
+                Fill(floorsRect, new Color(0f, 0f, 0f, 0.5f));
+                GUI.Label(floorsRect, $"{arena.floorCount} FLOORS", rowStyle);
+                if (isHost)
+                {
+                    if (PadNav.Button("lobby.floorsPrev", R(fx, barY + 46f, 54, 64), "<", arrowStyle) && arena.floorCount > ArenaManager.MinFloors)
+                        arena.SetFloorsServerRpc(arena.floorCount - 1);
+                    if (PadNav.Button("lobby.floorsNext", R(fx + 226f, barY + 46f, 54, 64), ">", arrowStyle) && arena.floorCount < ArenaManager.MaxFloors)
+                        arena.SetFloorsServerRpc(arena.floorCount + 1);
+                }
+            }
         }
 
         private delegate Rect Layout(float x, float y, float w, float h);

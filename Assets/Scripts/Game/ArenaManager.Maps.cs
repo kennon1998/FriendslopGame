@@ -31,7 +31,38 @@ namespace Friendslop.Game
         private int builtLayout = int.MinValue; // server: the layout the current blocks were made for
         private readonly List<List<BreakableBlock>> floorBlocks = new(); // server: blocks per floor
 
-        public MapType CurrentMap => (MapType)Mathf.Clamp(layout.Value / 1000000, 0, ArenaLayouts.All.Length - 1);
+        // ===================== Floors (host's lobby setting) =====================
+        // How many floors every map has, picked by the host in the lobby. floorCount (the inspector
+        // value) is the starting count and the copy everything reads; this keeps every peer on the
+        // same number. Changing it in the lobby rebuilds the blocks and the scenery.
+        public const int MinFloors = 2, MaxFloors = 7;
+        private NetworkVariable<int> floors = new(0,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
+
+        [ServerRpc(RequireOwnership = false)]
+        public void SetFloorsServerRpc(int count, ServerRpcParams rpcParams = default)
+        {
+            if (rpcParams.Receive.SenderClientId != NetworkManager.ServerClientId) return; // host only
+            if (gameManager == null) gameManager = GameManager.Instance;
+            if (gameManager == null || gameManager.CurrentState != GameState.Lobby) return;
+            count = Mathf.Clamp(count, MinFloors, MaxFloors);
+            if (count == floorCount) return;
+            floors.Value = count;
+            ApplyFloors(count);
+            GenerateArena();
+            Debug.Log($"[Friendslop] Floors: {count}");
+        }
+
+        // Every peer: take the synced count and rebuild what depends on it
+        private void ApplyFloors(int count)
+        {
+            if (count < MinFloors || count == floorCount) return;
+            floorCount = count;
+            OnLayoutChanged(); // walls, Funnel slopes, lava, death zone and block shapes
+        }
+
+        public MapType CurrentMap =>(MapType)Mathf.Clamp(layout.Value / 1000000, 0, ArenaLayouts.All.Length - 1);
         private int MapSeed => layout.Value % 1000000;
 
         // Size of the square grid the current map sits in (Classic keeps the inspector values)
@@ -48,7 +79,7 @@ namespace Friendslop.Game
             if (map == MapType.SwissCheese) return ArenaLayouts.SwissCell(floor, x, z, MapSeed, ArenaWidth);
             if (!ArenaLayouts.IsRound(map)) return true;
             float cx = -ArenaWidth / 2f + x + 0.5f, cz = -ArenaDepth / 2f + z + 0.5f;
-            if (ArenaLayouts.Coverage(cx, cz, ArenaLayouts.LayerRadius(map, floor)) < 0.2f) return false; // just a sliver
+            if (ArenaLayouts.Coverage(cx, cz, ArenaLayouts.LayerRadius(map, floor, floorCount)) < 0.2f) return false; // just a sliver
             if (map == MapType.StoneGarden && PillarCells(floor).Contains(new Vector2Int(x, z))) return false;    // the pillar stands here
             return true;
         }
@@ -89,7 +120,7 @@ namespace Friendslop.Game
             if (ArenaLayouts.IsRound(map))
             {
                 Vector3 p = block.RestPosition;
-                float r = ArenaLayouts.LayerRadius(map, LayerAt(p));
+                float r = ArenaLayouts.LayerRadius(map, LayerAt(p), floorCount);
                 if (!ArenaLayouts.FullyInside(p.x, p.z, r))
                 {
                     var key = (r, p.x, p.z);
@@ -167,7 +198,7 @@ namespace Friendslop.Game
                 if (cells.Contains(new Vector2Int(x + dx, z + dz))) return false;
             // Off the floor is no good either
             float wx = start + x + 0.5f, wz = start + z + 0.5f;
-            return Mathf.Sqrt(wx * wx + wz * wz) < ArenaLayouts.LayerRadius(MapType.StoneGarden, 0) - 1.5f;
+            return Mathf.Sqrt(wx * wx + wz * wz) < ArenaLayouts.LayerRadius(MapType.StoneGarden, 0, floorCount) - 1.5f;
         }
 
         // Eight lamps per lower floor, around its edge (wall middles and corners)
@@ -175,7 +206,7 @@ namespace Friendslop.Game
         {
             if (ArenaLayouts.IsRound(CurrentMap))
             {
-                float r = ArenaLayouts.LayerRadius(CurrentMap, floor) - 0.6f;
+                float r = ArenaLayouts.LayerRadius(CurrentMap, floor, floorCount) - 0.6f;
                 var ring = new Vector3[8];
                 for (int i = 0; i < ring.Length; i++)
                 {
@@ -208,7 +239,7 @@ namespace Friendslop.Game
                 ringMat.mainTexture = texture;
                 ringMat.color = wallTint;
             }
-            float r0 = ArenaLayouts.LayerRadius(map, 0);
+            float r0 = ArenaLayouts.LayerRadius(map, 0, floorCount);
             float ringBottom = map == MapType.Funnel ? -blockHeight / 2f : bottom;
             MeshPiece("RingWall", BlockShapes.RingWall(r0, ringBottom, top, 96, panorama ? 0f : wallTextureTileSize), ringMat, collider: false);
             RingColliders(r0, ringBottom, top);
@@ -218,8 +249,8 @@ namespace Friendslop.Game
             if (texture != null && !panorama) slopeMat.mainTexture = texture;
             for (int layer = 1; layer < floorCount; layer++)
             {
-                float rTop = ArenaLayouts.LayerRadius(map, layer - 1), yTop = -(layer - 1) * floorGap - blockHeight / 2f;
-                float rBottom = ArenaLayouts.LayerRadius(map, layer), yBottom = -layer * floorGap + blockHeight / 2f;
+                float rTop = ArenaLayouts.LayerRadius(map, layer - 1, floorCount), yTop = -(layer - 1) * floorGap - blockHeight / 2f;
+                float rBottom = ArenaLayouts.LayerRadius(map, layer, floorCount), yBottom = -layer * floorGap + blockHeight / 2f;
                 var slope = MeshPiece($"FunnelSlope_{layer + 1}", BlockShapes.Slope(rTop, yTop, rBottom, yBottom, 96, wallTextureTileSize), slopeMat, collider: true);
                 slope.AddComponent<SlipperySurface>(); // no grip, no jumping: you slide down to the next layer
             }
@@ -273,7 +304,7 @@ namespace Friendslop.Game
             pillarClusters.Clear();
             pillarCells.Clear();
             if (CurrentMap != MapType.StoneGarden) return;
-            var clusters = ArenaLayouts.Pillars(0, MapSeed, ArenaWidth, ArenaLayouts.LayerRadius(CurrentMap, 0));
+            var clusters = ArenaLayouts.Pillars(0, MapSeed, ArenaWidth, ArenaLayouts.LayerRadius(CurrentMap, 0, floorCount));
             var cells = ArenaLayouts.PillarCells(clusters);
             for (int floor = 0; floor < floorCount; floor++)
             {

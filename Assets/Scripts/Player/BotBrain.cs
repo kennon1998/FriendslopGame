@@ -314,7 +314,20 @@ namespace Friendslop.Player
             // floor, and spends the air jump on the way down if it still isn't over any.
             bool canDoubleJump = me.shovelType != null && me.shovelType.airJumps > 0;
             if (me.IsGrounded) { rescueStage = 0; }
-            if (airJumpAt > 0f && Time.time >= airJumpAt)
+
+            // On a Funnel slope it's a slide, not a fall: ride it down toward the middle (the next
+            // floor) and never jump. Jumping there sent big bosses back up into the wedge under
+            // the floor above, where they got stuck.
+            bool sliding = me.OnSlope;
+            if (sliding)
+            {
+                Vector3 inward = new Vector3(-pos.x, 0f, -pos.z);
+                if (inward.sqrMagnitude > 0.01f) dir = inward.normalized;
+                rescueStage = 0;
+                airJumpAt = -1f;
+                stuckSince = -1f;
+            }
+            else if (airJumpAt > 0f && Time.time >= airJumpAt)
             {
                 airJumpAt = -1f;
                 if (!me.IsGrounded) me.botJump = true;
@@ -339,10 +352,10 @@ namespace Friendslop.Player
                 }
                 if (rescueStage > 0 && rescueDir.sqrMagnitude > 0.01f) dir = rescueDir; // full speed for the edge
             }
-            wasGrounded = me.IsGrounded;
+            wasGrounded = me.IsGrounded || sliding; // sliding off a slope isn't the floor dropping out
 
             // Stuck against something: jump and pick a new way
-            if (dir.sqrMagnitude > 0.01f)
+            if (dir.sqrMagnitude > 0.01f && !sliding)
             {
                 if ((pos - lastPos).sqrMagnitude < 0.0004f)
                 {

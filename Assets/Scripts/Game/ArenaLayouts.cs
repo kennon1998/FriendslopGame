@@ -95,13 +95,14 @@ namespace Friendslop.Game
 
         public static bool IsRound(MapType map) => map == MapType.Funnel || map == MapType.StoneGarden;
 
-        // The Funnel shrinks layer by layer: 30, 24, 18, 12, then a tiny 6-block circle
-        static readonly float[] FunnelDiameters = { 30f, 24f, 18f, 12f, 6f };
+        // The Funnel shrinks evenly from a 30-block circle on top to a tiny 6-block one at the
+        // bottom, however many floors there are (5 floors: 30, 24, 18, 12, 6)
+        const float FunnelTop = 30f, FunnelBottom = 6f;
 
         // Radius (m) of a round map's layer; 0 for square maps
-        public static float LayerRadius(MapType map, int layer) => map switch
+        public static float LayerRadius(MapType map, int layer, int floors) => map switch
         {
-            MapType.Funnel => FunnelDiameters[Mathf.Clamp(layer, 0, FunnelDiameters.Length - 1)] / 2f,
+            MapType.Funnel => Mathf.Lerp(FunnelTop, FunnelBottom, floors <= 1 ? 0f : Mathf.Clamp01(layer / (float)(floors - 1))) / 2f,
             MapType.StoneGarden => 12f,
             _ => 0f,
         };

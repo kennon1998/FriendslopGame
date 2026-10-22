@@ -96,6 +96,7 @@ namespace Friendslop.Player
         public bool IsMoving => moveInput.sqrMagnitude > 0.01f;
         public bool IsGrounded => isGrounded;
         public bool IsDigging => netIsDigging.Value; // synced, so the host sees anyone swinging
+        public bool OnSlope => slippery != null; // on a Funnel slope: sliding, no grip, no jumps
 
         // Host: park a knocked-out bot in place (no gravity) until the next round, or let it go
         public void BotHold(bool hold)
@@ -354,7 +355,8 @@ namespace Friendslop.Player
             bool wantsJump = Time.time - jumpPressedAt <= JumpBufferSeconds;
             bool canJump = Time.time - lastGroundedAt <= CoyoteSeconds && Time.time - lastJumpAt > 0.25f;
             // Double jump (bosses): a jump in mid-air, once the first one has had a moment
-            bool airJump = !canJump && !isGrounded && airJumpsLeft > 0 && Time.time - lastJumpAt > 0.2f;
+            // (never off a Funnel slope: air jumps were how bosses climbed back up and got stuck)
+            bool airJump = !canJump && !isGrounded && slippery == null && airJumpsLeft > 0 && Time.time - lastJumpAt > 0.2f;
             if (wantsJump && (canJump || airJump) && !IsStunned && !IsGhost)
             {
                 if (!canJump) airJumpsLeft--;
@@ -400,7 +402,7 @@ namespace Friendslop.Player
             // On a Funnel slope: barely any steering, and a push downhill on top of gravity
             if (slippery != null)
             {
-                velocityChange = Vector3.ClampMagnitude(velocityChange, 1.5f * Time.fixedDeltaTime);
+                velocityChange = Vector3.ClampMagnitude(velocityChange, 0.8f * Time.fixedDeltaTime);
                 Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, slopeNormal).normalized;
                 rb.AddForce(downhill * slippery.slideAcceleration, ForceMode.Acceleration);
                 rb.AddForce(velocityChange, ForceMode.VelocityChange);
