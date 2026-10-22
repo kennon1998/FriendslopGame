@@ -121,3 +121,4 @@ Commit hashes in brackets link each entry to git history.
 - Gorilla double-jumps to safety when its floor is dug out; its crater is now 3x3 [3df5440]
 - Cheetah boss: no shovel, 12 m/s, blocks it steps on crumble 4x faster; laps you to crumble a ring around you [2b77ec6]
 - Gorilla boss uses the Hugo model (Friendslop > Setup Boss Models), repainted in natural colors; bots avoid crumbling blocks [2b77ec6]
+- Sound: at most 6 sounds start in the same instant, so a pile-up (shop entry glitch) can't jam into one loud burst [5ed9d1e]
