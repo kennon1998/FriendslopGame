@@ -127,3 +127,4 @@ Commit hashes in brackets link each entry to git history.
 - Removed the 7777 port box; the old join screen no longer flashes up when hosting or joining from the main menu [378e035]
 - First screen is now name + HOST GAME + JOIN GAME; Join asks for a join code or IP, then takes you to that lobby [ff5c93f]
 - Fix: the Hugo gorilla showed up as just a floating shovel (model sized 100x too small) [924d583]
+- Gorilla and Cheetah make no sound until the round starts; cat bots meow every 12-25s [d18363c]
