@@ -222,6 +222,10 @@ namespace Friendslop.Game
         private readonly Dictionary<BreakableBlock, float> decayTimeScale = new();
         // Earthquake: head start a block gets once someone steps on it (shown as cracks right away)
         private readonly Dictionary<BreakableBlock, float> precracked = new();
+        // A boss's trail (Cheetah): when its timer may start, and how long it shakes at the end
+        private readonly Dictionary<BreakableBlock, float> decayWaitUntil = new();
+        private readonly Dictionary<BreakableBlock, float> decayHold = new();
+        private readonly Dictionary<BreakableBlock, float> breakAt = new();
         private readonly List<BreakableBlock> finished = new();
         private readonly List<BreakableBlock> decayKeys = new();
 
@@ -262,11 +266,27 @@ namespace Friendslop.Game
             foreach (var block in decayKeys)
             {
                 if (block == null || block.IsBroken) { finished.Add(block); continue; }
+                if (decayWaitUntil.TryGetValue(block, out float waitUntil) && Time.time < waitUntil) continue; // not started yet
 
                 float seconds = DecaySecondsFor(block.transform.position) * (decayTimeScale.TryGetValue(block, out float scale) ? scale : 1f);
                 float progress = decay[block] + Time.deltaTime / Mathf.Max(0.05f, seconds);
                 if (progress >= 1f)
                 {
+                    // Held blocks shake for a moment at full crack before they drop
+                    if (decayHold.TryGetValue(block, out float hold) && hold > 0f)
+                    {
+                        if (!breakAt.ContainsKey(block))
+                        {
+                            breakAt[block] = Time.time + hold;
+                            block.Shake(hold);
+                        }
+                        if (Time.time < breakAt[block])
+                        {
+                            decay[block] = 1f;
+                            block.SetDecay(1f);
+                            continue;
+                        }
+                    }
                     if (IsServer)
                     {
                         block.SetDecay(0f);
@@ -283,6 +303,9 @@ namespace Friendslop.Game
             {
                 decay.Remove(block);
                 decayTimeScale.Remove(block);
+                decayWaitUntil.Remove(block);
+                decayHold.Remove(block);
+                breakAt.Remove(block);
             }
         }
 
@@ -296,7 +319,12 @@ namespace Friendslop.Game
             decayTimeScale[block] = upgrades != null ? upgrades.GetDecayTimeMultiplier(stepperId) : 1f;
             // A boss's feet can wreck the floor faster (the Cheetah's crumble in a quarter of the time)
             var boss = Player.ShovelController.ById(stepperId)?.Boss;
-            if (boss != null) decayTimeScale[block] *= boss.stepCrumbleTime;
+            if (boss != null)
+            {
+                decayTimeScale[block] *= boss.stepCrumbleTime;
+                if (boss.stepCrumbleDelay > 0f) decayWaitUntil[block] = Time.time + boss.stepCrumbleDelay;
+                if (boss.stepCrumbleHold > 0f) decayHold[block] = boss.stepCrumbleHold;
+            }
         }
 
         // Server: start the block under a player as if they had just stepped on it (Ghost Step ending)
@@ -431,9 +459,11 @@ namespace Friendslop.Game
             decay.Clear();
             decayTimeScale.Clear();
             precracked.Clear();
+            decayWaitUntil.Clear();
+            decayHold.Clear();
+            breakAt.Clear();
         }
 
-        // Straight down from the feet: only the block directly underneath, never its neighbors
         // Server: a random intact, not-crumbling block on the top floor that has intact neighbors
         // on all four sides, to drop a cat back onto (Extra Life). Falls back to any intact top
         // block; false if the whole top floor is gone.
@@ -470,6 +500,7 @@ namespace Friendslop.Game
             return block != null && decay.TryGetValue(block, out float progress) && progress >= atLeast;
         }
 
+        // Straight down from the feet: only the block directly underneath, never its neighbors
         public static BreakableBlock BlockUnder(Vector3 feet)
         {
             if (Physics.Raycast(feet + Vector3.up * 0.1f, Vector3.down, out RaycastHit hit, 0.35f,

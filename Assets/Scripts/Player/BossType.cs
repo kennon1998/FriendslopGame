@@ -63,6 +63,10 @@ namespace Friendslop.Player
         [Range(0.1f, 1f)] public float stepCrumbleTime = 1f;
         [Tooltip("Meters around its feet that also start crumbling when it steps on a block (0 = just that block; 0.5 = clips every neighbor it passes)")]
         [Range(0f, 0.6f)] public float stepCrumbleReach = 0f;
+        [Tooltip("Seconds a block it steps on waits before it starts crumbling, so it's gone before its own trail goes")]
+        [Range(0f, 2f)] public float stepCrumbleDelay = 0f;
+        [Tooltip("Seconds a fully cracked block shakes before it drops, a last moment to step off")]
+        [Range(0f, 1f)] public float stepCrumbleHold = 0f;
 
         [Header("Stun (Gorilla slam, Cheetah pounce)")]
         [Tooltip("How long a cat it stuns can't move, jump or dig (0 = no stun)")]
@@ -108,6 +112,8 @@ namespace Friendslop.Player
                 b.digRadius = 1;
                 b.stepCrumbleTime = 0.25f;
                 b.stepCrumbleReach = 0.4f; // slightly wide paws: near an edge it takes the next block too
+                b.stepCrumbleDelay = 0.5f; // its trail waits a moment, so it doesn't fall into it
+                b.stepCrumbleHold = 0.3f;  // and shakes briefly before dropping
                 b.stunSeconds = 1.2f;   // pounce: running into a cat freezes it
                 b.stunCooldown = 6f;
                 b.stunReach = 1.2f;
