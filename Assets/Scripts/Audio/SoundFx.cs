@@ -149,9 +149,27 @@ namespace Friendslop.Audio
             return burstCount[sound] > MaxSameSoundPerBurst;
         }
 
+        // Any mix of sounds piling into the same instant (a long frame hitch, like the shop room
+        // being built, releases everything queued during it at once) is capped too, so it can't
+        // stack into one loud, jammed burst. The first few still play.
+        const int MaxNewVoicesPerBurst = 6;
+        private float voiceBurstStart = -1f;
+        private int voiceBurstCount;
+
+        private bool TooManyVoicesAtOnce()
+        {
+            float now = Time.unscaledTime;
+            if (now - voiceBurstStart > BurstWindow)
+            {
+                voiceBurstStart = now;
+                voiceBurstCount = 0;
+            }
+            return ++voiceBurstCount > MaxNewVoicesPerBurst;
+        }
+
         private void PlayInternal(Sound sound, Vector3? position, float volume, float pitch)
         {
-            if (TooManyAtOnce(sound)) return;
+            if (TooManyAtOnce(sound) || TooManyVoicesAtOnce()) return;
 
             // Reuse a free voice; if all are busy (e.g. Big Dig breaking 25 blocks), steal the oldest
             AudioSource src = null;
