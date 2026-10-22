@@ -67,11 +67,14 @@ namespace Friendslop.Player
             }
             if (!alive || !gm.DiggingAllowed) return;
 
-            int d = Mathf.Clamp(me.BotDifficulty, 0, 2);
+            // A boss plays one difficulty up (an Easy gorilla thinks like a Normal cat) and always
+            // watches its feet: it's big, slow to turn, and its crater is huge
+            bool boss = me.Boss != null;
+            int d = Mathf.Clamp(me.BotDifficulty + (boss ? 1 : 0), 0, 2);
             if (Time.time >= nextThink)
             {
                 // Whether it's watching its feet until the next think (Easy bots sometimes aren't)
-                seesDrops = Random.value < Caution[d];
+                seesDrops = boss || Random.value < Caution[d];
                 dodges = Random.value < Dodge[d];
                 Think(d, gm, arena);
                 nextThink = Time.time + ThinkSeconds[d] * Random.Range(0.8f, 1.25f);
@@ -195,7 +198,7 @@ namespace Friendslop.Player
                 to.y = 0f;
                 // Close enough to dig them out: hover just outside our own crater instead of
                 // walking into them (and onto the blocks we're about to dig)
-                float keep = SafeDigDistance(arena) + 1f;
+                float keep = HoverDistance(arena);
                 if (to.magnitude > keep) dir = to.normalized;
                 else if (to.magnitude < keep - 0.6f) dir = -to.normalized * 0.6f; // too close: back up
                 else dir = Quaternion.Euler(0f, 90f, 0f) * to.normalized * 0.4f; // circle a little
@@ -325,12 +328,27 @@ namespace Friendslop.Player
                 || TryTrapCell(arena.CellCenter(tp - heading * s), lift, ref aim);
         }
 
+        // Dig so this cell goes. With a wide crater (3x3, 5x5) it doesn't have to be the dug block
+        // itself: if that's too close to us, dig a block further away whose crater still
+        // swallows the cell, so the floor under our own feet stays put.
         private bool TryTrapCell(Vector3 cell, Vector3 lift, ref Vector3 aim)
         {
-            Vector3 p = cell + lift;
-            if (!SafeToDig(p, ArenaManager.Instance) || Vector3.Distance(me.EyePosition, p) > me.DigReach * 0.95f || !BlockAt(cell)) return false;
-            aim = p;
-            return true;
+            var arena = ArenaManager.Instance;
+            int spread = DigRadius() - 1; // blocks the crater reaches past the dug one
+            Vector3 away = cell - transform.position;
+            away.y = 0f;
+            away = away.sqrMagnitude > 0.0001f ? away.normalized : transform.forward;
+            for (int k = 0; k <= spread; k++)
+            {
+                Vector3 c = k == 0 ? cell : arena.CellCenter(cell + away * (k * arena.blockSize));
+                if (Mathf.Max(Mathf.Abs(c.x - cell.x), Mathf.Abs(c.z - cell.z)) > spread * arena.blockSize + 0.01f) break; // crater would miss it
+                Vector3 p = c + lift;
+                if (Vector3.Distance(me.EyePosition, p) > me.DigReach * 0.95f) break; // further only gets worse
+                if (!SafeToDig(p, arena) || !BlockAt(c)) continue;
+                aim = p;
+                return true;
+            }
+            return false;
         }
 
         // An unbroken block in this cell
@@ -376,9 +394,25 @@ namespace Friendslop.Player
         // the block we're standing on: half the crater, half a block, plus room for our feet
         private float SafeDigDistance(ArenaManager arena)
         {
+            return (DigRadius() - 0.5f) * arena.blockSize + 0.6f;
+        }
+
+        // Crater size the server will use: 1 = one block, 2 = 3x3, 3 = 5x5
+        private int DigRadius()
+        {
             int radius = (me.shovelType != null ? me.shovelType.digRadius : 1) + (me.HasEffect(PowerUpType.BigDig) ? PowerUps.BigDigRadiusBonus : 0);
-            radius = Mathf.Min(radius, PowerUps.MaxDigRadius);
-            return (radius - 0.5f) * arena.blockSize + 0.6f;
+            return Mathf.Clamp(radius, 1, PowerUps.MaxDigRadius);
+        }
+
+        // How far from its target to stand. A wide crater still swallows the target when it's
+        // dug a block or two past them (TryTrapCell), so wide diggers can stand closer than
+        // SafeDigDistance; never further than it can actually reach.
+        private float HoverDistance(ArenaManager arena)
+        {
+            float keep = Mathf.Max(1.1f, SafeDigDistance(arena) - (DigRadius() - 1) * arena.blockSize) + 1f;
+            float eyeUp = me.EyePosition.y - transform.position.y + arena.blockHeight * 0.05f;
+            float flatReach = Mathf.Sqrt(Mathf.Max(0f, me.DigReach * me.DigReach * 0.9f - eyeUp * eyeUp));
+            return Mathf.Clamp(keep, 1.6f, Mathf.Max(1.6f, flatReach - 0.3f));
         }
 
         private bool SafeToDig(Vector3 aim, ArenaManager arena)
