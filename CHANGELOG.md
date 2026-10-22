@@ -112,3 +112,6 @@ Commit hashes in brackets link each entry to git history.
 - Meow button (tap meow, hold yowl); Swap orb; Hot Potato orb [2e2e6c0]
 - Ghost cats: knocked-out players fly around and boo blocks to 70%; spectator follow-cam [c9c125d]
 - Coyote time and jump buffer; host picks 5 / 10 / 15 / 20 rounds; dust puffs and rising-pitch break chains [e64cbc7]
+
+### Bots
+- Host can add cat bots in the lobby (Easy / Normal / Hard); they never dig the block under themselves, steer around holes, lead and box in their target, and dodge when someone digs at them [b59471d]
