@@ -598,10 +598,17 @@ namespace Friendslop.Game
         {
             // Solo (testing): the round runs until you fall, and nobody scores.
             // Otherwise last cat standing gets a point.
+            // Bosses alone can't keep a round going: once every cat is out, it's over.
             int endThreshold = roundStartPlayerCount > 1 ? 1 : 0;
-            if (alivePlayers.Count > endThreshold) return;
+            bool onlyBossesLeft = alivePlayers.Count > 0 && AllBosses(alivePlayers);
+            if (alivePlayers.Count > endThreshold && !onlyBossesLeft) return;
 
-            if (alivePlayers.Count == 1 && roundStartPlayerCount > 1)
+            if (onlyBossesLeft && alivePlayers.Count > 1)
+            {
+                NotifyRoundResultClientRpc(ulong.MaxValue, 0, "The bosses win!");
+                Debug.Log("[Friendslop] Round over, only bosses left");
+            }
+            else if (alivePlayers.Count == 1 && roundStartPlayerCount > 1)
             {
                 var enumerator = alivePlayers.GetEnumerator();
                 enumerator.MoveNext();
@@ -626,6 +633,16 @@ namespace Friendslop.Game
 
             gameState.Value = GameState.RoundOver;
             Invoke(nameof(OpenShop), roundOverDelay);
+        }
+
+        private static bool AllBosses(HashSet<ulong> ids)
+        {
+            foreach (var id in ids)
+            {
+                var cat = Player.ShovelController.ById(id);
+                if (cat == null || cat.Boss == null) return false;
+            }
+            return true;
         }
 
         // After the last round: most round wins takes the match (ties share it)
