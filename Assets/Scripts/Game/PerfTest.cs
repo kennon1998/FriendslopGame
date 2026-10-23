@@ -137,7 +137,20 @@ namespace Friendslop.Game
             baseGui = sectionSums.TryGetValue("GUI.Repaint", out double g) ? g / n : 0;
             baselineReport = BuildReport();
 
-            // One suspect per kind of our scripts; never the ones that run the match itself
+            // A run with nothing changed, first and last: how much the numbers drift on their own
+            suspects.Add(new Suspect { name = "(nothing changed: control, first)", count = 0, off = () => { }, on = () => { } });
+            if (!System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-perfrender")) AddScriptSuspects();
+            AddRenderSuspects();
+            suspects.Add(new Suspect { name = "(nothing changed: control, last)", count = 0, off = () => { }, on = () => { } });
+
+            Debug.Log($"[Friendslop] Perf test: baseline done, now trying {suspects.Count} things off for {SuspectSeconds:0}s each");
+            suspectAt = 0;
+            suspects[0].off();
+        }
+
+        // One suspect per kind of our scripts; never the ones that run the match itself
+        private void AddScriptSuspects()
+        {
             var byType = new Dictionary<System.Type, List<Behaviour>>();
             foreach (var b in FindObjectsByType<Behaviour>(FindObjectsSortMode.None))
             {
@@ -157,7 +170,11 @@ namespace Friendslop.Game
                     gui.AddRange(list);
             }
             AddSuspect("(every on-screen UI script)", gui);
+        }
 
+        // Rendering experiments (alone with -perfrender)
+        private void AddRenderSuspects()
+        {
             var cam = UnityEngine.Camera.main;
             if (cam != null) AddSuspect("(the main camera: all 3D drawing)", new List<Behaviour> { cam });
             var shadows = QualitySettings.shadows;
@@ -168,9 +185,33 @@ namespace Friendslop.Game
                 on = () => QualitySettings.shadows = shadows,
             });
 
-            Debug.Log($"[Friendslop] Perf test: baseline done, now trying {suspects.Count} things off for {SuspectSeconds:0}s each");
-            suspectAt = 0;
-            suspects[0].off();
+            var points = new List<Light>();
+            foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                if (l.type == LightType.Point && l.enabled) points.Add(l);
+            var modes = new List<LightRenderMode>();
+            foreach (var l in points) modes.Add(l.renderMode);
+            suspects.Add(new Suspect
+            {
+                name = "(point lights in one pass: ForceVertex)", count = points.Count,
+                off = () => { foreach (var l in points) if (l != null) l.renderMode = LightRenderMode.ForceVertex; },
+                on = () => { for (int i = 0; i < points.Count; i++) if (points[i] != null) points[i].renderMode = modes[i]; },
+            });
+            suspects.Add(new Suspect
+            {
+                name = "(point lights switched off)", count = points.Count,
+                off = () => { foreach (var l in points) if (l != null) l.enabled = false; },
+                on = () => { foreach (var l in points) if (l != null) l.enabled = true; },
+            });
+            if (cam != null)
+            {
+                var path = cam.renderingPath;
+                suspects.Add(new Suspect
+                {
+                    name = "(deferred rendering)", count = 1,
+                    off = () => cam.renderingPath = RenderingPath.DeferredShading,
+                    on = () => cam.renderingPath = path,
+                });
+            }
         }
 
         private void AddSuspect(string name, List<Behaviour> list)
