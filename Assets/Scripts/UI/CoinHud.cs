@@ -85,9 +85,17 @@ namespace Friendslop.UI
             if (coinIcon == null) coinIcon = MakeCoinIcon(96);
         }
 
+        // Nothing here is clickable or uses GUILayout: skip the layout pass and draw once a frame
+        // on Repaint (OnGUI otherwise runs for every input event too)
+        private void Awake()
+        {
+            useGUILayout = false;
+        }
+
         private void OnGUI()
         {
             if (!Visible) { pops.Clear(); return; }
+            if (Event.current.type != EventType.Repaint) return;
             float s = Mathf.Max(0.75f, Screen.height / 1080f);
             EnsureStyles(s);
             ulong me = NetworkManager.Singleton != null ? NetworkManager.Singleton.LocalClientId : ulong.MaxValue;
