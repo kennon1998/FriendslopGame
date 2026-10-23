@@ -188,3 +188,4 @@ Commit hashes in brackets link each entry to git history.
 - STORE on the main menu: buy and wear cosmetics with crowns, with a live preview of your cat: Crown hat (15), Golden metallic fur (10), Red Cape that swings as you move (5) [4ccf5a9]
 - STYLE button on your lobby card: pick which owned hat, fur and cape to wear; everyone sees it in the lobby and in the arena [4ccf5a9]
 - Steam build: crowns and cosmetics are saved per Steam account [b0c134a]
+- Steam build: no name box; with Steam running your name is your Steam name (cut to 10 characters), shown as "PLAYING AS" on the main menu. Without Steam the name box comes back [c4f2c31]
