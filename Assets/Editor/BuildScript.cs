@@ -15,11 +15,6 @@ public static class BuildScript
     [MenuItem("Friendslop/Build Perf Test (Development)")]
     public static void BuildPerfTest() => Build("Builds/PerfTest/FriendslopSpleef.exe", BuildOptions.Development);
 
-    private static void Build(string path, BuildOptions buildOptions)
-    {
-        Build("Builds/Windows/FriendslopSpleef.exe");
-    }
-
     // Same game, Steam included (steam branch): Friendslop.Network.SteamManager passes the App ID
     // to Steam itself, so no steam_appid.txt is needed next to the exe. The MIT licenses of the
     // Steam libraries ship with it (ThirdPartyNotices.txt at the project root).
@@ -30,7 +25,7 @@ public static class BuildScript
             System.IO.File.Copy("ThirdPartyNotices.txt", "Builds/Steam/ThirdPartyNotices.txt", true);
     }
 
-    static bool Build(string path)
+    static bool Build(string path, BuildOptions buildOptions = BuildOptions.None)
     {
         string[] scenes = EditorBuildSettings.scenes
             .Where(s => s.enabled)
