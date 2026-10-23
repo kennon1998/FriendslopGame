@@ -247,10 +247,11 @@ namespace Friendslop.Network
             Debug.Log($"[Friendslop] Joined Steam lobby {lobby.Id}, connecting to {lobby.Owner.Name}");
         }
 
-        // Steam's invite window for this lobby (anyone in it can invite)
+        // Our friends list for this lobby (anyone in it can invite). Steam's overlay window often
+        // can't attach to a Unity game, so UI.SteamInvitePanel sends the invites itself.
         public void OpenSteamInvite()
         {
-            if (SteamLobby.HasValue) Steamworks.SteamFriends.OpenGameInviteOverlay(SteamLobby.Value.Id);
+            if (SteamLobby.HasValue) UI.SteamInvitePanel.Open(this);
         }
 
         private void LeaveSteamLobby()
