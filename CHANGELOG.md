@@ -190,3 +190,7 @@ Commit hashes in brackets link each entry to git history.
 - The crown sits on the skull and the cape lies along the back (the cat is on all fours), both placed from the measured mesh instead of guessed offsets [f33d8b9]
 - Dev tool: `-catshot` renders the cat from several angles to PNGs next to Player.log [ededa9d]
 - Ollie the shopkeeper is now white with black spots, black ears and a black patch around one eye, painted in code over the dog pack's German Shepherd (only its fur grain, eyes, tongue, nose and paw pads are kept). The -catshot tool photographs him too [1090a14]
+- Cats get a dark cartoon outline, dark-rimmed eyes, whiskers and a bigger open mouth (tongue and two fangs) so the white muzzle reads [4bde82a]
+- Our own cartoon shovel replaces the downloaded one: wooden handle with a wrap in the shovel's color, a D grip, a dark socket, and a chunky blade shaped per shovel type that still changes with tool tier [4bde82a]
+- Ollie: no more brown flecks, a rounder bigger head with a shorter snout and bigger ears, and the same outline as the cats [4bde82a]
+- The shop is now Ollie's Shovels: the cafe furniture repainted (red counter, mustard table, navy shelves, pale blue walls with navy trim), an OLLIE'S SHOVELS sign on the counter, a DIG DEALS chalkboard, a WIPE YOUR PAWS mat, a rack of our shovels, crates of arena blocks and a dirt pile with a shovel in it instead of the coffee machine [4bde82a]
