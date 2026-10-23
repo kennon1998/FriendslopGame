@@ -69,7 +69,6 @@ namespace Friendslop.UI
             AddBackground(lobbyPanel, lobbyBackgroundResource, lobbyBackgroundAspect);
             CreateNameInput();
             PauseMenu.Ensure(); // Esc menu works from the first screen onward
-            DeathScreen.Ensure();
             ShopUI.Ensure();
             CoinHud.Ensure();
             Audio.MusicPlayer.Ensure();
