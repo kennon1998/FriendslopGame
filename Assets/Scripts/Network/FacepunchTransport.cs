@@ -110,8 +110,12 @@ namespace Friendslop.Network
             try
             {
                 if (LogLevel <= LogLevel.Developer) Debug.Log("[Friendslop] Steam transport: shutting down");
-                connectionManager?.Close();
-                socketManager?.Close();
+                // Quitting the game shuts Steam down first, and Steam already closed everything then
+                if (SteamClient.IsValid)
+                {
+                    connectionManager?.Close();
+                    socketManager?.Close();
+                }
                 connectionManager = null;
                 socketManager = null;
                 // Steam itself keeps running (SteamManager): only this game's connections close
