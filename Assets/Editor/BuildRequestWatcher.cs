@@ -6,6 +6,7 @@ using UnityEngine;
 // the editor locks the project). Write one word to Builds/build-request.txt:
 //   perftest  -> Friendslop > Build Perf Test (Development)
 //   windows   -> Friendslop > Build Windows
+//   portrait  -> Friendslop > Cat Portrait (close-ups of the cat to Builds/portrait-*.png)
 // The editor picks up script changes first, then builds, and writes the outcome to
 // Builds/build-result.txt. Checked every couple of seconds; skipped while in Play mode.
 [InitializeOnLoad]
@@ -53,6 +54,7 @@ public static class BuildRequestWatcher
         {
             case "perftest": ok = BuildScript.BuildPerfTestResult(); break;
             case "windows": ok = BuildScript.BuildWindowsResult(); break;
+            case "portrait": ok = CatPortrait.Render(); break;
             default:
                 File.WriteAllText(ResultPath, $"failed {System.DateTime.Now:HH:mm:ss}: unknown build \"{what}\"");
                 return;

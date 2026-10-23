@@ -209,3 +209,5 @@ Commit hashes in brackets link each entry to git history.
 - Ollie is the regular German Shepherd again (the pack's own coat and face, no outline); the spotted coat and face reshape are gone [ed6185d]
 - Cat mouth redone: a short line down from the nose into a curvy ":3" lip, with a smaller ink-rimmed open mouth, pink tongue and two fangs under it [e8ee011]
 - Shovel about 15% longer (blade further out, grip end further back; the cat still holds it at the same spot) [e8ee011]
+- Cat face fixed: the nose and mouth sit up on the front of the face instead of at the snout tip (the mouth used to hang below the chin), the mouth is bigger, and the big white patch under the eyes is now two white cheek pads around the mouth plus the chin [06adfe2]
+- Friendslop > Cat Portrait (or "portrait" in Builds/build-request.txt) renders close-ups of a cat to Builds/portrait-*.png [06adfe2]
