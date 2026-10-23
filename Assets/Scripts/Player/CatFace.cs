@@ -38,24 +38,31 @@ namespace Friendslop.Player
             var nose = a.noseTip + Vector3.forward * 0.006f;
             ProceduralPrimitives.Part(holder, PrimitiveType.Sphere, new Color(0.95f, 0.45f, 0.55f), ProceduralPrimitives.Look.Plain,
                 nose, Vector3.zero, new Vector3(r * 0.2f, r * 0.13f, r * 0.12f));
-            // Mouth: a bold "w" under the nose, and below it an open mouth (dark, a pink tongue, two
-            // little fangs) that the shovel handle sits in. Dark on the white muzzle so it reads.
+            // Mouth: a short line down from the nose into a curvy ":3" upper lip (two round bowls),
+            // and under it a small open mouth (ink rim, dark inside, pink tongue) that the shovel
+            // handle sits in. Two little fangs hang from the bottoms of the bowls.
             face.mouth = new GameObject("Mouth").transform;
             face.mouth.SetParent(holder, false);
-            var mouthAt = a.FaceSurface(a.headCenter.x, nose.y - r * 0.2f);
+            var mouthAt = a.FaceSurface(a.headCenter.x, nose.y - r * 0.14f);
             face.mouth.localPosition = new Vector3(a.headCenter.x, mouthAt.y, Mathf.Max(mouthAt.z, nose.z - r * 0.1f) + 0.004f);
             var ink = CartoonOutline.Ink;
+            float line = r * 0.045f, lipZ = r * 0.05f;
+            ProceduralPrimitives.Part(face.mouth, PrimitiveType.Cube, ink, ProceduralPrimitives.Look.Plain,
+                new Vector3(0f, r * 0.045f, lipZ), Vector3.zero, new Vector3(line, r * 0.1f, line));
             for (int side = -1; side <= 1; side += 2)
-                ProceduralPrimitives.Part(face.mouth, PrimitiveType.Cube, ink, ProceduralPrimitives.Look.Plain,
-                    new Vector3(side * r * 0.1f, 0f, 0f), new Vector3(0f, 0f, side * 28f), new Vector3(r * 0.22f, r * 0.06f, r * 0.04f));
-            var open = new Vector3(0f, -r * 0.17f, -r * 0.02f);
-            ProceduralPrimitives.Part(face.mouth, PrimitiveType.Sphere, new Color(0.25f, 0.06f, 0.08f), ProceduralPrimitives.Look.Plain,
-                open, Vector3.zero, new Vector3(r * 0.44f, r * 0.27f, r * 0.1f));
-            ProceduralPrimitives.Part(face.mouth, PrimitiveType.Sphere, new Color(0.95f, 0.45f, 0.5f), ProceduralPrimitives.Look.Plain,
-                open + new Vector3(0f, -r * 0.07f, r * 0.025f), Vector3.zero, new Vector3(r * 0.26f, r * 0.1f, r * 0.07f));
-            for (int side = -1; side <= 1; side += 2)
+                LipBowl(face.mouth, ink, new Vector3(side * r * 0.1f, 0f, lipZ), r * 0.1f, line);
+
+            var open = new Vector3(0f, -r * 0.19f, 0f);
+            ProceduralPrimitives.Part(face.mouth, PrimitiveType.Sphere, ink, ProceduralPrimitives.Look.Plain,
+                open, Vector3.zero, new Vector3(r * 0.34f, r * 0.26f, r * 0.06f));
+            ProceduralPrimitives.Part(face.mouth, PrimitiveType.Sphere, new Color(0.3f, 0.06f, 0.1f), ProceduralPrimitives.Look.Plain,
+                open + new Vector3(0f, 0f, r * 0.015f), Vector3.zero, new Vector3(r * 0.27f, r * 0.2f, r * 0.06f));
+            ProceduralPrimitives.Part(face.mouth, PrimitiveType.Sphere, new Color(0.98f, 0.5f, 0.58f), ProceduralPrimitives.Look.Plain,
+                open + new Vector3(0f, -r * 0.055f, r * 0.03f), Vector3.zero, new Vector3(r * 0.19f, r * 0.09f, r * 0.05f));
+            for (int side = -1; side <= 1; side += 2) // small diamonds tucked up under the bowls
                 ProceduralPrimitives.Part(face.mouth, PrimitiveType.Cube, Color.white, ProceduralPrimitives.Look.Plain,
-                    open + new Vector3(side * r * 0.1f, r * 0.08f, r * 0.045f), new Vector3(0f, 0f, 45f), Vector3.one * r * 0.065f);
+                    new Vector3(side * r * 0.09f, -r * 0.135f, r * 0.035f), new Vector3(0f, 0f, 45f),
+                    new Vector3(r * 0.05f, r * 0.05f, r * 0.02f));
 
             // Whiskers: three thin dark lines fanning out from each side of the muzzle
             for (int side = -1; side <= 1; side += 2)
@@ -71,6 +78,22 @@ namespace Friendslop.Player
             }
 
             face.nextBlinkAt = Time.time + Random.Range(1f, 4f);
+        }
+
+        // Half a ring hanging below `center` (one bowl of the ":3"), as short overlapping ink bars
+        private static void LipBowl(Transform parent, Color ink, Vector3 center, float radius, float thickness)
+        {
+            const int segments = 6;
+            for (int i = 0; i < segments; i++)
+            {
+                float a0 = Mathf.PI + Mathf.PI * i / segments, a1 = Mathf.PI + Mathf.PI * (i + 1) / segments;
+                var p0 = new Vector3(Mathf.Cos(a0), Mathf.Sin(a0), 0f) * radius;
+                var p1 = new Vector3(Mathf.Cos(a1), Mathf.Sin(a1), 0f) * radius;
+                var d = p1 - p0;
+                ProceduralPrimitives.Part(parent, PrimitiveType.Cube, ink, ProceduralPrimitives.Look.Plain,
+                    center + (p0 + p1) * 0.5f, new Vector3(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg),
+                    new Vector3(d.magnitude + thickness * 0.6f, thickness, thickness));
+            }
         }
 
         // A dark rim, white, a big dark pupil looking slightly inward, and a shine

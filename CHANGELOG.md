@@ -207,3 +207,5 @@ Commit hashes in brackets link each entry to git history.
 - Ollie: no more brown flecks, a rounder bigger head with a shorter snout and bigger ears, and the same outline as the cats [4bde82a]
 - The shop is now Ollie's Shovels: the cafe furniture repainted (red counter, mustard table, navy shelves, pale blue walls with navy trim), an OLLIE'S SHOVELS sign on the counter, a DIG DEALS chalkboard, a WIPE YOUR PAWS mat, a rack of our shovels, crates of arena blocks and a dirt pile with a shovel in it instead of the coffee machine [4bde82a]
 - Ollie is the regular German Shepherd again (the pack's own coat and face, no outline); the spotted coat and face reshape are gone [ed6185d]
+- Cat mouth redone: a short line down from the nose into a curvy ":3" lip, with a smaller ink-rimmed open mouth, pink tongue and two fangs under it [e8ee011]
+- Shovel about 15% longer (blade further out, grip end further back; the cat still holds it at the same spot) [e8ee011]
