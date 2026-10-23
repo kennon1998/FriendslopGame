@@ -3,9 +3,10 @@ using UnityEngine;
 
 namespace Friendslop.Player
 {
-    // Our cat's build: a bigger head and ears, big paws and a fluffier tail than the source model,
-    // by scaling bones (uniform scales only, so the animations still fit). Re-applied after
-    // animation every frame in case a clip keys bone scale.
+    // Reshapes a rigged model by scaling bones, re-applied after animation every frame in case a
+    // clip keys bone scale. Our cat's build: a bigger head and ears, big paws and a fluffier tail
+    // than the source model (uniform scales, so the animations still fit). Ollie the shopkeeper
+    // uses it too (ShopAssets.OllieBuild).
     public class CatProportions : MonoBehaviour
     {
         // Bone name (contains) -> scale. A bone's scale also scales everything under it, so the
@@ -23,13 +24,21 @@ namespace Friendslop.Player
 
         public static void Apply(Transform model)
         {
+            var list = new (string, Vector3)[Build.Length];
+            for (int i = 0; i < Build.Length; i++) list[i] = (Build[i].bone, Vector3.one * Build[i].scale);
+            Apply(model, list);
+        }
+
+        // Per-axis scales, in each bone's own axes
+        public static void Apply(Transform model, (string bone, Vector3 scale)[] build)
+        {
             var p = model.gameObject.GetComponent<CatProportions>() ?? model.gameObject.AddComponent<CatProportions>();
             p.applied.Clear();
-            foreach (var (name, s) in Build)
+            foreach (var (name, s) in build)
             {
                 var bone = ShovelModelGenerator.FindBone(model, name);
                 if (bone == null) continue;
-                var scale = bone.localScale * s;
+                var scale = Vector3.Scale(bone.localScale, s);
                 p.applied.Add((bone, scale));
                 bone.localScale = scale;
             }

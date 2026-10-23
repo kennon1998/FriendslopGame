@@ -106,6 +106,19 @@ namespace Friendslop.Game
                     cam.transform.LookAt(b.center);
                     Shoot(cam, rt, System.IO.Path.Combine(folder, $"catshot_dog_{name}.png"));
                 }
+                Destroy(holder.gameObject);
+
+                // The shop room as the shop camera sees it, then wider and from the side
+                var stageShop = UI.ShopStage.Ensure();
+                stageShop.Show(null);
+                yield return new WaitForSeconds(0.8f); // Ollie is sized and the back of the room built
+                cam.cullingMask = ~(1 << Layer);
+                stageShop.ApplyCamera(cam.transform, cam);
+                Shoot(cam, rt, System.IO.Path.Combine(folder, "catshot_shop.png"));
+                cam.transform.position += cam.transform.forward * -2.5f + Vector3.up * 0.8f;
+                cam.fieldOfView = 70f;
+                Shoot(cam, rt, System.IO.Path.Combine(folder, "catshot_shop_wide.png"));
+                stageShop.Hide();
             }
 
             Debug.Log($"[Friendslop] Cat shots written to {folder}");

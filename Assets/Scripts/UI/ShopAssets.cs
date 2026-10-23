@@ -54,6 +54,16 @@ namespace Friendslop.UI
 
         // ===================== Ollie =====================
 
+        // Ollie's face, cartoonier than the pack's German Shepherd: a rounder, bigger head with a
+        // shorter snout (the head bone runs along its y), bigger ears, a smaller jaw.
+        public static readonly (string bone, Vector3 scale)[] OllieBuild =
+        {
+            ("spine.011", new Vector3(1.18f, 0.84f, 1.18f)),
+            ("AustralianShepherd_ear01.L", Vector3.one * 1.15f), ("AustralianShepherd_ear01.R", Vector3.one * 1.15f),
+            ("Border-collie_ear01.L", Vector3.one * 1.15f), ("Border-collie_ear01.R", Vector3.one * 1.15f),
+            ("jaw", Vector3.one * 0.9f),
+        };
+
         // Ollie under `parent`, ready to place: no colliders, Built-in materials, animator on idle,
         // facing the parent's -Z (toward a camera looking down +Z). Size him a frame later with
         // WorldBounds: skinned meshes only report real bounds once they've been drawn.
@@ -63,6 +73,7 @@ namespace Friendslop.UI
             go.name = "Ollie";
             foreach (var c in go.GetComponentsInChildren<Collider>()) DestroyImmediate(c);
             FixDogMaterials(go);
+            Player.CatProportions.Apply(go.transform, OllieBuild);
 
             animator = go.GetComponentInChildren<Animator>();
             if (animator == null) animator = go.AddComponent<Animator>();
@@ -118,6 +129,7 @@ namespace Friendslop.UI
                 }
                 r.sharedMaterials = mats;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                if (r is SkinnedMeshRenderer) Player.CartoonOutline.Add(r, 0.02f); // the same dark rim as the cats
             }
         }
 

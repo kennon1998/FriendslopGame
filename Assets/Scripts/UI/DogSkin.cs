@@ -47,8 +47,9 @@ namespace Friendslop.UI
                 // Kept from the original: the eyes themselves, red / pink (tongue, mouth), and only the
                 // blackest bits (nose, pupils, paw pads); anything in between turned his face grubby
                 bool eye = (uv - PatchedEye).sqrMagnitude < EyeRadius * EyeRadius || (uv - OtherEye).sqrMagnitude < EyeRadius * EyeRadius;
-                bool red = src.r > 0.35f && src.r > src.g * 2.1f && src.r > src.b * 1.8f; // tongue red, not tan fur
-                if (eye || red || lum < 0.1f) { pixels[i] = Keep(src, eye ? 1f : 0.7f); continue; }
+                bool red = src.r > 0.5f && src.r > src.g * 2.4f && src.r > src.b * 2.2f; // tongue red, not tan fur
+                if (eye || red) { pixels[i] = Keep(src, 1f); continue; }
+                if (lum < 0.1f) { pixels[i] = Keep(Black, 1f, src.a); continue; } // black, not the original's dark brown
 
                 // Fur grain from the original, as a light wobble in brightness
                 float grain = Mathf.Clamp(0.86f + (lum - 0.45f) * 0.45f, 0.72f, 1.02f);
@@ -67,6 +68,7 @@ namespace Friendslop.UI
         }
 
         private static Color Keep(Color src, float k) => new Color(src.r * k, src.g * k, src.b * k, src.a);
+        private static Color Keep(Color c, float k, float alpha) => new Color(c.r * k, c.g * k, c.b * k, alpha);
 
         // Which texels are spots: each triangle is painted into the texture and every texel tests its
         // 3D spot against a scatter of round spots (one per grid cell, some cells left empty)
