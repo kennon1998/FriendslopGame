@@ -201,3 +201,4 @@ Commit hashes in brackets link each entry to git history.
 - Friendslop > Cat Portrait (or "portrait" in Builds/build-request.txt) renders close-ups of a cat to Builds/portrait-*.png [06adfe2]
 - Cat mouth is now 3D and actually holds the shovel: two puffy white ":3" lip pads over the handle, a round chin under it, two fangs biting down and a dark slot of mouth around it, placed where the handle crosses the face and tilted along it [594a680]
 - 3D cat mouth reverted: back to the flat ":3" mouth from the face fix [d2e7b5d]
+- Leaving a game (pause menu LEAVE / END GAME, or the host dropping) goes back to the main menu with the Store, instead of the old join screen; the reason shows there [f9b0cf5]
