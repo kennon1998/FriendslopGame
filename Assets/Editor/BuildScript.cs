@@ -6,16 +6,22 @@ using UnityEngine;
 public static class BuildScript
 {
     const string DefaultScene = "Assets/Scenes/SpleefArena.unity";
+    const string WindowsPath = "Builds/Windows/FriendslopSpleef.exe";
+    const string PerfTestPath = "Builds/PerfTest/FriendslopSpleef.exe";
 
     [MenuItem("Friendslop/Build Windows")]
-    public static void BuildWindows() => Build("Builds/Windows/FriendslopSpleef.exe", BuildOptions.None);
+    public static void BuildWindows() => Build(WindowsPath);
 
     // A development build, so the -perftest run can time each part of the frame. Run it with:
     //   Builds\PerfTest\FriendslopSpleef.exe -perftest 60
     [MenuItem("Friendslop/Build Perf Test (Development)")]
-    public static void BuildPerfTest() => Build("Builds/PerfTest/FriendslopSpleef.exe", BuildOptions.Development);
+    public static void BuildPerfTest() => Build(PerfTestPath, BuildOptions.Development);
 
-    private static void Build(string path, BuildOptions buildOptions)
+    // For BuildRequestWatcher: true if the build succeeded
+    public static bool BuildWindowsResult() => Build(WindowsPath);
+    public static bool BuildPerfTestResult() => Build(PerfTestPath, BuildOptions.Development);
+
+    static bool Build(string path, BuildOptions buildOptions = BuildOptions.None)
     {
         string[] scenes = EditorBuildSettings.scenes
             .Where(s => s.enabled)
@@ -39,12 +45,12 @@ public static class BuildScript
         if (summary.result == BuildResult.Succeeded)
         {
             Debug.Log($"[Friendslop] Build succeeded: {summary.outputPath} ({summary.totalSize / (1024 * 1024)} MB)");
+            return true;
         }
-        else
-        {
-            Debug.LogError($"[Friendslop] Build failed: {summary.result}, {summary.totalErrors} errors");
-            if (Application.isBatchMode)
-                EditorApplication.Exit(1);
-        }
+
+        Debug.LogError($"[Friendslop] Build failed: {summary.result}, {summary.totalErrors} errors");
+        if (Application.isBatchMode)
+            EditorApplication.Exit(1);
+        return false;
     }
 }
