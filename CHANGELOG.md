@@ -165,3 +165,7 @@ Commit hashes in brackets link each entry to git history.
 - All bot difficulties put not falling first: they watch for holes and step off crumbling floor ~90% of the time (Hard always), and dodge diggers more [b454787]
 - Easy bots mostly wander and only dig at you now and then; Normal bots hunt the nearest cat and dig at them almost every chance; Hard bots lock onto one cat, ignore far-off orbs, and almost always dig down after a cat that dropped a floor [b454787]
 - Removed the fake "crypto miner" prank screen at match end; it could pass for real malware on Steam. The match goes straight to the winner banner [b128bbd]
+
+### Jump fix
+- Jumps no longer get eaten when your cat's middle hangs over a hole or a block edge: the ground check is a sphere nearly as wide as the body instead of one ray from its center [ef2f263]
+- A jump press that never turns into a jump writes "[Friendslop] Jump press missed" with the reason to Player.log, for tracking down "my jump didn't work" [ef2f263]
