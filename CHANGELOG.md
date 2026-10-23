@@ -183,3 +183,5 @@ Commit hashes in brackets link each entry to git history.
 - The perf test now also switches each kind of script off in turn and reports what it costs; the open editor builds on request from Builds/build-request.txt (BuildRequestWatcher) [866a439]
 - Rendering ~4x faster: the main camera uses deferred rendering, which handles the arena's ~2000 blocks and ~50 lamps far better than forward rendering. Perf test, same conditions (uncapped, profiler on): average 108 -> 436 FPS, slowest 1% of frames 51 -> 152 FPS, 3D drawing ~6 ms -> 1.3 ms a frame. Deferred has no MSAA, so edges can look a touch sharper [8f4dbc3]
 - The perf test runs uncapped, flips each change off/on every second to cancel the round's natural drift, and has a lighting/rendering-only mode (-perfrender) [10039e3]
+- V-Sync is off by default (players who turned it on keep it) [6447be0]
+- Main menu: STORE and SETTINGS are full-width buttons again, one per row (the buttons are slightly shorter so all six fit) [6447be0]
