@@ -70,6 +70,15 @@ namespace Friendslop.Player
                 if (fall.y < 0f || !canJump) rb.linearVelocity = new Vector3(fall.x, 0f, fall.z);
                 rb.AddForce(Vector3.up * jumpForce, ForceMode.Impulse);
             }
+
+            // A press that ran out its buffer without jumping: log why, so "my jump didn't work"
+            // reports can be checked against Player.log
+            if (!IsBot && !IsGhost && jumpPressedAt > 0f && Time.time - jumpPressedAt > JumpBufferSeconds)
+            {
+                Debug.Log($"[Friendslop] Jump press missed: grounded={isGrounded}, {Time.time - lastGroundedAt:F2}s since ground, " +
+                          $"{Time.time - lastJumpAt:F2}s since last jump, slope={slippery != null}, stunned={IsStunned}, ghost={IsGhost}, airJumps={airJumpsLeft}");
+                jumpPressedAt = -100f;
+            }
         }
 
         private const float CoyoteSeconds = 0.12f, JumpBufferSeconds = 0.12f;
@@ -129,10 +138,14 @@ namespace Friendslop.Player
             }
         }
 
+        // A sphere nearly as wide as the body, not a single ray from its center: a ray missed the
+        // floor whenever the center hung over a dug hole or a block edge, and the jump was eaten.
+        // (The cast starts inside our own capsule, and casts ignore colliders they start inside.)
         private void CheckGrounded()
         {
             bool wasGrounded = isGrounded;
-            isGrounded = Physics.Raycast(transform.position + Vector3.up * 0.1f, Vector3.down, 0.3f,
+            float probe = bodyRadius * 0.9f;
+            isGrounded = Physics.SphereCast(transform.position + Vector3.up * (probe + 0.1f), probe, Vector3.down, out _, 0.3f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && slippery == null; // no jumping back up a slope
 
             if (!wasGrounded && isGrounded && shovelType != null && !HasFeatherFall)

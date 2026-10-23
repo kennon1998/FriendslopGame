@@ -174,3 +174,6 @@ Commit hashes in brackets link each entry to git history.
 - Third-party licenses (Facepunch.Steamworks, Facepunch Transport) ship next to the exe as ThirdPartyNotices.txt [c1696c4]
 - Less lag for joiners over the Steam relay: messages go out immediately instead of waiting on Steam's send buffering, the receive side takes up to 256 messages a frame instead of 32, and Netcode gets the real Steam ping [4015700]
 - Known limit while on test App ID 480: accepting an invite with the game closed launches Spacewar, not this game. Start the game first, then accept. Fixed by getting our own App ID
+### Jump fix
+- Jumps no longer get eaten when your cat's middle hangs over a hole or a block edge: the ground check is a sphere nearly as wide as the body instead of one ray from its center [ef2f263]
+- A jump press that never turns into a jump writes "[Friendslop] Jump press missed" with the reason to Player.log, for tracking down "my jump didn't work" [ef2f263]
