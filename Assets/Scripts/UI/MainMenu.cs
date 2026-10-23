@@ -233,9 +233,11 @@ namespace Friendslop.UI
             float y = Screen.height * 0.41f;
 
             nameDraft ??= Game.PlayerProfile.LocalName;
-            GUI.Label(new Rect(x, y, w, 34f * s), "YOUR NAME", small);
+            GUI.Label(new Rect(x, y, w, 34f * s), Game.PlayerProfile.UsesSteamName ? "PLAYING AS" : "YOUR NAME", small);
             y += 36f * s;
-            nameDraft = GUI.TextField(new Rect(x, y, w, 56f * s), nameDraft, Game.PlayerProfile.MaxNameLength, field);
+            // With Steam it's your Steam name, shown not typed
+            if (Game.PlayerProfile.UsesSteamName) GUI.Label(new Rect(x, y, w, 56f * s), Game.PlayerProfile.LocalName, field);
+            else nameDraft = GUI.TextField(new Rect(x, y, w, 56f * s), nameDraft, Game.PlayerProfile.MaxNameLength, field);
             y += 56f * s + 6f * s;
             GUI.Label(new Rect(x - 200f * s, y, w + 400f * s, 34f * s), error, errorStyle);
             y += 38f * s;
@@ -310,6 +312,8 @@ namespace Friendslop.UI
         // The name is required to host or join (the same rules as the old join screen)
         private bool SaveName()
         {
+            // Steam name: nothing to type or check here (the host still filters every name)
+            if (Game.PlayerProfile.UsesSteamName) { error = ""; return true; }
             string name = Game.PlayerProfile.Sanitize(nameDraft);
             if (string.IsNullOrEmpty(name)) { error = $"Enter a name first (up to {Game.PlayerProfile.MaxNameLength} characters)"; return false; }
             if (!Game.NameFilter.IsAllowed(name)) { error = "That name isn't allowed. Pick a different one."; return false; }

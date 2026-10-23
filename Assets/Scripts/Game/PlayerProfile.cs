@@ -2,8 +2,8 @@ using UnityEngine;
 
 namespace Friendslop.Game
 {
-    // The local player's chosen name, remembered between launches. Before they've picked one,
-    // it starts as their Steam name (when Steam is running).
+    // The local player's name. With Steam running it's always their Steam name (no name box);
+    // without Steam, the name they typed, remembered between launches.
     public static class PlayerProfile
     {
         public const int MaxNameLength = 10;
@@ -11,10 +11,13 @@ namespace Friendslop.Game
 
         private static string localName;
 
+        public static bool UsesSteamName => Network.SteamManager.IsReady && Sanitize(Network.SteamManager.SteamName) != "";
+
         public static string LocalName
         {
             get
             {
+                if (UsesSteamName) return Sanitize(Network.SteamManager.SteamName);
                 if (localName == null)
                     localName = Sanitize(PlayerPrefs.GetString(PrefsKey, ""));
                 // Not saved: the Steam name is only a suggestion (the name screen still checks it)
