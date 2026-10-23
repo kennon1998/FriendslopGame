@@ -7,29 +7,31 @@ namespace Friendslop.Player
     // Puts a cat's cosmetics on its model (ShovelModelGenerator calls this after building the cat,
     // in the arena and on the lobby / store previews). Hats and capes are built from primitives in
     // model units (the body is 2 units tall) and hang on the rig's bones, so they follow the walk.
-    // Finishes change the fur instead: see FurTint / FinishMetallic, used while the cat is colored.
+    // Where they go comes from CatAnatomy (the measured mesh). Finishes change the fur instead: see
+    // FurTint / FinishMetallic, used while the cat is colored.
     public static class CosmeticModels
     {
-        // modelTopY: the top of the model (ear tips) in modelRoot space
-        public static void Dress(Transform modelRoot, Transform model, Cosmetics.Look look, float modelTopY)
+        public static void Dress(CatAnatomy a, Cosmetics.Look look)
         {
-            var hat = look.Hat;
-            var head = hat != null ? ShovelModelGenerator.FindBone(model, "head") : null;
-            if (head != null)
-            {
-                // Hat offset: from the top of the head, straight above the head bone
-                Vector3 headLocal = modelRoot.InverseTransformPoint(head.position);
-                var top = modelRoot.TransformPoint(new Vector3(headLocal.x, modelTopY, headLocal.z) + hat.offset);
-                BuildHat(Holder(modelRoot, head, top, hat.scale, "Hat"), hat);
-            }
+            if (a == null) return;
+            var root = a.modelRoot;
 
+            // Hat offset: from the top of the skull, between the ears
+            var hat = look.Hat;
+            if (hat != null && a.head != null)
+                BuildHat(Holder(root, a.head, root.TransformPoint(a.headTop + hat.offset), root.rotation, hat.scale, "Hat"), hat);
+
+            // Cape offset: from the top of the back over the shoulders. The cat is on all fours, so
+            // the cape lies along its back toward the tail and lifts as it runs (CapeSway).
             var cape = look.Cape;
-            var back = cape != null ? ShovelModelGenerator.FindBone(model, "back.004") ?? ShovelModelGenerator.FindBone(model, "back") : null;
-            if (back != null)
+            var bone = a.upperBack ?? a.neck ?? a.head;
+            if (cape != null && bone != null)
             {
-                // Cape offset: from the upper spine bone (between the shoulders)
-                var at = back.position + modelRoot.TransformVector(cape.offset);
-                BuildCape(Holder(modelRoot, back, at, cape.scale, "Cape"), cape);
+                Vector3 along = a.shoulderTop - a.hipTop; // back to front, following the slope of the back
+                if (along.sqrMagnitude < 0.0001f) along = Vector3.forward;
+                var facing = root.rotation * Quaternion.LookRotation(along.normalized, Vector3.up);
+                var holder = Holder(root, bone, root.TransformPoint(a.shoulderTop + cape.offset), facing, cape.scale, "Cape");
+                BuildCape(holder, cape, along.magnitude, a.headRadius);
             }
         }
 
@@ -40,12 +42,12 @@ namespace Friendslop.Player
         // Multiplies the whole texture, so the white patches pick up a little of the finish too
         public static Color FinishWash(CosmeticItem finish) => finish != null ? Color.Lerp(Color.white, finish.color, 0.35f) : Color.white;
 
-        // An upright holder on the bone at `position`, sized in model units whatever the bone's scale
-        private static Transform Holder(Transform modelRoot, Transform bone, Vector3 position, float scale, string name)
+        // A holder on the bone at `position`, sized in model units whatever the bone's scale
+        private static Transform Holder(Transform modelRoot, Transform bone, Vector3 position, Quaternion rotation, float scale, string name)
         {
             var holder = new GameObject(name).transform;
             holder.SetParent(bone, false);
-            holder.SetPositionAndRotation(position, modelRoot.rotation);
+            holder.SetPositionAndRotation(position, rotation);
             float boneScale = Mathf.Max(0.0001f, bone.lossyScale.x);
             holder.localScale = Vector3.one * scale * modelRoot.lossyScale.x / boneScale;
             return holder;
@@ -79,16 +81,22 @@ namespace Friendslop.Player
                 Vector3.forward * 0.142f, Vector3.zero, new Vector3(0.045f, 0.045f, 0.02f));
         }
 
-        // Hinged at the shoulders; CapeSway swings it back as the cat moves
-        private static void BuildCape(Transform holder, CosmeticItem item)
+        // Tied at the shoulders, lying along the back (the holder faces the head), draping a little
+        // over each side; CapeSway lifts the back end as the cat runs
+        private static void BuildCape(Transform holder, CosmeticItem item, float backLength, float headRadius)
         {
             var pivot = new GameObject("CapePivot").transform;
             pivot.SetParent(holder, false);
+            float length = backLength * 1.05f, width = headRadius * 1.3f;
             ProceduralPrimitives.Part(pivot, PrimitiveType.Cube, item.color, ProceduralPrimitives.Look.Plain,
-                new Vector3(0f, -0.3f, 0f), Vector3.zero, new Vector3(0.4f, 0.6f, 0.015f), shadows: true);
-            // A darker collar along the top edge
+                new Vector3(0f, 0f, -length / 2f), Vector3.zero, new Vector3(width, 0.015f, length), shadows: true);
+            for (int side = -1; side <= 1; side += 2)
+                ProceduralPrimitives.Part(pivot, PrimitiveType.Cube, item.color * 0.9f, ProceduralPrimitives.Look.Plain,
+                    new Vector3(side * (width / 2f + 0.02f), -0.04f, -length * 0.5f), new Vector3(0f, 0f, side * -78f),
+                    new Vector3(0.09f, 0.012f, length * 0.8f), shadows: true);
+            // A darker collar at the neck
             ProceduralPrimitives.Part(pivot, PrimitiveType.Cube, item.color * 0.6f, ProceduralPrimitives.Look.Plain,
-                new Vector3(0f, -0.01f, 0.005f), Vector3.zero, new Vector3(0.43f, 0.04f, 0.03f));
+                new Vector3(0f, 0.01f, 0f), Vector3.zero, new Vector3(width * 1.08f, 0.035f, 0.05f));
             pivot.gameObject.AddComponent<CapeSway>();
         }
     }

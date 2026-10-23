@@ -144,37 +144,40 @@ namespace Friendslop.Player
                     yaw += -Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
             }
             model.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            CatProportions.Apply(model.transform); // our cat's build: big head and paws (before measuring)
 
             var renderers = model.GetComponentsInChildren<Renderer>();
             if (renderers.Length == 0) return;
+            if (!FitModel(model.transform, renderers, customModelHeight)) return;
 
-            // Per-player color: same cat, different coat. Only the orange fur changes (CatSkins);
-            // white patches, paws and eyes stay. Matte, like felt. Instanced materials so players
-            // don't share. Falls back to tinting everything if the texture can't be read.
-            // A finish cosmetic (Golden) replaces the color and makes the fur shiny.
+            // Where the head, back and paws are, measured from the sized mesh
+            var anatomy = CatAnatomy.Measure(modelRoot, model.transform, model.GetComponentInChildren<SkinnedMeshRenderer>(), customModelHeight);
+
+            // Per-player color: our own fur texture (CatFur) in the player's color, matte like
+            // felt. Instanced materials so players don't share. A finish cosmetic (Golden) replaces
+            // the color and makes the fur shiny. Without a measurable rig, the source texture is
+            // recolored instead (CatSkins).
             var finish = look.Finish;
             Color tint = CosmeticModels.FurTint(finish, customModelTint);
-            if (tint != Color.white || finish != null)
+            foreach (var r in renderers)
             {
-                foreach (var r in renderers)
+                var mats = r.materials;
+                foreach (var m in mats)
                 {
-                    var mats = r.materials;
-                    foreach (var m in mats)
-                    {
-                        var skin = m.HasProperty("_MainTex") ? CatSkins.Recolor(m.mainTexture, tint) : null;
-                        if (skin != null) m.mainTexture = skin;
-                        else if (m.HasProperty("_Color")) m.color *= tint;
-                        if (finish != null && m.HasProperty("_Color")) m.color *= CosmeticModels.FinishWash(finish);
-                        if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", CosmeticModels.FinishGloss(finish));
-                        if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", CosmeticModels.FinishMetallic(finish));
-                    }
-                    r.materials = mats;
+                    var skin = anatomy != null ? CatFur.TextureFor(anatomy, tint)
+                        : m.HasProperty("_MainTex") && tint != Color.white ? CatSkins.Recolor(m.mainTexture, tint) : null;
+                    if (skin != null) m.mainTexture = skin;
+                    else if (tint != Color.white && m.HasProperty("_Color")) m.color *= tint;
+                    if (finish != null && m.HasProperty("_Color")) m.color *= CosmeticModels.FinishWash(finish);
+                    if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", CosmeticModels.FinishGloss(finish));
+                    if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", CosmeticModels.FinishMetallic(finish));
                 }
+                r.materials = mats;
             }
 
-            if (!FitModel(model.transform, renderers, customModelHeight)) return;
             AttachHeldShovel(model.transform);
-            CosmeticModels.Dress(modelRoot, model.transform, look, -1f + customModelHeight);
+            CatFace.Build(anatomy);
+            CosmeticModels.Dress(anatomy, look);
         }
 
         // Scales and places a model so its feet are at y = -1, `height` units tall, centered.

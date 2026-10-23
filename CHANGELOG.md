@@ -197,3 +197,6 @@ Commit hashes in brackets link each entry to git history.
 - Main menu: STORE and SETTINGS are full-width buttons again, one per row (the buttons are slightly shorter so all six fit) [6447be0]
 - Steam build: the main menu shows your Steam name as big gold text under PLAYING AS instead of a box that looked like it wanted typing, and the arena join screen's old name box is hidden [1d183bc]
 - Pressing Play with the arena scene open now starts at the main menu like the real game, instead of the arena's old Host / Join screen [e7c111d]
+- Our own cat: same body and animations, but a bigger head and ears, big paws, our own fur painted in code (white muzzle, chest bib and socks, a dark saddle, ringed tail with a white tip, forehead stripe) and a cartoon face built from shapes that blinks and goes wide-eyed when falling. Player colors and Golden recolor it [f33d8b9]
+- The crown sits on the skull and the cape lies along the back (the cat is on all fours), both placed from the measured mesh instead of guessed offsets [f33d8b9]
+- Dev tool: `-catshot` renders the cat from several angles to PNGs next to Player.log [ededa9d]

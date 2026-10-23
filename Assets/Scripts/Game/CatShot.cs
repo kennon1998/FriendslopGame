@@ -58,7 +58,7 @@ namespace Friendslop.Game
             var angles = new (string name, float yaw, float aimY, float distance)[]
             {
                 ("front", 180f, 0.85f, 4.4f), ("threequarter", 215f, 0.85f, 4.4f), ("side", 270f, 0.85f, 4.4f),
-                ("back", 20f, 0.85f, 4.4f), ("face", 180f, 1.3f, 1.7f),
+                ("back", 20f, 0.85f, 4.4f), ("face", 180f, 1.05f, 1.6f),
             };
 
             string folder = Application.persistentDataPath;

@@ -6,6 +6,8 @@ namespace Friendslop.Game
 
     // One thing the store sells. Placement numbers are in the cat model's space (the body is 2
     // units tall, feet at y = -1, facing +Z); CosmeticModels builds the look named by `id`.
+    // Placement: a hat's offset is from the top of the skull, a cape's from the top of the back over
+    // the shoulders (both measured from the cat mesh by CatAnatomy).
     public class CosmeticItem
     {
         public string id;          // saved in the wallet; never rename one that's been sold
@@ -28,7 +30,7 @@ namespace Friendslop.Game
             {
                 id = "crown", name = "Crown", slot = CosmeticSlot.Hat, price = 15,
                 description = "Everyone will know.", color = new Color(1f, 0.78f, 0.2f),
-                offset = new Vector3(0f, -0.08f, 0f), scale = 1f, // just under the ear tips
+                offset = new Vector3(0f, -0.01f, 0f), scale = 1f, // sits on the skull, between the ears
             },
             new CosmeticItem
             {
@@ -39,7 +41,7 @@ namespace Friendslop.Game
             {
                 id = "redcape", name = "Red Cape", slot = CosmeticSlot.Cape, price = 5,
                 description = "Billows when you run.", color = new Color(0.75f, 0.06f, 0.08f),
-                offset = new Vector3(0f, 0.02f, -0.16f), scale = 1f,
+                offset = new Vector3(0f, 0.012f, 0.02f), scale = 1f, // tied just in front of the shoulders
             },
         };
 
