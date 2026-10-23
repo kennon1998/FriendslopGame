@@ -35,6 +35,8 @@ namespace Friendslop.Network
                 SteamClient.Init(AppId, false);
                 IsReady = true;
                 Debug.Log($"[Friendslop] Steam ready: {SteamClient.Name} ({SteamClient.SteamId})");
+                SteamFriends.OnGameLobbyJoinRequested += OnJoinRequested;
+                launchLobby = LobbyFromCommandLine();
             }
             catch (System.Exception e)
             {
@@ -44,15 +46,58 @@ namespace Friendslop.Network
             }
         }
 
+        private void Start()
+        {
+            // Launched by accepting an invite while the game was closed: join once the menu is up
+            if (launchLobby != 0) JoinLobby(launchLobby);
+            launchLobby = 0;
+        }
+
         private void Update()
         {
             if (IsReady) SteamClient.RunCallbacks();
+        }
+
+        // ===== Joining a friend: an accepted invite, or "Join Game" in the Steam friends list =====
+
+        // NetworkSetup.PendingJoin holds this prefix + the lobby ID; LobbyUI joins it on load
+        public const string JoinPrefix = "steam:";
+        private ulong launchLobby;
+
+        private void OnJoinRequested(Steamworks.Data.Lobby lobby, SteamId friend)
+        {
+            Debug.Log($"[Friendslop] Steam join request: lobby {lobby.Id} (friend {friend})");
+            JoinLobby(lobby.Id);
+        }
+
+        // From any menu: (re)load the arena scene, which joins on load like a typed join code.
+        // Already in a game: ignore it (leave from the pause menu first).
+        private static void JoinLobby(ulong lobbyId)
+        {
+            var nm = Unity.Netcode.NetworkManager.Singleton;
+            if (nm != null && nm.IsListening)
+            {
+                Debug.Log("[Friendslop] Already in a game; leave it first to join a friend");
+                return;
+            }
+            NetworkSetup.PendingJoin = JoinPrefix + lobbyId;
+            UI.SceneLoader.Load(UI.SceneLoader.ArenaScene);
+        }
+
+        // Steam starts the game with "+connect_lobby <id>" when an invite is accepted while it's closed
+        private static ulong LobbyFromCommandLine()
+        {
+            string[] args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+                if (args[i] == "+connect_lobby" && ulong.TryParse(args[i + 1], out ulong id)) return id;
+            return 0;
         }
 
         private void OnApplicationQuit()
         {
             if (!IsReady) return;
             IsReady = false;
+            SteamFriends.OnGameLobbyJoinRequested -= OnJoinRequested;
             SteamClient.Shutdown();
         }
 

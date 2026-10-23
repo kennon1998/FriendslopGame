@@ -77,6 +77,7 @@ namespace Friendslop.Network
             leaving = true;
             PendingAutoHost = hostNewLobby;
             PendingMenuMessage = null;
+            LeaveSteamLobby();
 
             if (Session != null)
             {
@@ -95,6 +96,7 @@ namespace Friendslop.Network
         // Fires on every stop: our own leave, the host quitting, or the connection dropping
         private void OnClientStopped(bool wasHost)
         {
+            LeaveSteamLobby();
             if (!leaving)
                 PendingMenuMessage = wasHost ? "The game stopped" : "Disconnected: the host left or the connection dropped";
             Debug.Log($"[Friendslop] Network stopped ({(leaving ? "left" : "disconnected")}); returning to the menu");
@@ -134,6 +136,7 @@ namespace Friendslop.Network
         // Creates a private Relay session and starts this machine as host. Returns the join code.
         public async Task<string> HostOnlineAsync()
         {
+            UseTransport(steam: false);
             await EnsureServicesAsync();
             var options = new SessionOptions { MaxPlayers = maxPlayers, IsPrivate = true }.WithRelayNetwork();
             Session = await MultiplayerService.Instance.CreateSessionAsync(options);
@@ -144,6 +147,7 @@ namespace Friendslop.Network
         // Joins a Relay session by code and starts this machine as client
         public async Task JoinOnlineAsync(string joinCode)
         {
+            UseTransport(steam: false);
             await EnsureServicesAsync();
             Session = await MultiplayerService.Instance.JoinSessionByCodeAsync(joinCode.Trim().ToUpperInvariant());
             Debug.Log($"[Friendslop] Joined online session {Session.Code}");
@@ -161,22 +165,113 @@ namespace Friendslop.Network
 
         private async void OnApplicationQuit()
         {
+            LeaveSteamLobby();
             if (Session != null)
             {
                 try { await Session.LeaveAsync(); } catch { /* quitting anyway */ }
             }
         }
 
+        // ===== Online play through Steam (friends-only lobby + Steam relay, invite to join) =====
+
+        // Every game on the shared test App ID (480) shares one lobby pool: this tag marks ours,
+        // and joining checks for it. The version part keeps mismatched builds apart.
+        const string LobbyGameKey = "game";
+        const string LobbyGameValue = "friendslop-spleef-1";
+
+        public Steamworks.Data.Lobby? SteamLobby { get; private set; }
+        public bool InSteamLobby => SteamLobby.HasValue;
+
+        // Netcode talks through UnityTransport (Relay, IP) or the Steam relay; pick before starting
+        private void UseTransport(bool steam)
+        {
+            var nm = NetworkManager.Singleton;
+            if (steam)
+            {
+                var facepunch = nm.GetComponent<FacepunchTransport>();
+                if (facepunch == null) facepunch = nm.gameObject.AddComponent<FacepunchTransport>();
+                nm.NetworkConfig.NetworkTransport = facepunch;
+            }
+            else
+            {
+                var unity = nm.GetComponent<UnityTransport>();
+                if (unity != null) nm.NetworkConfig.NetworkTransport = unity;
+            }
+        }
+
+        // Creates a friends-only Steam lobby and starts this machine as host on the Steam relay.
+        // Friends join from an invite or "Join Game" in their Steam friends list.
+        public async Task HostSteamAsync()
+        {
+            if (!SteamManager.IsReady) throw new System.Exception("Steam isn't running");
+            var created = await Steamworks.SteamMatchmaking.CreateLobbyAsync(maxPlayers);
+            if (!created.HasValue) throw new System.Exception("Steam couldn't create a lobby");
+
+            var lobby = created.Value;
+            lobby.SetFriendsOnly();
+            lobby.SetJoinable(true);
+            lobby.SetData(LobbyGameKey, LobbyGameValue);
+            SteamLobby = lobby;
+
+            UseTransport(steam: true);
+            if (!NetworkManager.Singleton.StartHost())
+            {
+                LeaveSteamLobby();
+                throw new System.Exception("couldn't start hosting");
+            }
+            Debug.Log($"[Friendslop] Hosting Steam lobby {lobby.Id}");
+        }
+
+        // Joins a friend's Steam lobby and connects to its owner (the host) over the Steam relay
+        public async Task JoinSteamAsync(ulong lobbyId)
+        {
+            if (!SteamManager.IsReady) throw new System.Exception("Steam isn't running");
+            var lobby = new Steamworks.Data.Lobby(lobbyId);
+            var result = await lobby.Join();
+            if (result != Steamworks.RoomEnter.Success) throw new System.Exception($"Steam said: {result}");
+            SteamLobby = lobby;
+
+            if (lobby.GetData(LobbyGameKey) != LobbyGameValue)
+            {
+                LeaveSteamLobby();
+                throw new System.Exception("that lobby is a different game or version");
+            }
+
+            UseTransport(steam: true);
+            NetworkManager.Singleton.GetComponent<FacepunchTransport>().targetSteamId = lobby.Owner.Id;
+            if (!NetworkManager.Singleton.StartClient())
+            {
+                LeaveSteamLobby();
+                throw new System.Exception("couldn't connect");
+            }
+            Debug.Log($"[Friendslop] Joined Steam lobby {lobby.Id}, connecting to {lobby.Owner.Name}");
+        }
+
+        // Steam's invite window for this lobby (anyone in it can invite)
+        public void OpenSteamInvite()
+        {
+            if (SteamLobby.HasValue) Steamworks.SteamFriends.OpenGameInviteOverlay(SteamLobby.Value.Id);
+        }
+
+        private void LeaveSteamLobby()
+        {
+            if (!SteamLobby.HasValue) return;
+            if (SteamManager.IsReady) SteamLobby.Value.Leave();
+            SteamLobby = null;
+        }
+
         // ===== Direct IP (same network, or port-forwarded) =====
 
         public void StartHost()
         {
+            UseTransport(steam: false);
             NetworkManager.Singleton.StartHost();
             Debug.Log("[Friendslop] Started as Host");
         }
 
         public void StartClient()
         {
+            UseTransport(steam: false);
             NetworkManager.Singleton.StartClient();
             Debug.Log($"[Friendslop] Connecting to {defaultAddress}:{defaultPort}");
         }

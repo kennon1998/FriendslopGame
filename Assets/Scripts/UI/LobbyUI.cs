@@ -100,7 +100,8 @@ namespace Friendslop.UI
             {
                 if (addressInput != null) addressInput.text = Network.NetworkSetup.PendingJoin;
                 SetConnectionControlsVisible(false);
-                SetStatus($"Joining {Network.NetworkSetup.PendingJoin}...");
+                bool steamInvite = Network.NetworkSetup.PendingJoin.StartsWith(Network.SteamManager.JoinPrefix);
+                SetStatus(steamInvite ? "Joining your friend's game..." : $"Joining {Network.NetworkSetup.PendingJoin}...");
                 Network.NetworkSetup.PendingJoin = null;
                 Invoke(nameof(OnJoinClicked), 0.2f); // a failed join brings the boxes back with the reason
             }
@@ -380,13 +381,31 @@ namespace Friendslop.UI
             }
         }
 
-        // Host goes online through Relay and shows a join code. If Unity services aren't set up
-        // (project not linked to Unity Cloud, no internet), it falls back to hosting by IP.
+        // With Steam running, the host opens a friends-only Steam lobby and invites friends.
+        // Otherwise (or if Steam fails) it goes online through Relay and shows a join code. If
+        // Unity services aren't set up either (not linked to Unity Cloud, no internet), it hosts by IP.
         private async void OnHostClicked()
         {
             if (busy || networkSetup == null || !EnsureName()) return;
             busy = true;
             SetStatus("Creating online game...");
+
+            if (Network.SteamManager.IsReady)
+            {
+                try
+                {
+                    await networkSetup.HostSteamAsync();
+                    ShowPanel(lobbyPanel);
+                    ShowSteamInvite();
+                    SetStatus("");
+                    busy = false;
+                    return;
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogWarning($"[Friendslop] Steam hosting failed, using a join code instead: {e.Message}\n{e}");
+                }
+            }
 
             try
             {
@@ -413,6 +432,29 @@ namespace Friendslop.UI
         {
             if (busy || networkSetup == null || !EnsureName()) return;
             string entry = addressInput != null ? addressInput.text.Trim() : "";
+
+            // A Steam invite (SteamManager put the lobby here)
+            if (entry.StartsWith(Network.SteamManager.JoinPrefix)
+                && ulong.TryParse(entry.Substring(Network.SteamManager.JoinPrefix.Length), out ulong lobbyId))
+            {
+                if (addressInput != null) addressInput.text = "";
+                busy = true;
+                SetStatus("Joining your friend's Steam lobby...");
+                try
+                {
+                    await networkSetup.JoinSteamAsync(lobbyId);
+                    ShowClientLobby();
+                    SetStatus("");
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogWarning($"[Friendslop] Steam join failed: {e.Message}\n{e}");
+                    SetConnectionControlsVisible(true);
+                    SetStatus($"Couldn't join the Steam lobby: {e.Message}");
+                }
+                busy = false;
+                return;
+            }
 
             if (Network.NetworkSetup.LooksLikeJoinCode(entry))
             {
@@ -535,7 +577,9 @@ namespace Friendslop.UI
         private void ShowClientLobby()
         {
             ShowPanel(lobbyPanel);
-            if (networkSetup.Session != null)
+            if (networkSetup.InSteamLobby)
+                ShowSteamInvite();
+            else if (networkSetup.Session != null)
                 SetJoinCode($"In game {networkSetup.Session.Code}\n<size=60%>Waiting for the host to start</size>", networkSetup.Session.Code);
             else
                 SetJoinCode("Waiting for the host to start");
@@ -566,10 +610,18 @@ namespace Friendslop.UI
         private Button copyCodeButton;
         private TextMeshProUGUI copyCodeLabel;
         private string copyableCode;
+        private bool inviteButton;
         private float copyLabelResetAt;
 
-        // copyCode is what the Copy button puts on the clipboard; null hides the box and button
-        private void SetJoinCode(string message, string copyCode = null)
+        // In a Steam lobby the box's button opens Steam's invite window instead of copying a code
+        private void ShowSteamInvite()
+        {
+            SetJoinCode("Steam lobby (friends only)\n<size=60%>Invite friends, or they can Join Game from your Steam profile</size>", invite: true);
+        }
+
+        // copyCode is what the Copy button puts on the clipboard; invite makes it an INVITE
+        // button; neither hides the box and button
+        private void SetJoinCode(string message, string copyCode = null, bool invite = false)
         {
             if (lobbyPanel == null) return;
             if (joinCodeText == null)
@@ -581,7 +633,8 @@ namespace Friendslop.UI
 
             joinCodeText.text = message;
             copyableCode = string.IsNullOrEmpty(copyCode) ? null : copyCode;
-            bool showBox = copyableCode != null;
+            inviteButton = invite;
+            bool showBox = copyableCode != null || invite;
             joinCodeText.color = showBox ? CodeTextBrown : Color.white;
             joinCodeBox.gameObject.SetActive(showBox);
             copyCodeButton.gameObject.SetActive(showBox);
@@ -598,7 +651,7 @@ namespace Friendslop.UI
 
             var buttonRect = (RectTransform)copyCodeButton.transform;
             PinTopLeft(buttonRect, center + new Vector2(boxSize.x / 2f + 16f + buttonRect.sizeDelta.x / 2f, 0f));
-            copyCodeLabel.text = "COPY";
+            copyCodeLabel.text = invite ? "INVITE" : "COPY";
         }
 
         private const float JoinCodeMargin = 24f;
@@ -642,6 +695,7 @@ namespace Friendslop.UI
 
         private void OnCopyCodeClicked()
         {
+            if (inviteButton) { networkSetup?.OpenSteamInvite(); return; }
             if (copyableCode == null) return;
             GUIUtility.systemCopyBuffer = copyableCode;
             copyCodeLabel.text = "COPIED!";

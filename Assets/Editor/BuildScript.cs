@@ -14,14 +14,16 @@ public static class BuildScript
     }
 
     // Same game, Steam included (steam branch): Friendslop.Network.SteamManager passes the App ID
-    // to Steam itself, so no steam_appid.txt is needed next to the exe
+    // to Steam itself, so no steam_appid.txt is needed next to the exe. The MIT licenses of the
+    // Steam libraries ship with it (ThirdPartyNotices.txt at the project root).
     [MenuItem("Friendslop/Build Steam")]
     public static void BuildSteam()
     {
-        Build("Builds/Steam/FriendslopSpleef.exe");
+        if (Build("Builds/Steam/FriendslopSpleef.exe"))
+            System.IO.File.Copy("ThirdPartyNotices.txt", "Builds/Steam/ThirdPartyNotices.txt", true);
     }
 
-    static void Build(string path)
+    static bool Build(string path)
     {
         string[] scenes = EditorBuildSettings.scenes
             .Where(s => s.enabled)
@@ -45,12 +47,12 @@ public static class BuildScript
         if (summary.result == BuildResult.Succeeded)
         {
             Debug.Log($"[Friendslop] Build succeeded: {summary.outputPath} ({summary.totalSize / (1024 * 1024)} MB)");
+            return true;
         }
-        else
-        {
-            Debug.LogError($"[Friendslop] Build failed: {summary.result}, {summary.totalErrors} errors");
-            if (Application.isBatchMode)
-                EditorApplication.Exit(1);
-        }
+
+        Debug.LogError($"[Friendslop] Build failed: {summary.result}, {summary.totalErrors} errors");
+        if (Application.isBatchMode)
+            EditorApplication.Exit(1);
+        return false;
     }
 }
