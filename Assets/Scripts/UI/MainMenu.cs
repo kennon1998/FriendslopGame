@@ -236,7 +236,7 @@ namespace Friendslop.UI
             GUI.Label(new Rect(x, y, w, 34f * s), Game.PlayerProfile.UsesSteamName ? "PLAYING AS" : "YOUR NAME", small);
             y += 36f * s;
             // With Steam it's your Steam name, shown not typed
-            if (Game.PlayerProfile.UsesSteamName) GUI.Label(new Rect(x, y, w, 56f * s), Game.PlayerProfile.LocalName, field);
+            if (Game.PlayerProfile.UsesSteamName) GUI.Label(new Rect(x - 100f * s, y, w + 200f * s, 56f * s), Game.PlayerProfile.LocalName, storeCrowns); // big gold text, not a box
             else nameDraft = GUI.TextField(new Rect(x, y, w, 56f * s), nameDraft, Game.PlayerProfile.MaxNameLength, field);
             y += 56f * s + 6f * s;
             GUI.Label(new Rect(x - 200f * s, y, w + 400f * s, 34f * s), error, errorStyle);

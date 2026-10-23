@@ -162,12 +162,14 @@ namespace Friendslop.UI
             nameInput = go.GetComponent<TMP_InputField>();
             nameInput.characterLimit = Game.PlayerProfile.MaxNameLength;
             nameInput.text = Game.PlayerProfile.LocalName;
+            go.SetActive(!Game.PlayerProfile.UsesSteamName); // with Steam your name is your Steam name
             if (nameInput.placeholder is TMP_Text ph)
                 ph.text = $"Your name (max {Game.PlayerProfile.MaxNameLength})";
         }
 
         private bool EnsureName()
         {
+            if (Game.PlayerProfile.UsesSteamName) return true; // the host still filters every name
             string name = Game.PlayerProfile.Sanitize(nameInput != null ? nameInput.text : Game.PlayerProfile.LocalName);
             if (string.IsNullOrEmpty(name))
             {
