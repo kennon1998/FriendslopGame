@@ -194,3 +194,4 @@ Commit hashes in brackets link each entry to git history.
 - Our own cartoon shovel replaces the downloaded one: wooden handle with a wrap in the shovel's color, a D grip, a dark socket, and a chunky blade shaped per shovel type that still changes with tool tier [4bde82a]
 - Ollie: no more brown flecks, a rounder bigger head with a shorter snout and bigger ears, and the same outline as the cats [4bde82a]
 - The shop is now Ollie's Shovels: the cafe furniture repainted (red counter, mustard table, navy shelves, pale blue walls with navy trim), an OLLIE'S SHOVELS sign on the counter, a DIG DEALS chalkboard, a WIPE YOUR PAWS mat, a rack of our shovels, crates of arena blocks and a dirt pile with a shovel in it instead of the coffee machine [4bde82a]
+- Ollie is the regular German Shepherd again (the pack's own coat and face, no outline); the spotted coat and face reshape are gone [ed6185d]
