@@ -201,7 +201,8 @@ CONTROLS & SETTINGS
 ART SOURCES
 -----------
 - Cat: body mesh and animations from Ladymito Free_cat; the fur, face and proportions are
-  our own (CatFur, CatFace, CatProportions). Shopkeeper: RSG Dogs Pack. Cafe: Mnostva Interiors.
+  our own (CatFur, CatFace, CatProportions). Shopkeeper: RSG Dogs Pack German
+  Shepherd body; his white-with-black-spots coat is our own (DogSkin). Cafe: Mnostva Interiors.
 - Tools / weapons: NAS Weapons & Props pack (shovel, bat, pickaxe, hammer, sack,
   golf club, katana).
 - Everything else is procedural primitives built in code (no artists on the team).

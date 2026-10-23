@@ -201,3 +201,4 @@ Commit hashes in brackets link each entry to git history.
 - The crown sits on the skull and the cape lies along the back (the cat is on all fours), both placed from the measured mesh instead of guessed offsets [f33d8b9]
 - Dev tool: `-catshot` renders the cat from several angles to PNGs next to Player.log [ededa9d]
 - Steam build: INVITE opens an in-game list of your online Steam friends (friends already in the game first), each with an INVITE button that sends a normal Steam invite. Steam's overlay window often can't attach to a Unity game (never in the editor, and not when the exe is started outside Steam); a STEAM OVERLAY button still tries it [7adca3b]
+- Ollie the shopkeeper is now white with black spots, black ears and a black patch around one eye, painted in code over the dog pack's German Shepherd (only its fur grain, eyes, tongue, nose and paw pads are kept). The -catshot tool photographs him too [1090a14]

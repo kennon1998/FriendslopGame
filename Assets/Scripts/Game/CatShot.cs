@@ -5,7 +5,7 @@ namespace Friendslop.Game
 {
     // Dev tool: launch with -catshot to render the player cat from several angles (plain, in a
     // color, and dressed up) to catshot_*.png next to Player.log, then quit. For checking changes to
-    // the cat's look and cosmetics without playing a match.
+    // the cat's look and cosmetics without playing a match. Ollie the shopkeeper gets photographed too.
     public class CatShot : MonoBehaviour
     {
         const int Layer = 31; // the preview layer: no other camera draws it
@@ -82,20 +82,47 @@ namespace Friendslop.Game
                     var aim = stage.position + Vector3.up * a.aimY;
                     cam.transform.position = aim + new Vector3(0f, 0.15f * a.distance, -a.distance);
                     cam.transform.LookAt(aim);
-                    cam.Render();
-                    var prev = RenderTexture.active;
-                    RenderTexture.active = rt;
-                    var tex = new Texture2D(Size, Size, TextureFormat.RGB24, false);
-                    tex.ReadPixels(new Rect(0, 0, Size, Size), 0, 0);
-                    tex.Apply();
-                    RenderTexture.active = prev;
-                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, $"catshot_{v.name}_{a.name}.png"), tex.EncodeToPNG());
-                    Destroy(tex);
+                    Shoot(cam, rt, System.IO.Path.Combine(folder, $"catshot_{v.name}_{a.name}.png"));
                 }
                 Destroy(go);
             }
+
+            // Ollie, the shopkeeper (he faces his parent's -Z, toward the camera)
+            var shop = UI.ShopAssets.Load();
+            if (shop != null && shop.dog != null)
+            {
+                var holder = new GameObject("Dog").transform;
+                holder.SetParent(stage, false);
+                var dog = shop.SpawnDog(holder, out _);
+                foreach (var t in dog.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layer;
+                yield return new WaitForSeconds(0.6f);
+                foreach (var (name, yaw) in new[] { ("front", 0f), ("threequarter", 35f), ("side", 90f), ("back", 160f) })
+                {
+                    holder.localRotation = Quaternion.Euler(0f, yaw, 0f);
+                    yield return null;
+                    var b = UI.ShopAssets.WorldBounds(dog.transform);
+                    float d = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z)) * 2.4f;
+                    cam.transform.position = b.center + new Vector3(0f, 0.2f * d, -d);
+                    cam.transform.LookAt(b.center);
+                    Shoot(cam, rt, System.IO.Path.Combine(folder, $"catshot_dog_{name}.png"));
+                }
+            }
+
             Debug.Log($"[Friendslop] Cat shots written to {folder}");
             Application.Quit();
+        }
+
+        private static void Shoot(UnityEngine.Camera cam, RenderTexture rt, string path)
+        {
+            cam.Render();
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(Size, Size, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, Size, Size), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prev;
+            System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
+            Destroy(tex);
         }
     }
 }
