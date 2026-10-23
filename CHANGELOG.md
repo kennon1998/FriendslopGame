@@ -189,3 +189,4 @@ Commit hashes in brackets link each entry to git history.
 - Our own cat: same body and animations, but a bigger head and ears, big paws, our own fur painted in code (white muzzle, chest bib and socks, a dark saddle, ringed tail with a white tip, forehead stripe) and a cartoon face built from shapes that blinks and goes wide-eyed when falling. Player colors and Golden recolor it [f33d8b9]
 - The crown sits on the skull and the cape lies along the back (the cat is on all fours), both placed from the measured mesh instead of guessed offsets [f33d8b9]
 - Dev tool: `-catshot` renders the cat from several angles to PNGs next to Player.log [ededa9d]
+- Ollie the shopkeeper is now white with black spots, black ears and a black patch around one eye, painted in code over the dog pack's German Shepherd (only its fur grain, eyes, tongue, nose and paw pads are kept). The -catshot tool photographs him too [1090a14]
