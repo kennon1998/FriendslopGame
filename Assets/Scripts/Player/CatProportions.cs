@@ -5,8 +5,7 @@ namespace Friendslop.Player
 {
     // Reshapes a rigged model by scaling bones, re-applied after animation every frame in case a
     // clip keys bone scale. Our cat's build: a bigger head and ears, big paws and a fluffier tail
-    // than the source model (uniform scales, so the animations still fit). Ollie the shopkeeper
-    // uses it too (ShopAssets.OllieBuild).
+    // than the source model (uniform scales, so the animations still fit).
     public class CatProportions : MonoBehaviour
     {
         // Bone name (contains) -> scale. A bone's scale also scales everything under it, so the
