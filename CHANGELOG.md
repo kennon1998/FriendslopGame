@@ -169,3 +169,13 @@ Commit hashes in brackets link each entry to git history.
 ### Jump fix
 - Jumps no longer get eaten when your cat's middle hangs over a hole or a block edge: the ground check is a sphere nearly as wide as the body instead of one ray from its center [ef2f263]
 - A jump press that never turns into a jump writes "[Friendslop] Jump press missed" with the reason to Player.log, for tracking down "my jump didn't work" [ef2f263]
+
+### Smoother play
+- Other cats move smoothly instead of freezing and jumping: positions go out ~30 times a second without guaranteed delivery (a lost one is skipped, not waited for) and each cat is shown 0.1s in the past, gliding between real positions. Other people's cats no longer use physics interpolation, which fought that placement. The host's dig, boo and coin checks use the newest position [7e3f4a7]
+- Show FPS also shows CPU time per frame, draw calls and garbage per frame [bc00c78]
+- Measuring: `FriendslopSpleef.exe -perftest 60` hosts a game with 7 bots, measures 60s of play and writes perftest.txt next to Player.log; Friendslop > Build Perf Test makes a development build that also times each part of the frame [bc00c78]
+
+### Crowns and cosmetics
+- Winning a match outright against at least one other person earns a crown, saved on your PC; ties and bots-only wins don't count. The winner's game-over screen says "+1 CROWN!" [4ccf5a9]
+- STORE on the main menu: buy and wear cosmetics with crowns, with a live preview of your cat: Crown hat (15), Golden metallic fur (10), Red Cape that swings as you move (5) [4ccf5a9]
+- STYLE button on your lobby card: pick which owned hat, fur and cape to wear; everyone sees it in the lobby and in the arena [4ccf5a9]
