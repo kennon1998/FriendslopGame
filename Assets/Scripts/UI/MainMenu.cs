@@ -47,6 +47,12 @@ namespace Friendslop.UI
             }
 
             Shown = true;
+            // Back from a game: why we left (the host quit, a failed join...)
+            if (!string.IsNullOrEmpty(Network.NetworkSetup.PendingMenuMessage))
+            {
+                error = Network.NetworkSetup.PendingMenuMessage;
+                Network.NetworkSetup.PendingMenuMessage = null;
+            }
             GameSettings.ApplyAll();
             Audio.MusicPlayer.Ensure(); // calm loop: no game is running here
             if (GetComponent<MenuBackdrop>() == null) gameObject.AddComponent<MenuBackdrop>(); // shows if the picture is missing

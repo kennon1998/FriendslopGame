@@ -106,12 +106,14 @@ namespace Friendslop.Network
             if (!returnToMenu) return;
             returnToMenu = false;
 
-            // Reloading the scene resets every runtime-built thing (arena, menus, subscriptions).
+            // Back to the title screen (store, host, join), or reload the arena to host a fresh
+            // lobby. Loading a scene resets every runtime-built thing (arena, menus, subscriptions).
             // NGO keeps the NetworkManager in DontDestroyOnLoad, so destroy it or the reloaded
             // scene's copy would be a duplicate.
             Time.timeScale = 1f;
             if (NetworkManager.Singleton != null) Destroy(NetworkManager.Singleton.gameObject);
-            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+            if (PendingAutoHost) SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+            else SceneManager.LoadScene(UI.SceneLoader.MainMenuScene);
         }
 
         // ===== Online play through Unity Relay (join codes, no port forwarding) =====
