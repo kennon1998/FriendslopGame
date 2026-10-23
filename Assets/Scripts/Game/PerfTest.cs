@@ -7,7 +7,8 @@ using UnityEngine.SceneManagement;
 namespace Friendslop.Game
 {
     // Launch with -perftest [seconds] (default 60): hosts a game, fills it with 7 bots, measures
-    // frame cost while rounds are being played, writes perftest.txt next to Player.log and quits.
+    // frame cost while rounds are being played, then switches each kind of script off in turn to
+    // see what it costs (about 2 more minutes), writes perftest.txt next to Player.log and quits.
     // A development build (Friendslop > Build Perf Test) also times each part of the frame.
     public class PerfTest : MonoBehaviour
     {
@@ -90,6 +91,7 @@ namespace Friendslop.Game
             if (gm.CurrentState != GameState.Playing) return; // shop and round breaks don't count
 
             float ms = Time.unscaledDeltaTime * 1000f;
+            if (baselineReport != null) { Eliminate(ms); return; }
             if (frameMs.Count == 0) { frameMs.Add(0f); return; } // skip the first (loading) frame
             frameMs.Add(ms);
             float cpu = PerfStats.MainThreadMs;
@@ -102,7 +104,104 @@ namespace Friendslop.Game
                 if (kv.Value.Count > 0) sectionSums[kv.Key] += kv.Value.LastValue / 1e6;
 
             measuredMs += ms;
-            if (measuredMs / 1000f >= duration) Finish();
+            if (measuredMs / 1000f >= duration) FinishBaseline();
+        }
+
+        // ===================== Finding the culprit =====================
+        // After the main measurement, each kind of our scripts (and a few engine features) is
+        // switched off for a few seconds, and the report lists what that saved. Crude, but it
+        // finds the expensive thing without a profiler attached.
+
+        private class Suspect
+        {
+            public string name;
+            public int count;
+            public System.Action off, on;
+            public float time;
+            public int frames;
+            public double ms, gc, gui;
+        }
+
+        private const float SuspectSeconds = 3f, SettleSeconds = 0.5f;
+        private string baselineReport;
+        private readonly List<Suspect> suspects = new();
+        private int suspectAt;
+        private double baseMs, baseGc, baseGui;
+
+        private void FinishBaseline()
+        {
+            frameMs.RemoveAt(0);
+            int n = frameMs.Count;
+            baseMs = measuredMs / n;
+            baseGc = gcSum / n;
+            baseGui = sectionSums.TryGetValue("GUI.Repaint", out double g) ? g / n : 0;
+            baselineReport = BuildReport();
+
+            // One suspect per kind of our scripts; never the ones that run the match itself
+            var byType = new Dictionary<System.Type, List<Behaviour>>();
+            foreach (var b in FindObjectsByType<Behaviour>(FindObjectsSortMode.None))
+            {
+                if (b == this || !b.enabled) continue;
+                var t = b.GetType();
+                if (t.Namespace == null || !t.Namespace.StartsWith("Friendslop") || t.Namespace.StartsWith("Friendslop.Network")) continue;
+                if (b is GameManager || b is Player.ShovelController || b is UI.SceneLoader) continue;
+                if (!byType.TryGetValue(t, out var list)) byType[t] = list = new List<Behaviour>();
+                list.Add(b);
+            }
+            var gui = new List<Behaviour>();
+            foreach (var kv in byType)
+            {
+                var list = kv.Value;
+                AddSuspect(kv.Key.Name, list);
+                if (kv.Key.GetMethod("OnGUI", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic) != null)
+                    gui.AddRange(list);
+            }
+            AddSuspect("(every on-screen UI script)", gui);
+
+            var cam = UnityEngine.Camera.main;
+            if (cam != null) AddSuspect("(the main camera: all 3D drawing)", new List<Behaviour> { cam });
+            var shadows = QualitySettings.shadows;
+            suspects.Add(new Suspect
+            {
+                name = "(shadows)", count = 1,
+                off = () => QualitySettings.shadows = ShadowQuality.Disable,
+                on = () => QualitySettings.shadows = shadows,
+            });
+
+            Debug.Log($"[Friendslop] Perf test: baseline done, now trying {suspects.Count} things off for {SuspectSeconds:0}s each");
+            suspectAt = 0;
+            suspects[0].off();
+        }
+
+        private void AddSuspect(string name, List<Behaviour> list)
+        {
+            if (list.Count == 0) return;
+            suspects.Add(new Suspect
+            {
+                name = name, count = list.Count,
+                off = () => { foreach (var b in list) if (b != null) b.enabled = false; },
+                on = () => { foreach (var b in list) if (b != null) b.enabled = true; },
+            });
+        }
+
+        private void Eliminate(float ms)
+        {
+            var s = suspects[suspectAt];
+            s.time += ms / 1000f;
+            if (s.time > SettleSeconds)
+            {
+                s.frames++;
+                s.ms += ms;
+                long gc = PerfStats.GcBytes;
+                if (gc >= 0) s.gc += gc;
+                if (sections.TryGetValue("GUI.Repaint", out var r) && r.Count > 0) s.gui += r.LastValue / 1e6;
+            }
+            if (s.time < SuspectSeconds) return;
+
+            s.on();
+            suspectAt++;
+            if (suspectAt >= suspects.Count) Finish();
+            else suspects[suspectAt].off();
         }
 
         private void CheckTimeout()
@@ -116,7 +215,28 @@ namespace Friendslop.Game
         private void Finish()
         {
             enabled = false;
-            frameMs.RemoveAt(0);
+            var sb = new StringBuilder(baselineReport);
+            sb.AppendLine();
+            sb.AppendLine($"Switched off for {SuspectSeconds:0}s each; what the frame saved (positive = that thing costs this much):");
+            sb.AppendLine("   ms/frame   KB garbage/frame   UI ms/frame   thing (how many)");
+            suspects.Sort((a, b) => Saved(b).CompareTo(Saved(a)));
+            foreach (var s in suspects)
+            {
+                if (s.frames == 0) { sb.AppendLine($"   (no play frames)  {s.name}"); continue; }
+                sb.AppendLine($"   {baseMs - s.ms / s.frames,8:0.00}   {(baseGc - s.gc / s.frames) / 1024,16:0.0}   {baseGui - s.gui / s.frames,11:0.00}   {s.name} ({s.count})");
+            }
+
+            string path = System.IO.Path.Combine(Application.persistentDataPath, "perftest.txt");
+            System.IO.File.WriteAllText(path, sb.ToString());
+            Debug.Log($"[Friendslop] Perf test done, written to {path}\n{sb}");
+            Application.Quit();
+        }
+
+        // Sorts by garbage saved, then time saved
+        private double Saved(Suspect s) => s.frames == 0 ? double.MinValue : (baseGc - s.gc / s.frames) / 1024 + (baseMs - s.ms / s.frames) * 10;
+
+        private string BuildReport()
+        {
             int n = frameMs.Count;
             var sorted = new List<float>(frameMs);
             sorted.Sort();
@@ -147,11 +267,7 @@ namespace Friendslop.Game
                 foreach (var name in order) sb.AppendLine($"  {sectionSums[name] / n,7:0.000}  {name}");
             }
             else sb.AppendLine("(Frame sections need a development build: Friendslop > Build Perf Test)");
-
-            string path = System.IO.Path.Combine(Application.persistentDataPath, "perftest.txt");
-            System.IO.File.WriteAllText(path, sb.ToString());
-            Debug.Log($"[Friendslop] Perf test done, written to {path}\n{sb}");
-            Application.Quit();
+            return sb.ToString();
         }
     }
 }
