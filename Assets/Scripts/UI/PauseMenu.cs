@@ -89,13 +89,31 @@ namespace Friendslop.UI
                 fpsStyle = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(20 * s), fontStyle = FontStyle.Bold, alignment = TextAnchor.LowerRight };
 
             float fps = 1f / Mathf.Max(0.0001f, smoothedDelta);
+            // The text is rebuilt a few times a second, not every repaint (no garbage per frame)
+            if (Time.unscaledTime >= nextFpsText)
+            {
+                nextFpsText = Time.unscaledTime + 0.25f;
+                Game.PerfStats.Start();
+                fpsText = $"{fps:0} FPS  {smoothedDelta * 1000f:0.0} ms";
+                // Where the frame goes: script/physics time on the main thread, draw batches, garbage
+                float main = Game.PerfStats.MainThreadMs;
+                long batches = Game.PerfStats.Batches, gc = Game.PerfStats.GcBytes;
+                if (main >= 0f) fpsText += $"\nCPU {main:0.0} ms";
+                if (batches >= 0) fpsText += $"  {batches} draws";
+                if (gc >= 0) fpsText += $"  {gc / 1024f:0.0} KB GC";
+            }
             fpsStyle.normal.textColor = fps >= 55f ? new Color(0.5f, 1f, 0.5f) : fps >= 30f ? new Color(1f, 0.85f, 0.3f) : new Color(1f, 0.4f, 0.35f);
-            var r = new Rect(Screen.width - 260f * s, Screen.height - 46f * s, 240f * s, 36f * s);
+            bool twoLines = fpsText.IndexOf('\n') >= 0;
+            float height = (twoLines ? 62f : 36f) * s;
+            var r = new Rect(Screen.width - 340f * s, Screen.height - height - 10f * s, 320f * s, height);
             GUI.color = new Color(0f, 0f, 0f, 0.45f);
-            GUI.DrawTexture(new Rect(r.x + 60f * s, r.y, r.width - 60f * s, r.height), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(r.x + 20f * s, r.y, r.width - 20f * s, r.height), Texture2D.whiteTexture);
             GUI.color = Color.white;
-            GUI.Label(new Rect(r.x, r.y, r.width - 10f * s, r.height), $"{fps:0} FPS  {smoothedDelta * 1000f:0.0} ms", fpsStyle);
+            GUI.Label(new Rect(r.x, r.y, r.width - 10f * s, r.height), fpsText, fpsStyle);
         }
+
+        private float nextFpsText;
+        private string fpsText = "";
 
         // ===================== Drawing =====================
 

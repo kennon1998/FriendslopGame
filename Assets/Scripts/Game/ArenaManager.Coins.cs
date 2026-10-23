@@ -127,7 +127,8 @@ namespace Friendslop.Game
 
             var upgrades = UpgradeSystem.Instance;
             float reach = upgrades != null ? upgrades.GetCoinPickupRadius(sender, coinTouchRadius) : coinTouchRadius;
-            Vector3 body = client.PlayerObject.transform.position + Vector3.up * 0.6f;
+            var cat = client.PlayerObject.GetComponent<Player.ShovelController>(); // its newest position, not the delayed on-screen one
+            Vector3 body = (cat != null ? cat.LatestPosition : client.PlayerObject.transform.position) + Vector3.up * 0.6f;
             if (Vector3.Distance(body, coins[index].position) > reach + 2f) return; // generous for latency
 
             coins.RemoveAt(index);

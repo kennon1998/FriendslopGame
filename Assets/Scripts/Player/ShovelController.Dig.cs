@@ -153,7 +153,7 @@ namespace Friendslop.Player
             if (shovelType == null || !DiggingAllowed || !CanDig) return; // a non-digging boss (Cheetah) never digs
 
             // Reject digs from somewhere the server doesn't think this player's eyes are
-            if ((origin - EyePosition).sqrMagnitude > 9f) return;
+            if ((origin - LatestEyePosition).sqrMagnitude > 9f) return;
 
             if (!TakeServerDigToken()) return;
 
