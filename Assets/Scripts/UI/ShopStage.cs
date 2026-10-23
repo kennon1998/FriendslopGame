@@ -9,11 +9,12 @@ using Friendslop.Player;
 
 namespace Friendslop.UI
 {
-    // The 3D shop: a small cafe built from the Mnostva props, high above the arena, with Ollie
+    // The 3D shop, "Ollie's Shovels": a small cafe built from the Mnostva props, repainted and
+    // decorated as our own (ShopStage.Decor), high above the arena, with Ollie
     // (the RSG German Shepherd) behind the counter and your offers spinning on pedestals in front
     // of him. Local scenery on every peer; ShopUI drives it and FirstPersonCamera hands it the
     // camera while it's showing. Purely visual: buying still goes through UpgradeSystem.
-    public class ShopStage : MonoBehaviour
+    public partial class ShopStage : MonoBehaviour
     {
         public static ShopStage Current { get; private set; }
         public static bool Active => Current != null && Current.showing;
@@ -241,6 +242,11 @@ namespace Friendslop.UI
             counterHalfWidth = total / 2f;
             counterTop = Mathf.Max(left != null ? WorldBounds(left).max.y : origin.y + 1f,
                                    right != null ? WorldBounds(right).max.y : origin.y + 1f) - origin.y;
+            Paint(left, counterPaint);
+            Paint(right, counterPaint);
+            float counterFront = Mathf.Min(left != null ? WorldBounds(left).min.z : origin.z + counterZ,
+                                           right != null ? WorldBounds(right).min.z : origin.z + counterZ) - origin.z;
+            BuildCounterSign(counterFront, total * 0.86f);
 
             // On and around the counter
             Prop(assets.register, new Vector3(counterHalfWidth - 0.3f, counterTop, counterZ), assets.propYaw);
@@ -248,9 +254,12 @@ namespace Friendslop.UI
 
             Prop(assets.plant, new Vector3(-3.6f, 0f, 1.4f), assets.propYaw);
             Prop(assets.plant, new Vector3(3.6f, 0f, 1.4f), assets.propYaw + 90f);
-            Prop(assets.carpet, new Vector3(0f, 0f, -1.1f), assets.propYaw);
-            Prop(assets.chair, new Vector3(-3.1f, 0f, -0.8f), assets.propYaw + 35f);
-            Prop(assets.chair, new Vector3(3.1f, 0f, -0.8f), assets.propYaw - 35f);
+            BuildRug(new Vector3(0f, 0f, -1.1f));
+            // Our own corners: the shovel rack on the left wall, crates of blocks on the right
+            BuildShovelRack(new Vector3(-4.5f, 0f, -0.4f));
+            BuildCrate(new Vector3(3.35f, 0f, -0.9f), 0.9f, 8f, blocks: false);
+            BuildCrate(new Vector3(3.3f, 0.9f, -0.95f), 0.6f, -14f, blocks: true);
+            BuildCrate(new Vector3(3.75f, 0f, 0.25f), 0.65f, 25f, blocks: true);
 
             BuildLights();
             BuildDog();
@@ -269,16 +278,17 @@ namespace Friendslop.UI
 
             // Back of the shop: table with the coffee machine, a shelf full of stuff, wall decor
             var table = Prop(assets.table, new Vector3(-2.3f, 0f, backZ - 0.85f), assets.propYaw);
+            Paint(table, furniturePaint);
             if (table != null)
             {
                 float tableTop = WorldBounds(table).max.y - origin.y;
-                Prop(assets.coffeeMachine, new Vector3(-2.3f, tableTop, backZ - 0.8f), assets.propYaw);
-                Prop(assets.cupStand, new Vector3(-1.8f, tableTop, backZ - 0.95f), assets.propYaw);
+                BuildDirtPile(new Vector3(-2.3f, tableTop + 0.1f, backZ - 0.85f));
             }
             var shelf = Prop(assets.floorShelf, new Vector3(2.4f, 0f, backZ - 0.35f), assets.propYaw);
+            Paint(shelf, shelfPaint);
             if (shelf != null) DressShelf(shelf);
-            Prop(assets.wallShelf, new Vector3(-2.3f, 1.55f, backZ - 0.13f), assets.propYaw);
-            Prop(assets.menuBoard, new Vector3(0f, 2.15f, backZ - 0.13f), assets.propYaw);
+            Paint(Prop(assets.wallShelf, new Vector3(-2.3f, 1.55f, backZ - 0.13f), assets.propYaw), shelfPaint);
+            BuildChalkboard(new Vector3(0f, 2.3f, backZ - 0.1f));
             Prop(assets.wallSign, new Vector3(1.4f, 2.4f, backZ - 0.13f), assets.propYaw);
             // (The shop name is drawn by ShopUI at the top of the screen, where the speech bubble can't cover it)
 
@@ -299,8 +309,8 @@ namespace Friendslop.UI
         private void BuildShell(float backZ)
         {
             var floorColor = new Color(0.58f, 0.4f, 0.25f);
-            var wallColor = new Color(0.93f, 0.82f, 0.66f);
-            var trimColor = new Color(0.45f, 0.28f, 0.16f);
+            var wallColor = wallPaint;
+            var trimColor = trimPaint;
             // Front edge stays at z = -3.5; the floor runs a little past the back wall
             float length = backZ + 4.65f, midZ = (backZ - 2.35f) / 2f;
             Block("Floor", new Vector3(0f, -0.05f, midZ), new Vector3(9.2f, 0.1f, length), floorColor);
