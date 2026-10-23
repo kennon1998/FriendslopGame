@@ -196,3 +196,4 @@ Commit hashes in brackets link each entry to git history.
 - V-Sync is off by default (players who turned it on keep it) [6447be0]
 - Main menu: STORE and SETTINGS are full-width buttons again, one per row (the buttons are slightly shorter so all six fit) [6447be0]
 - Steam build: the main menu shows your Steam name as big gold text under PLAYING AS instead of a box that looked like it wanted typing, and the arena join screen's old name box is hidden [1d183bc]
+- Pressing Play with the arena scene open now starts at the main menu like the real game, instead of the arena's old Host / Join screen [e7c111d]
