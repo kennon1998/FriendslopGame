@@ -228,7 +228,7 @@ namespace Friendslop.UI
         // Your name, then HOST GAME (straight into a new lobby) and JOIN GAME (the join code page)
         private void DrawMain(float s)
         {
-            float w = 440f * s, h = 70f * s, gap = 14f * s; // five buttons and the name box under the title
+            float w = 440f * s, h = 62f * s, gap = 12f * s; // six buttons and the name box under the title
             float x = (Screen.width - w) / 2f;
             float y = Screen.height * 0.41f;
 
@@ -257,12 +257,11 @@ namespace Friendslop.UI
             }
             GUI.backgroundColor = Color.white;
             y += h + gap;
-            // Store and Settings share a row
-            float half = (w - gap) / 2f;
             GUI.backgroundColor = new Color(1f, 0.85f, 0.35f);
-            if (PadNav.Button("menu.store", new Rect(x, y, half, h), "STORE", button)) page = Page.Store;
+            if (PadNav.Button("menu.store", new Rect(x, y, w, h), "STORE", button)) page = Page.Store;
             GUI.backgroundColor = Color.white;
-            if (PadNav.Button("menu.settings", new Rect(x + half + gap, y, half, h), "SETTINGS", button)) page = Page.Settings;
+            y += h + gap;
+            if (PadNav.Button("menu.settings", new Rect(x, y, w, h), "SETTINGS", button)) page = Page.Settings;
             y += h + gap;
             if (PadNav.Button("menu.credits", new Rect(x, y, w, h), "CREDITS", button)) page = Page.Credits;
             y += h + gap;

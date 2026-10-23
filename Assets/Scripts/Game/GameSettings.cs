@@ -105,7 +105,7 @@ namespace Friendslop.Game
 
         public static bool VSync
         {
-            get => PlayerPrefs.GetInt(Prefix + "VSync", 1) == 1;
+            get => PlayerPrefs.GetInt(Prefix + "VSync", 0) == 1; // off unless the player turns it on
             set { PlayerPrefs.SetInt(Prefix + "VSync", value ? 1 : 0); QualitySettings.vSyncCount = value ? 1 : 0; }
         }
 
