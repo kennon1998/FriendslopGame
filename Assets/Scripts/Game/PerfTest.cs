@@ -52,6 +52,8 @@ namespace Friendslop.Game
         {
             launchedAt = Time.unscaledTime;
             PerfStats.Start();
+            // Development builds only collect render stats (draw calls) while the profiler runs
+            if (Debug.isDebugBuild) UnityEngine.Profiling.Profiler.enabled = true;
             foreach (var name in Sections)
             {
                 var recorder = PerfStats.Record(name);
@@ -115,32 +117,42 @@ namespace Friendslop.Game
 
         // ===================== Finding the culprit =====================
         // After the main measurement, each kind of our scripts (and a few engine features) is
-        // switched off for a few seconds, and the report lists what that saved. Crude, but it
-        // finds the expensive thing without a profiler attached.
+        // flipped off and on every second, several times, and the report compares the "off"
+        // seconds with the "on" seconds. Alternating cancels the drift as a round goes on (the
+        // arena gets dug away, then rebuilt), which swamped one long window per suspect.
 
         private class Suspect
         {
             public string name;
             public int count;
             public System.Action off, on;
-            public float time;
-            public int frames;
-            public double ms, gc, gui;
+            public bool isOff;
+            public float windowTime;
+            public int windows;
+            public readonly Totals offTotals = new(), onTotals = new();
         }
 
-        private const float SuspectSeconds = 3f, SettleSeconds = 0.5f;
+        private class Totals
+        {
+            public int frames;
+            public double ms, gc, gui, batches;
+            public double Ms => frames > 0 ? ms / frames : 0;
+            public double Gc => frames > 0 ? gc / frames : 0;
+            public double Gui => frames > 0 ? gui / frames : 0;
+            public double Batches => frames > 0 ? batches / frames : 0;
+        }
+
+        private const float WindowSeconds = 1f, SettleSeconds = 0.25f;
+        private const int Cycles = 6; // off+on pairs per suspect
+        private float SuspectSeconds => WindowSeconds * Cycles * 2;
         private string baselineReport;
         private readonly List<Suspect> suspects = new();
         private int suspectAt;
-        private double baseMs, baseGc, baseGui;
 
         private void FinishBaseline()
         {
             frameMs.RemoveAt(0);
             int n = frameMs.Count;
-            baseMs = measuredMs / n;
-            baseGc = gcSum / n;
-            baseGui = sectionSums.TryGetValue("GUI.Repaint", out double g) ? g / n : 0;
             baselineReport = BuildReport();
 
             // A run with nothing changed, first and last: how much the numbers drift on their own
@@ -151,7 +163,7 @@ namespace Friendslop.Game
 
             Debug.Log($"[Friendslop] Perf test: baseline done, now trying {suspects.Count} things off for {SuspectSeconds:0}s each");
             suspectAt = 0;
-            suspects[0].off();
+            StartSuspect(suspects[0]);
         }
 
         // One suspect per kind of our scripts; never the ones that run the match itself
@@ -234,21 +246,37 @@ namespace Friendslop.Game
         private void Eliminate(float ms)
         {
             var s = suspects[suspectAt];
-            s.time += ms / 1000f;
-            if (s.time > SettleSeconds)
+            s.windowTime += ms / 1000f;
+            if (s.windowTime > SettleSeconds)
             {
-                s.frames++;
-                s.ms += ms;
+                var t = s.isOff ? s.offTotals : s.onTotals;
+                t.frames++;
+                t.ms += ms;
                 long gc = PerfStats.GcBytes;
-                if (gc >= 0) s.gc += gc;
-                if (sections.TryGetValue("GUI.Repaint", out var r) && r.Count > 0) s.gui += r.LastValue / 1e6;
+                if (gc >= 0) t.gc += gc;
+                long batchCount = PerfStats.Batches;
+                if (batchCount >= 0) t.batches += batchCount;
+                if (sections.TryGetValue("GUI.Repaint", out var r) && r.Count > 0) t.gui += r.LastValue / 1e6;
             }
-            if (s.time < SuspectSeconds) return;
+            if (s.windowTime < WindowSeconds) return;
 
-            s.on();
+            // Next window: flip
+            s.windowTime = 0f;
+            s.windows++;
+            if (s.isOff) { s.on(); s.isOff = false; }
+            else if (s.windows < Cycles * 2) { s.off(); s.isOff = true; }
+            if (s.windows < Cycles * 2) return;
+
+            if (s.isOff) s.on();
             suspectAt++;
             if (suspectAt >= suspects.Count) Finish();
-            else suspects[suspectAt].off();
+            else StartSuspect(suspects[suspectAt]);
+        }
+
+        private static void StartSuspect(Suspect s)
+        {
+            s.off();
+            s.isOff = true;
         }
 
         private void CheckTimeout()
@@ -264,13 +292,15 @@ namespace Friendslop.Game
             enabled = false;
             var sb = new StringBuilder(baselineReport);
             sb.AppendLine();
-            sb.AppendLine($"Switched off for {SuspectSeconds:0}s each; what the frame saved (positive = that thing costs this much):");
-            sb.AppendLine("   ms/frame   KB garbage/frame   UI ms/frame   thing (how many)");
+            sb.AppendLine($"Each flipped off/on every {WindowSeconds:0}s, {Cycles} times; what switching it off saved (positive = it costs this much):");
+            sb.AppendLine("   ms/frame   KB garbage/frame   UI ms/frame   frame ms on -> off   draws on -> off   thing (how many)");
             suspects.Sort((a, b) => Saved(b).CompareTo(Saved(a)));
             foreach (var s in suspects)
             {
-                if (s.frames == 0) { sb.AppendLine($"   (no play frames)  {s.name}"); continue; }
-                sb.AppendLine($"   {baseMs - s.ms / s.frames,8:0.00}   {(baseGc - s.gc / s.frames) / 1024,16:0.0}   {baseGui - s.gui / s.frames,11:0.00}   {s.name} ({s.count})");
+                if (s.offTotals.frames == 0 || s.onTotals.frames == 0) { sb.AppendLine($"   (no play frames)  {s.name}"); continue; }
+                var on = s.onTotals;
+                var off = s.offTotals;
+                sb.AppendLine($"   {on.Ms - off.Ms,8:0.00}   {(on.Gc - off.Gc) / 1024,16:0.0}   {on.Gui - off.Gui,11:0.00}   {on.Ms,8:0.00} -> {off.Ms,5:0.00}   {on.Batches,7:0} -> {off.Batches,5:0}   {s.name} ({s.count})");
             }
 
             string path = System.IO.Path.Combine(Application.persistentDataPath, "perftest.txt");
@@ -280,7 +310,9 @@ namespace Friendslop.Game
         }
 
         // Sorts by garbage saved, then time saved
-        private double Saved(Suspect s) => s.frames == 0 ? double.MinValue : (baseGc - s.gc / s.frames) / 1024 + (baseMs - s.ms / s.frames) * 10;
+        private static double Saved(Suspect s) =>
+            s.offTotals.frames == 0 || s.onTotals.frames == 0 ? double.MinValue
+            : (s.onTotals.Gc - s.offTotals.Gc) / 1024 + (s.onTotals.Ms - s.offTotals.Ms) * 10;
 
         private string BuildReport()
         {
