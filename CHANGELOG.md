@@ -172,3 +172,5 @@ Commit hashes in brackets link each entry to git history.
 - Friendslop > Build Steam builds to Builds/Steam/ [176017a]
 - With Steam running, Host opens a friends-only Steam lobby over the Steam relay (no join code): the INVITE button opens Steam's invite window, and friends can also Join Game from your Steam profile, even with the game closed. Without Steam it falls back to join codes [c1696c4]
 - Third-party licenses (Facepunch.Steamworks, Facepunch Transport) ship next to the exe as ThirdPartyNotices.txt [c1696c4]
+- Less lag for joiners over the Steam relay: messages go out immediately instead of waiting on Steam's send buffering, the receive side takes up to 256 messages a frame instead of 32, and Netcode gets the real Steam ping [4015700]
+- Known limit while on test App ID 480: accepting an invite with the game closed launches Spacewar, not this game. Start the game first, then accept. Fixed by getting our own App ID
