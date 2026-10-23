@@ -170,3 +170,5 @@ Commit hashes in brackets link each entry to git history.
 - Steam starts with the game (test App ID 480, Facepunch.Steamworks 2.5.2); without Steam running it carries on with join codes [176017a]
 - The name box starts as your Steam name until you pick one [176017a]
 - Friendslop > Build Steam builds to Builds/Steam/ [176017a]
+- With Steam running, Host opens a friends-only Steam lobby over the Steam relay (no join code): the INVITE button opens Steam's invite window, and friends can also Join Game from your Steam profile, even with the game closed. Without Steam it falls back to join codes [c1696c4]
+- Third-party licenses (Facepunch.Steamworks, Facepunch Transport) ship next to the exe as ThirdPartyNotices.txt [c1696c4]
