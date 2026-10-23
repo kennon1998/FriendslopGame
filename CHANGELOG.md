@@ -185,3 +185,4 @@ Commit hashes in brackets link each entry to git history.
 - The perf test runs uncapped, flips each change off/on every second to cancel the round's natural drift, and has a lighting/rendering-only mode (-perfrender) [10039e3]
 - V-Sync is off by default (players who turned it on keep it) [6447be0]
 - Main menu: STORE and SETTINGS are full-width buttons again, one per row (the buttons are slightly shorter so all six fit) [6447be0]
+- Pressing Play with the arena scene open now starts at the main menu like the real game, instead of the arena's old Host / Join screen [e7c111d]
