@@ -30,6 +30,12 @@ namespace Friendslop.UI
         private GUIStyle button, heading, big, small, errorStyle, field, codeField, storeCrowns, storeItem, storeNote, storeButton;
         private float styleScale = -1f;
 
+        // The menu has been up this session (LobbyUI sends a direct Play of the arena scene here)
+        public static bool Shown { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetShown() => Shown = false; // every Play, even without a domain reload
+
         private void Start()
         {
             // NGO keeps its NetworkManager alive across scene loads; the arena scene brings its own,
@@ -40,6 +46,7 @@ namespace Friendslop.UI
                 Destroy(Unity.Netcode.NetworkManager.Singleton.gameObject);
             }
 
+            Shown = true;
             GameSettings.ApplyAll();
             Audio.MusicPlayer.Ensure(); // calm loop: no game is running here
             if (GetComponent<MenuBackdrop>() == null) gameObject.AddComponent<MenuBackdrop>(); // shows if the picture is missing

@@ -48,6 +48,14 @@ namespace Friendslop.UI
 
         private void Start()
         {
+            // Play pressed with the arena scene open (editor): start from the main menu like the
+            // real game, instead of this scene's old Host / Join screen
+            if (!MainMenu.Shown && !Network.NetworkSetup.PendingAutoHost && string.IsNullOrEmpty(Network.NetworkSetup.PendingJoin))
+            {
+                UnityEngine.SceneManagement.SceneManager.LoadScene(SceneLoader.MainMenuScene);
+                return;
+            }
+
             // First screen: name, HOST GAME, JOIN GAME. Join opens the code / IP box (SetJoinMode).
             if (hostButton != null)
                 hostButton.onClick.AddListener(OnHostButton);
