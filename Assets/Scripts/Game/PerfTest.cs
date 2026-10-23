@@ -61,6 +61,12 @@ namespace Friendslop.Game
 
         private void Update()
         {
+            // Uncapped, so savings show up instead of hiding under the monitor's refresh rate. Every
+            // frame, because loading the menu and arena re-applies the player's settings (only this
+            // run: nothing is saved)
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+
             var gm = GameManager.Instance;
             if (gm == null || !gm.IsSpawned)
             {
