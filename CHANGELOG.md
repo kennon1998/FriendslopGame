@@ -187,3 +187,4 @@ Commit hashes in brackets link each entry to git history.
 - Winning a match outright against at least one other person earns a crown, saved on your PC; ties and bots-only wins don't count. The winner's game-over screen says "+1 CROWN!" [4ccf5a9]
 - STORE on the main menu: buy and wear cosmetics with crowns, with a live preview of your cat: Crown hat (15), Golden metallic fur (10), Red Cape that swings as you move (5) [4ccf5a9]
 - STYLE button on your lobby card: pick which owned hat, fur and cape to wear; everyone sees it in the lobby and in the arena [4ccf5a9]
+- Steam build: crowns and cosmetics are saved per Steam account [b0c134a]
