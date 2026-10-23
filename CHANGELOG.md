@@ -212,3 +212,4 @@ Commit hashes in brackets link each entry to git history.
 - Cat face fixed: the nose and mouth sit up on the front of the face instead of at the snout tip (the mouth used to hang below the chin), the mouth is bigger, and the big white patch under the eyes is now two white cheek pads around the mouth plus the chin [06adfe2]
 - Friendslop > Cat Portrait (or "portrait" in Builds/build-request.txt) renders close-ups of a cat to Builds/portrait-*.png [06adfe2]
 - Cat mouth is now 3D and actually holds the shovel: two puffy white ":3" lip pads over the handle, a round chin under it, two fangs biting down and a dark slot of mouth around it, placed where the handle crosses the face and tilted along it [594a680]
+- 3D cat mouth reverted: back to the flat ":3" mouth from the face fix [d2e7b5d]
