@@ -206,6 +206,13 @@ namespace Friendslop.Player
                 wantDig = true;
                 dropDig = true;
             }
+            else if (!hasGoal && me.Boss != null && target != null)
+            {
+                // A boss whose cat is on another floor stalks right above / below them instead of
+                // wandering off: there when they come back, and over them to drop down after them
+                goal = target.transform.position;
+                hasGoal = true;
+            }
             else if (!hasGoal)
             {
                 // Nobody to chase on this floor: wander, digging whatever's in front now and then
@@ -266,6 +273,8 @@ namespace Friendslop.Player
                 // Close enough to dig them out: hover just outside our own crater instead of
                 // walking into them (and onto the blocks we're about to dig)
                 float keep = HoverDistance(arena);
+                // A boss with its slam ready charges in to slam range instead of hanging back
+                if (followTarget && me.BossStunReady) keep = Mathf.Min(keep, me.Boss.stunReach * 0.6f);
                 if (to.magnitude > keep) dir = to.normalized;
                 else if (to.magnitude < keep - 0.6f) dir = -to.normalized * 0.6f; // too close: back up
                 else dir = Quaternion.Euler(0f, 90f, 0f) * to.normalized * 0.4f; // circle a little
@@ -274,8 +283,9 @@ namespace Friendslop.Player
             // Someone in reach is facing us and digging: juke sideways (and a little away) so their
             // dig lands on an empty block. Zigzags by flipping sides at random; Hard also hops.
             // It keeps aiming and digging while it strafes.
-            // A runner (Cheetah) doesn't bother: it's too fast to hit and its laps are its attack.
-            var threat = dodges && me.CanDig ? FindThreat(d, arena) : null;
+            // Bosses don't bother: the Gorilla keeps coming (it can save itself with its air
+            // jumps), and the Cheetah is too fast to hit and its laps are its attack.
+            var threat = dodges && me.Boss == null ? FindThreat(d, arena) : null;
             if (threat != null)
             {
                 Vector3 from = pos - threat.transform.position;
