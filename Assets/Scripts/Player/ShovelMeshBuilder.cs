@@ -8,13 +8,13 @@ namespace Friendslop.Player
     // and a wrap in the shovel type's color, a dark socket, and a chunky blade shaped by ShovelType.
     // The blade parts are named BladeTip so the tool tier recolors them (Wood ... Netherite). A
     // hidden bat, golf club and sword ride along for the Bat power-up and shop weapons (ShowHeld).
-    // Handle toward -Z, blade at +Z, about 1.3 long (the size the cat's mouth and the first-person
+    // Handle toward -Z, blade at +Z, about 1.5 long (the size the cat's mouth and the first-person
     // view are set up for). No colliders. Shared by the view model and the shovel the cat carries.
     public static class ShovelMeshBuilder
     {
         public const string BladeTipName = "BladeTip"; // tinted by tool tier (UpgradeVisuals)
         private const string BatName = "BatModel";
-        private const float BladeStart = 0.34f;  // where the blade's pivot sits on the handle axis
+        private const float BladeStart = 0.44f;  // where the blade's pivot sits on the handle axis
         static readonly Color Socket = new Color(0.22f, 0.22f, 0.25f);
 
         public static Transform Build(Transform parent, ShovelType type, bool castShadows)
@@ -28,20 +28,20 @@ namespace Friendslop.Player
             // Handle: a wooden shaft, a wrap in the shovel's color near the back, and a D grip
             var wood = type.handleColor;
             Part(root, PrimitiveType.Cylinder, wood, castShadows,
-                new Vector3(0f, 0f, -0.08f), new Vector3(90f, 0f, 0f), new Vector3(0.065f, 0.4f, 0.065f)).name = "Handle";
+                new Vector3(0f, 0f, -0.09f), new Vector3(90f, 0f, 0f), new Vector3(0.065f, 0.51f, 0.065f)).name = "Handle";
             Part(root, PrimitiveType.Cylinder, type.primaryColor, castShadows,
-                new Vector3(0f, 0f, -0.32f), new Vector3(90f, 0f, 0f), new Vector3(0.078f, 0.07f, 0.078f)).name = "Wrap";
+                new Vector3(0f, 0f, -0.44f), new Vector3(90f, 0f, 0f), new Vector3(0.078f, 0.07f, 0.078f)).name = "Wrap";
             for (int side = -1; side <= 1; side += 2) // the D: two posts out to a crossbar
                 Part(root, PrimitiveType.Cylinder, wood, castShadows,
-                    new Vector3(side * 0.045f, 0f, -0.52f), new Vector3(90f, side * -22f, 0f), new Vector3(0.04f, 0.06f, 0.04f));
+                    new Vector3(side * 0.045f, 0f, -0.64f), new Vector3(90f, side * -22f, 0f), new Vector3(0.04f, 0.06f, 0.04f));
             Part(root, PrimitiveType.Cylinder, type.primaryColor, castShadows,
-                new Vector3(0f, 0f, -0.575f), new Vector3(0f, 0f, 90f), new Vector3(0.05f, 0.075f, 0.05f)).name = "Grip";
+                new Vector3(0f, 0f, -0.695f), new Vector3(0f, 0f, 90f), new Vector3(0.05f, 0.075f, 0.05f)).name = "Grip";
 
             // A dark metal socket where the handle meets the blade, with a rivet
             Part(root, PrimitiveType.Cylinder, Socket, castShadows,
-                new Vector3(0f, 0f, 0.3f), new Vector3(90f, 0f, 0f), new Vector3(0.085f, 0.06f, 0.085f));
+                new Vector3(0f, 0f, 0.4f), new Vector3(90f, 0f, 0f), new Vector3(0.085f, 0.06f, 0.085f));
             Part(root, PrimitiveType.Sphere, Socket * 1.6f, castShadows,
-                new Vector3(0f, 0.045f, 0.3f), Vector3.zero, Vector3.one * 0.025f);
+                new Vector3(0f, 0.045f, 0.4f), Vector3.zero, Vector3.one * 0.025f);
 
             // Blade parts share a pivot on the handle axis, so Dig Radius can widen them (UpgradeVisuals)
             var blade = new GameObject("Blade").transform;
