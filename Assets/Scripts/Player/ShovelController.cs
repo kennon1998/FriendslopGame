@@ -116,17 +116,7 @@ namespace Friendslop.Player
         private float pitch;
         private Vector3 moveInput;
 
-        private NetworkVariable<Vector3> netPosition = new(writePerm: NetworkVariableWritePermission.Owner);
-        private NetworkVariable<Quaternion> netRotation = new(writePerm: NetworkVariableWritePermission.Owner);
-        // Sent with position so other machines can predict slightly ahead instead of trailing
-        private NetworkVariable<Vector3> netVelocity = new(writePerm: NetworkVariableWritePermission.Owner);
-
-        [Header("Remote Smoothing")]
-        [Tooltip("How far ahead (seconds) other players are predicted from their last known speed")]
-        public float remoteLead = 0.06f;
-        [Tooltip("Smoothing time for other players' movement")]
-        public float remoteSmoothTime = 0.05f;
-        private Vector3 remoteSmoothVelocity;
+        // Position and rotation: snapshots (ShovelController.NetSync)
         private NetworkVariable<bool> netIsDigging = new(writePerm: NetworkVariableWritePermission.Owner);
 
         public override void OnNetworkSpawn()
@@ -201,7 +191,13 @@ namespace Friendslop.Player
             }
             else
             {
-                if (!IsOwner) rb.isKinematic = true; // other people's cats (and bots, on clients) follow the network
+                if (!IsOwner)
+                {
+                    rb.isKinematic = true; // other people's cats (and bots, on clients) follow the network
+                    // Placed by ApplySnapshots every frame; physics interpolation would drag it back
+                    // toward the last physics step and stutter
+                    rb.interpolation = RigidbodyInterpolation.None;
+                }
                 UI.Nameplate.Attach(transform, PlayerId, bodyHeight); // you don't need your own
             }
             if (IsBot && IsServer)
@@ -265,9 +261,7 @@ namespace Friendslop.Player
             ReportStep();
             CheckMeow();
 
-            netPosition.Value = transform.position;
-            netRotation.Value = transform.rotation;
-            netVelocity.Value = rb.linearVelocity;
+            SendSnapshot();
         }
 
         private void FixedUpdate()
@@ -287,22 +281,7 @@ namespace Friendslop.Player
 
             UpdateEffectVisuals();
 
-            if (!IsOwner)
-            {
-                // Predict a little ahead along their velocity, then smooth toward it.
-                // Big jumps (respawn teleports) snap instead of sliding across the arena.
-                Vector3 target = netPosition.Value + netVelocity.Value * remoteLead;
-                if ((target - transform.position).sqrMagnitude > 9f)
-                {
-                    transform.position = target;
-                    remoteSmoothVelocity = Vector3.zero;
-                }
-                else
-                {
-                    transform.position = Vector3.SmoothDamp(transform.position, target, ref remoteSmoothVelocity, remoteSmoothTime);
-                }
-                transform.rotation = Quaternion.Slerp(transform.rotation, netRotation.Value, 1f - Mathf.Exp(-25f * Time.deltaTime));
-            }
+            if (!IsOwner) ApplySnapshots();
 
             // Forward chop while digging: seen by others, and by you in third person
             var root = modelGen != null ? modelGen.ModelRoot : null;
@@ -355,8 +334,7 @@ namespace Friendslop.Player
             rb.angularVelocity = Vector3.zero;
             rb.position = position;
             transform.position = position;
-            netPosition.Value = position;
-            netVelocity.Value = Vector3.zero;
+            SendSnapshot(now: true);
         }
 
         [ServerRpc]

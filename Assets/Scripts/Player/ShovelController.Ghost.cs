@@ -52,7 +52,7 @@ namespace Friendslop.Player
                     var spot = new Vector3(0f, arena.RoofY - 2.5f, 0f);
                     rb.position = spot;
                     transform.position = spot;
-                    netPosition.Value = spot;
+                    SendSnapshot(now: true);
                 }
             }
 
@@ -105,7 +105,7 @@ namespace Friendslop.Player
         {
             if (!IsGhost) return;
             if (Time.time - serverLastBooTime < BooCooldown * 0.9f) return;
-            if ((origin - EyePosition).sqrMagnitude > 9f) return;
+            if ((origin - LatestEyePosition).sqrMagnitude > 9f) return;
             direction = direction.sqrMagnitude > 0f ? direction.normalized : Vector3.down;
             var block = FindBlock(origin, direction, BooReach);
             if (block == null) return;
