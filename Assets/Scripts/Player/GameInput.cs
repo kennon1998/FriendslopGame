@@ -268,8 +268,17 @@ namespace Friendslop.Player
             int index = BindingIndex(action, gamepad ? GamepadGroup : KeyboardGroup);
             if (index < 0) return "?";
             string path = action.bindings[index].effectivePath;
-            return gamepad ? PadName(path, PlayStation) : KeyName(path);
+            // Cached: the HUD asks for these every frame, and turning a binding path into a key name
+            // (InputControlPath.ToHumanReadableString) allocated ~2 MB of garbage a frame. Keyed by
+            // the path, so a rebind or a different controller simply looks up a new entry.
+            bool ps = gamepad && PlayStation;
+            if (shownCache.TryGetValue((path, gamepad, ps), out string name)) return name;
+            name = gamepad ? PadName(path, ps) : KeyName(path);
+            shownCache[(path, gamepad, ps)] = name;
+            return name;
         }
+
+        static readonly System.Collections.Generic.Dictionary<(string, bool, bool), string> shownCache = new();
 
         static string KeyName(string path)
         {
