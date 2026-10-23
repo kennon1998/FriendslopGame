@@ -10,6 +10,19 @@ public static class BuildScript
     [MenuItem("Friendslop/Build Windows")]
     public static void BuildWindows()
     {
+        Build("Builds/Windows/FriendslopSpleef.exe");
+    }
+
+    // Same game, Steam included (steam branch): Friendslop.Network.SteamManager passes the App ID
+    // to Steam itself, so no steam_appid.txt is needed next to the exe
+    [MenuItem("Friendslop/Build Steam")]
+    public static void BuildSteam()
+    {
+        Build("Builds/Steam/FriendslopSpleef.exe");
+    }
+
+    static void Build(string path)
+    {
         string[] scenes = EditorBuildSettings.scenes
             .Where(s => s.enabled)
             .Select(s => s.path)
@@ -21,7 +34,7 @@ public static class BuildScript
         var options = new BuildPlayerOptions
         {
             scenes = scenes,
-            locationPathName = "Builds/Windows/FriendslopSpleef.exe",
+            locationPathName = path,
             target = BuildTarget.StandaloneWindows64,
             options = BuildOptions.None
         };
