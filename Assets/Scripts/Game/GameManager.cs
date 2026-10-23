@@ -25,6 +25,9 @@ namespace Friendslop.Game
         public int color;    // index into PlayerColors.Palette, picked in the lobby
         public bool ready;   // lobby only
         public int kills;    // cats this player dug out (or knocked out) this match
+        public int hat, finish, cape; // cosmetics worn (Cosmetics network form: 0 = none)
+
+        public Cosmetics.Look Look => new Cosmetics.Look(hat, finish, cape);
 
         public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
         {
@@ -35,11 +38,15 @@ namespace Friendslop.Game
             serializer.SerializeValue(ref color);
             serializer.SerializeValue(ref ready);
             serializer.SerializeValue(ref kills);
+            serializer.SerializeValue(ref hat);
+            serializer.SerializeValue(ref finish);
+            serializer.SerializeValue(ref cape);
         }
 
         public bool Equals(PlayerEntry other) =>
             clientId == other.clientId && name.Equals(other.name) && score == other.score && alive == other.alive &&
-            color == other.color && ready == other.ready && kills == other.kills;
+            color == other.color && ready == other.ready && kills == other.kills &&
+            hat == other.hat && finish == other.finish && cape == other.cape;
     }
 
     public partial class GameManager : NetworkBehaviour
@@ -98,6 +105,7 @@ namespace Friendslop.Game
         public System.Action<float> OnCountdownTick;
         public System.Action<string> OnRoundResult;   // "Kenno wins the round!" etc.
         public System.Action<string> OnGameWinner;    // "Kenno WINS!" / "A & B TIE!"
+        public System.Action<int> OnCrownEarned;      // on the winner's machine: their new crown total
 
         public GameState CurrentState => gameState.Value;
         public int RoundNumber => roundNumber.Value;
@@ -322,6 +330,19 @@ namespace Friendslop.Game
             if (color < 0 || color >= PlayerColors.Palette.Length) return;
             if (ColorLocked(color, sender)) return;
             UpdateEntry(sender, e => { e.color = color; e.ready = false; return e; });
+        }
+
+        // The outfit a player wears this game (lobby only). Ownership lives in each player's own
+        // save, so the server can only check that each value is a real item for its slot.
+        [ServerRpc(RequireOwnership = false)]
+        public void ChooseCosmeticsServerRpc(int hat, int finish, int cape, ServerRpcParams rpcParams = default)
+        {
+            ulong sender = rpcParams.Receive.SenderClientId;
+            if (gameState.Value != GameState.Lobby) return;
+            hat = Cosmetics.Validate(hat, CosmeticSlot.Hat);
+            finish = Cosmetics.Validate(finish, CosmeticSlot.Finish);
+            cape = Cosmetics.Validate(cape, CosmeticSlot.Cape);
+            UpdateEntry(sender, e => { e.hat = hat; e.finish = finish; e.cape = cape; return e; });
         }
 
         [ServerRpc(RequireOwnership = false)]
@@ -665,6 +686,24 @@ namespace Friendslop.Game
             gameState.Value = GameState.GameOver;
             NotifyGameWinnerClientRpc(names.Count == 1 ? winnerId : ulong.MaxValue, banner);
             Debug.Log($"[Friendslop] Match over after {roundNumber.Value} rounds: {banner}");
+
+            // A crown for an outright win over at least one other person (beating only bots
+            // doesn't count, so crowns can't be farmed solo; a tie gives none)
+            int people = 0;
+            foreach (var p in players) if (!IsBotId(p.clientId)) people++;
+            if (names.Count == 1 && !IsBotId(winnerId) && people >= 2)
+            {
+                AwardCrownClientRpc(new ClientRpcParams { Send = new ClientRpcSendParams { TargetClientIds = new[] { winnerId } } });
+                Debug.Log($"[Friendslop] {NameOf(winnerId)} earns a crown");
+            }
+        }
+
+        // The winner's own machine adds it to their saved wallet
+        [ClientRpc]
+        private void AwardCrownClientRpc(ClientRpcParams rpcParams = default)
+        {
+            CosmeticWallet.AddCrowns(1);
+            OnCrownEarned?.Invoke(CosmeticWallet.Crowns);
         }
 
         // ===================== Shop between rounds =====================

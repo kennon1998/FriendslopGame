@@ -194,6 +194,7 @@ namespace Friendslop.UI
             gameManager.OnCountdownTick -= OnCountdown;
             gameManager.OnRoundResult -= OnRoundResult;
             gameManager.OnGameWinner -= OnGameWinner;
+            gameManager.OnCrownEarned -= OnCrownEarned;
         }
 
         private void Update()
@@ -211,6 +212,7 @@ namespace Friendslop.UI
                     gameManager.OnCountdownTick += OnCountdown;
                     gameManager.OnRoundResult += OnRoundResult;
                     gameManager.OnGameWinner += OnGameWinner;
+                    gameManager.OnCrownEarned += OnCrownEarned;
                 }
             }
 
@@ -255,6 +257,12 @@ namespace Friendslop.UI
             eliminatedText.gameObject.SetActive(true);
             eliminatedText.text = message;
             resultHideAt = Time.time + 2.5f;
+        }
+
+        // Only on the winner's machine, right after the banner
+        private void OnCrownEarned(int total)
+        {
+            if (winnerText != null) winnerText.text += $"\n+1 CROWN!  ({total} total, spend them in the Store)";
         }
 
         private void OnGameWinner(string banner)

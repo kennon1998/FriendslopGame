@@ -24,6 +24,7 @@ namespace Friendslop.UI
         private readonly ulong[] slotClient = new ulong[Slots];
         private readonly int[] slotColor = new int[Slots];
         private readonly int[] slotBoss = new int[Slots];
+        private readonly Game.Cosmetics.Look[] slotLook = new Game.Cosmetics.Look[Slots];
         private ShovelType shovelType;
 
         private static CatPreviewStage instance;
@@ -82,12 +83,13 @@ namespace Friendslop.UI
 
         // Puts this player's cat (in this color) in the slot, or empties it (clientId = ulong.MaxValue).
         // A boss bot (bossIndex >= 0) stands there as its boss instead, scaled down to fit the card.
-        public void SetSlot(int slot, ulong clientId, int color, int bossIndex = -1)
+        public void SetSlot(int slot, ulong clientId, int color, int bossIndex = -1, Game.Cosmetics.Look look = default)
         {
-            if (slotClient[slot] == clientId && slotColor[slot] == color && slotBoss[slot] == bossIndex) return;
+            if (slotClient[slot] == clientId && slotColor[slot] == color && slotBoss[slot] == bossIndex && slotLook[slot].Equals(look)) return;
             slotClient[slot] = clientId;
             slotColor[slot] = color;
             slotBoss[slot] = bossIndex;
+            slotLook[slot] = look;
 
             if (clientId == ulong.MaxValue)
             {
@@ -110,6 +112,7 @@ namespace Friendslop.UI
             gen.gameObject.SetActive(true);
             gen.shovelType = shovelType;
             gen.boss = BossType.Get(bossIndex);
+            gen.look = gen.boss == null ? look : default;
             gen.customModelTint = Game.PlayerColors.Palette[Mathf.Clamp(color, 0, Game.PlayerColors.Palette.Length - 1)].tint;
             gen.BuildModel();
             if (gen.boss != null) gen.ModelRoot.localScale = Vector3.one * 0.95f; // a touch bigger than a cat, still inside the card
