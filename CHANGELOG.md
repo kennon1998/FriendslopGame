@@ -204,3 +204,4 @@ Commit hashes in brackets link each entry to git history.
 - Leaving a game (pause menu LEAVE / END GAME, or the host dropping) goes back to the main menu with the Store, instead of the old join screen; the reason shows there [f9b0cf5]
 - Meteor Shower: three times the meteors (3 drop together each time, same warning rings) [d201951]
 - The Funnel is much steeper: each floor is only 3 blocks narrower than the one above (30, 27, 24, 21, 18 for 5 floors) instead of shrinking to a 6-block bottom, so the slopes are ~70 degrees and you slide straight down [d201951]
+- Holding the meow button (T / gamepad Y) yowls again: the meow from the start of the hold was tripping the server cooldown and silently blocking every yowl [ffd9ec5]
