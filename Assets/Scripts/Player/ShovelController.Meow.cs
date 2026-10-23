@@ -14,7 +14,7 @@ namespace Friendslop.Player
         private const float MeowCooldown = 0.35f, YowlCooldown = 1.5f, YowlHoldSeconds = 0.45f;
         private float meowHeldSince = -1f;
         private bool yowledThisHold;
-        private float serverLastMeow = -100f;
+        private float serverLastMeow = -100f, serverLastYowl = -100f;
 
         private void CheckMeow()
         {
@@ -37,12 +37,19 @@ namespace Friendslop.Player
         // Host: a bot meows (BotBrain)
         public void BotMeow(bool yowl) { if (IsBot && IsServer) MeowServerRpc(yowl); }
 
-        // The server rate-limits so nobody can flood everyone's speakers
+        // The server rate-limits so nobody can flood everyone's speakers. Yowls have their own
+        // timer: every hold starts with a tap's meow, which must not block the yowl right after it.
         [ServerRpc]
         private void MeowServerRpc(bool yowl)
         {
-            if (Time.time - serverLastMeow < (yowl ? YowlCooldown * 0.5f : MeowCooldown)) return;
-            serverLastMeow = Time.time;
+            float now = Time.time;
+            if (yowl)
+            {
+                if (now - serverLastYowl < YowlCooldown * 0.5f) return;
+                serverLastYowl = now;
+            }
+            else if (now - serverLastMeow < MeowCooldown) return;
+            serverLastMeow = now;
             MeowClientRpc(yowl);
         }
 
