@@ -5,6 +5,8 @@
 //     (the original shut Steam off every time a game ended)
 //   - Messages are copied with Marshal.Copy, so the project doesn't need unsafe code
 //   - Our namespace and log prefix
+//   - Sends skip Steam's Nagle delay (Netcode already batches each tick into one message)
+//   - Real round-trip times from Steam, and a bigger receive buffer per frame
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -73,9 +75,15 @@ namespace Friendslop.Network
                 Debug.LogWarning($"[Friendslop] Steam transport: can't disconnect client {clientId}, not connected");
         }
 
+        // Steam's measured ping (ms). Netcode uses it to keep a client's clock in step with the host.
         public override ulong GetCurrentRtt(ulong clientId)
         {
-            return 0;
+            int ping = -1;
+            if (clientId == ServerClientId && connectionManager != null)
+                ping = connectionManager.Connection.QuickStatus().Ping;
+            else if (connectedClients != null && connectedClients.TryGetValue(clientId, out Client user))
+                ping = user.connection.QuickStatus().Ping;
+            return ping > 0 ? (ulong)ping : 0;
         }
 
         public override void Initialize(NetworkManager networkManager = null)
@@ -85,16 +93,15 @@ namespace Friendslop.Network
                 Debug.LogError("[Friendslop] Steam transport started without Steam running");
         }
 
+        // NoNagle: send right away. Without it Steam holds every message a few ms hoping to merge
+        // it with the next, which only adds lag here because Netcode already sends one batch a tick.
         private static SendType NetworkDeliveryToSendType(NetworkDelivery delivery)
         {
             return delivery switch
             {
-                NetworkDelivery.Reliable => SendType.Reliable,
-                NetworkDelivery.ReliableFragmentedSequenced => SendType.Reliable,
-                NetworkDelivery.ReliableSequenced => SendType.Reliable,
-                NetworkDelivery.Unreliable => SendType.Unreliable,
-                NetworkDelivery.UnreliableSequenced => SendType.Unreliable,
-                _ => SendType.Reliable
+                NetworkDelivery.Unreliable => SendType.Unreliable | SendType.NoNagle,
+                NetworkDelivery.UnreliableSequenced => SendType.Unreliable | SendType.NoNagle,
+                _ => SendType.Reliable | SendType.NoNagle
             };
         }
 
@@ -128,11 +135,14 @@ namespace Friendslop.Network
         }
 
         // Received messages arrive through the IConnectionManager / ISocketManager callbacks below
-        // (InvokeOnTransportEvent), so polling only pumps them
+        // (InvokeOnTransportEvent), so polling only pumps them. The default buffer takes only 32
+        // messages a frame; anything past that waited a frame, and a backlog kept growing.
+        private const int ReceiveBufferSize = 256;
+
         public override NetworkEvent PollEvent(out ulong clientId, out ArraySegment<byte> payload, out float receiveTime)
         {
-            connectionManager?.Receive();
-            socketManager?.Receive();
+            connectionManager?.Receive(ReceiveBufferSize);
+            socketManager?.Receive(ReceiveBufferSize);
 
             clientId = 0;
             receiveTime = Time.realtimeSinceStartup;
