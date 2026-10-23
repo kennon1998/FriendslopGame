@@ -179,3 +179,5 @@ Commit hashes in brackets link each entry to git history.
 - Winning a match outright against at least one other person earns a crown, saved on your PC; ties and bots-only wins don't count. The winner's game-over screen says "+1 CROWN!" [4ccf5a9]
 - STORE on the main menu: buy and wear cosmetics with crowns, with a live preview of your cat: Crown hat (15), Golden metallic fur (10), Red Cape that swings as you move (5) [4ccf5a9]
 - STYLE button on your lobby card: pick which owned hat, fur and cape to wear; everyone sees it in the lobby and in the arena [4ccf5a9]
+- Big stutter fix: the controls panel (bottom left) worked out every key name ("Space", "LMB") from scratch on every UI event, making ~1.9 MB of garbage a frame. Key names are now cached and the coin HUD draws once a frame. Perf test on a Ryzen 5800X / RTX 4070: average 129 -> 188 FPS, slowest 1% of frames 39 -> 70 FPS, garbage 1.9 MB -> 13 KB a frame [a5cdea2]
+- The perf test now also switches each kind of script off in turn and reports what it costs; the open editor builds on request from Builds/build-request.txt (BuildRequestWatcher) [866a439]
