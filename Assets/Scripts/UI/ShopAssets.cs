@@ -95,13 +95,15 @@ namespace Friendslop.UI
             var glassTemplate = Resources.Load<Material>("Materials/PickupGlass");
             foreach (var r in go.GetComponentsInChildren<Renderer>())
             {
+                // White with black spots (DogSkin), the see-through fur tufts too
+                var coat = r is SkinnedMeshRenderer smr ? DogSkin.TextureFor(smr, dogAlbedo) : null;
                 var mats = r.sharedMaterials;
                 for (int i = 0; i < mats.Length; i++)
                 {
                     bool see = mats[i] != null && mats[i].name.Contains("Transparent");
                     var template = see ? glassTemplate : bodyTemplate;
                     var m = MaterialFactory.FromTemplate(template);
-                    m.mainTexture = dogAlbedo;
+                    m.mainTexture = coat != null ? coat : dogAlbedo;
                     m.color = see ? new Color(1f, 1f, 1f, 0.6f) : Color.white;
                     m.SetFloat("_Glossiness", 0.15f);
                     m.SetFloat("_Metallic", 0f);
