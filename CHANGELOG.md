@@ -189,3 +189,5 @@ Commit hashes in brackets link each entry to git history.
 - STYLE button on your lobby card: pick which owned hat, fur and cape to wear; everyone sees it in the lobby and in the arena [4ccf5a9]
 - Steam build: crowns and cosmetics are saved per Steam account [b0c134a]
 - Steam build: no name box; with Steam running your name is your Steam name (cut to 10 characters), shown as "PLAYING AS" on the main menu. Without Steam the name box comes back [c4f2c31]
+- Big stutter fix: the controls panel (bottom left) worked out every key name ("Space", "LMB") from scratch on every UI event, making ~1.9 MB of garbage a frame. Key names are now cached and the coin HUD draws once a frame. Perf test on a Ryzen 5800X / RTX 4070: average 129 -> 188 FPS, slowest 1% of frames 39 -> 70 FPS, garbage 1.9 MB -> 13 KB a frame [a5cdea2]
+- The perf test now also switches each kind of script off in turn and reports what it costs; the open editor builds on request from Builds/build-request.txt (BuildRequestWatcher) [866a439]
