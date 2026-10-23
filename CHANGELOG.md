@@ -165,3 +165,8 @@ Commit hashes in brackets link each entry to git history.
 - All bot difficulties put not falling first: they watch for holes and step off crumbling floor ~90% of the time (Hard always), and dodge diggers more [b454787]
 - Easy bots mostly wander and only dig at you now and then; Normal bots hunt the nearest cat and dig at them almost every chance; Hard bots lock onto one cat, ignore far-off orbs, and almost always dig down after a cat that dropped a floor [b454787]
 - Removed the fake "crypto miner" prank screen at match end; it could pass for real malware on Steam. The match goes straight to the winner banner [b128bbd]
+
+### Steam version (steam branch)
+- Steam starts with the game (test App ID 480, Facepunch.Steamworks 2.5.2); without Steam running it carries on with join codes [176017a]
+- The name box starts as your Steam name until you pick one [176017a]
+- Friendslop > Build Steam builds to Builds/Steam/ [176017a]
