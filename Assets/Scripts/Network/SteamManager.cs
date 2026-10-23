@@ -35,6 +35,7 @@ namespace Friendslop.Network
                 SteamClient.Init(AppId, false);
                 IsReady = true;
                 Debug.Log($"[Friendslop] Steam ready: {SteamClient.Name} ({SteamClient.SteamId})");
+                Game.CosmeticWallet.ProfileId = SteamClient.SteamId.ToString(); // crowns and cosmetics per Steam account
                 SteamFriends.OnGameLobbyJoinRequested += OnJoinRequested;
                 launchLobby = LobbyFromCommandLine();
             }
