@@ -19,6 +19,7 @@ namespace Friendslop.Player
         public ShovelShape shape = ShovelShape.FlatSpade;
         public bool addGooglyEyes = true;
         [System.NonSerialized] public BossType boss; // set for boss bots: builds the boss instead of the cat
+        [System.NonSerialized] public Game.Cosmetics.Look look; // the cat's hat, finish and cape (CosmeticModels)
 
         [Tooltip("Model is built around this local offset (capsule center)")]
         public Vector3 modelOffset = new Vector3(0f, 1f, 0f);
@@ -150,18 +151,22 @@ namespace Friendslop.Player
             // Per-player color: same cat, different coat. Only the orange fur changes (CatSkins);
             // white patches, paws and eyes stay. Matte, like felt. Instanced materials so players
             // don't share. Falls back to tinting everything if the texture can't be read.
-            if (customModelTint != Color.white)
+            // A finish cosmetic (Golden) replaces the color and makes the fur shiny.
+            var finish = look.Finish;
+            Color tint = CosmeticModels.FurTint(finish, customModelTint);
+            if (tint != Color.white || finish != null)
             {
                 foreach (var r in renderers)
                 {
                     var mats = r.materials;
                     foreach (var m in mats)
                     {
-                        var skin = m.HasProperty("_MainTex") ? CatSkins.Recolor(m.mainTexture, customModelTint) : null;
+                        var skin = m.HasProperty("_MainTex") ? CatSkins.Recolor(m.mainTexture, tint) : null;
                         if (skin != null) m.mainTexture = skin;
-                        else if (m.HasProperty("_Color")) m.color *= customModelTint;
-                        if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0f);
-                        if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+                        else if (m.HasProperty("_Color")) m.color *= tint;
+                        if (finish != null && m.HasProperty("_Color")) m.color *= CosmeticModels.FinishWash(finish);
+                        if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", CosmeticModels.FinishGloss(finish));
+                        if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", CosmeticModels.FinishMetallic(finish));
                     }
                     r.materials = mats;
                 }
@@ -169,6 +174,7 @@ namespace Friendslop.Player
 
             if (!FitModel(model.transform, renderers, customModelHeight)) return;
             AttachHeldShovel(model.transform);
+            CosmeticModels.Dress(modelRoot, model.transform, look, -1f + customModelHeight);
         }
 
         // Scales and places a model so its feet are at y = -1, `height` units tall, centered.
@@ -304,7 +310,7 @@ namespace Friendslop.Player
         }
 
         // Prefers a deform bone ("DEF_head") over control/mechanism bones with the same word
-        private static Transform FindBone(Transform root, string contains)
+        internal static Transform FindBone(Transform root, string contains)
         {
             if (string.IsNullOrEmpty(contains)) return null;
             Transform best = null;

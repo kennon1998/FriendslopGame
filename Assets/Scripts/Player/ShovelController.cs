@@ -166,6 +166,7 @@ namespace Friendslop.Player
                 modelGen.boss = Boss;
                 modelGen.shape = shovelType.shape;
                 modelGen.customModelTint = Game.PlayerColors.TintFor(PlayerId);
+                modelGen.look = Boss == null ? Game.Cosmetics.LookFor(PlayerId) : default;
                 // Model is ~2 units tall around its root; fit it to the body
                 modelGen.modelOffset = new Vector3(0f, bodyHeight / 2f, 0f);
                 modelGen.BuildModel();

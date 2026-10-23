@@ -21,13 +21,13 @@ namespace Friendslop.UI
         [Header("Credits")]
         public string studioName = "LejeuneBros";
 
-        private enum Page { Main, Join, Settings, Credits }
+        private enum Page { Main, Join, Settings, Credits, Store }
         private Page page = Page.Main;
         private string nameDraft, codeDraft = "", error = "";
         private readonly SettingsPanel settings = new("menu.settings.");
         private RectTransform title;
 
-        private GUIStyle button, heading, big, small, errorStyle, field, codeField;
+        private GUIStyle button, heading, big, small, errorStyle, field, codeField, storeCrowns, storeItem, storeNote, storeButton;
         private float styleScale = -1f;
 
         private void Start()
@@ -84,15 +84,91 @@ namespace Friendslop.UI
                 float t = Time.time;
                 title.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * wobbleSpeed) * wobbleDegrees);
                 title.localScale = Vector3.one * (1f + Mathf.Sin(t * wobbleSpeed * 1.4f + 1f) * 0.03f);
-                title.gameObject.SetActive(page != Page.Settings); // the settings panel covers the middle
+                title.gameObject.SetActive(page != Page.Settings && page != Page.Store); // those panels cover the middle
             }
 
             // Esc / Start / B: back to the main page (settings handles its own B)
-            if (page != Page.Main && (Player.GameInput.PausePressed || (page == Page.Credits && PadNav.Cancel())))
+            if (page != Page.Main && (Player.GameInput.PausePressed || ((page == Page.Credits || page == Page.Store) && PadNav.Cancel())))
             {
                 if (page == Page.Settings) GameSettings.Save();
                 page = Page.Main;
             }
+
+            UpdateStorePreview();
+        }
+
+        // ===================== Store: spend crowns on cosmetics =====================
+
+        private CatPreviewStage preview;
+
+        // Your cat in your last lobby color, wearing what you've equipped (slot 0 of a preview stage)
+        private void UpdateStorePreview()
+        {
+            bool show = page == Page.Store;
+            if (show && preview == null) preview = CatPreviewStage.Ensure();
+            if (preview == null) return;
+            preview.SetVisible(show);
+            if (show) preview.SetSlot(0, 0, Mathf.Max(0, PlayerPrefs.GetInt(LobbyRoster.PrefsKey, 0)), -1, CosmeticWallet.EquippedLook);
+        }
+
+        private void DrawStore(float s)
+        {
+            float w = 1240f * s, h = 720f * s;
+            var panel = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
+            GUI.color = new Color(0.08f, 0.09f, 0.12f, 0.94f);
+            GUI.DrawTexture(panel, Texture2D.whiteTexture);
+            GUI.color = Color.white;
+
+            GUI.Label(new Rect(panel.x, panel.y + 24f * s, w, 60f * s), "STORE", heading);
+            GUI.Label(new Rect(panel.x, panel.y + 84f * s, w, 50f * s), $"{CosmeticWallet.Crowns} CROWNS", storeCrowns);
+            GUI.Label(new Rect(panel.x, panel.y + 132f * s, w, 34f * s), "Win a match against a friend to earn a crown", small);
+
+            // Left: your cat, live
+            var art = new Rect(panel.x + 40f * s, panel.y + 190f * s, 471f * s, 300f * s);
+            GUI.color = new Color(1f, 1f, 1f, 0.06f);
+            GUI.DrawTexture(art, Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            if (preview != null && preview.Texture != null)
+                GUI.DrawTextureWithTexCoords(art, preview.Texture, CatPreviewStage.CellUV(0));
+
+            // Right: one row per item
+            float rx = art.xMax + 40f * s, rw = panel.xMax - 40f * s - rx, rowH = 112f * s;
+            float y = panel.y + 190f * s;
+            for (int i = 0; i < Cosmetics.All.Length; i++)
+            {
+                var item = Cosmetics.All[i];
+                var row = new Rect(rx, y, rw, rowH - 12f * s);
+                GUI.color = new Color(1f, 1f, 1f, 0.07f);
+                GUI.DrawTexture(row, Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                GUI.Label(new Rect(row.x + 20f * s, row.y + 8f * s, rw - 300f * s, 44f * s), $"{item.name}  <size={Mathf.RoundToInt(22 * s)}>({item.slot})</size>", storeItem);
+                GUI.Label(new Rect(row.x + 20f * s, row.y + 52f * s, rw - 300f * s, 40f * s), item.description, storeNote);
+
+                var buy = new Rect(row.xMax - 260f * s, row.y + 16f * s, 240f * s, row.height - 32f * s);
+                bool owned = CosmeticWallet.Owns(item);
+                bool wearing = owned && CosmeticWallet.Equipped(item.slot) == item;
+                if (owned)
+                {
+                    GUI.backgroundColor = wearing ? new Color(0.35f, 0.95f, 0.45f) : Color.white;
+                    if (PadNav.Button($"menu.store.{item.id}", buy, wearing ? "WEARING" : "WEAR", storeButton))
+                        CosmeticWallet.Equip(item.slot, wearing ? null : item); // click again to take it off
+                }
+                else
+                {
+                    bool canAfford = CosmeticWallet.Crowns >= item.price;
+                    GUI.enabled = canAfford && !SceneLoader.IsLoading;
+                    GUI.backgroundColor = new Color(1f, 0.8f, 0.3f);
+                    if (PadNav.Button($"menu.store.{item.id}", buy, $"BUY  {item.price}", storeButton))
+                        CosmeticWallet.Buy(item);
+                    GUI.enabled = !SceneLoader.IsLoading;
+                }
+                GUI.backgroundColor = Color.white;
+                y += rowH;
+            }
+
+            float bw = 320f * s, bh = 70f * s;
+            if (PadNav.Button("menu.store.back", new Rect(panel.x + (w - bw) / 2f, panel.yMax - bh - 26f * s, bw, bh), "BACK", button))
+                page = Page.Main;
         }
 
         // The title is TextMeshPro (the Bangers font), on its own overlay canvas
@@ -140,6 +216,7 @@ namespace Friendslop.UI
                 case Page.Main: DrawMain(s); break;
                 case Page.Join: DrawJoin(s); PadNav.DrawHints(s); break;
                 case Page.Credits: DrawCredits(s); PadNav.DrawHints(s); break;
+                case Page.Store: DrawStore(s); PadNav.DrawHints(s); break;
                 case Page.Settings:
                     float ps = Mathf.Max(0.45f, Mathf.Min(Screen.width / 1240f, Screen.height / 760f));
                     if (settings.Draw(ps)) page = Page.Main;
@@ -178,7 +255,12 @@ namespace Friendslop.UI
             }
             GUI.backgroundColor = Color.white;
             y += h + gap;
-            if (PadNav.Button("menu.settings", new Rect(x, y, w, h), "SETTINGS", button)) page = Page.Settings;
+            // Store and Settings share a row
+            float half = (w - gap) / 2f;
+            GUI.backgroundColor = new Color(1f, 0.85f, 0.35f);
+            if (PadNav.Button("menu.store", new Rect(x, y, half, h), "STORE", button)) page = Page.Store;
+            GUI.backgroundColor = Color.white;
+            if (PadNav.Button("menu.settings", new Rect(x + half + gap, y, half, h), "SETTINGS", button)) page = Page.Settings;
             y += h + gap;
             if (PadNav.Button("menu.credits", new Rect(x, y, w, h), "CREDITS", button)) page = Page.Credits;
             y += h + gap;
@@ -270,6 +352,10 @@ namespace Friendslop.UI
             errorStyle.normal.textColor = new Color(1f, 0.55f, 0.45f);
             field = new GUIStyle(GUI.skin.textField) { fontSize = Mathf.RoundToInt(32 * s), alignment = TextAnchor.MiddleCenter };
             codeField = new GUIStyle(field) { fontSize = Mathf.RoundToInt(48 * s), fontStyle = FontStyle.Bold };
+            storeCrowns = new GUIStyle(big) { fontSize = Mathf.RoundToInt(40 * s) };
+            storeItem = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(34 * s), fontStyle = FontStyle.Bold, richText = true };
+            storeNote = new GUIStyle(small) { alignment = TextAnchor.MiddleLeft };
+            storeButton = new GUIStyle(button) { fontSize = Mathf.RoundToInt(30 * s) };
         }
     }
 }

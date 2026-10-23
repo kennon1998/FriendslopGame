@@ -181,12 +181,21 @@ FUN EXTRAS
   just before landing counts.
 - Dust puffs on every broken block; fast chains of breaks climb in pitch.
 
+CROWNS & COSMETICS
+------------------
+- Win a match outright against at least one other person: +1 crown (saved on
+  your PC; bots-only wins and ties don't count).
+- STORE (main menu): spend crowns on cosmetics, with a live preview of your cat.
+  Crown hat (15), Golden metallic fur (10), Red Cape that billows as you run (5).
+- Lobby: the STYLE button on your card picks which owned hat / fur / cape to
+  wear; everyone sees it in the lobby and in the arena.
+
 CONTROLS & SETTINGS
 -------------------
 - Keyboard + mouse, and full Xbox / PS5 controller support (right-stick look,
   controller-navigable menus, button prompts that match your device).
 - Settings: volumes, resolution, fullscreen, quality, sensitivity, FOV, frame
-  limit, FPS counter, shadows.
+  limit, FPS counter (also shows CPU time, draw calls and garbage), shadows.
 
 
 ART SOURCES

@@ -14,7 +14,7 @@ namespace Friendslop.UI
     {
         const float CardW = 330f, CardH = 380f, Gap = 14f, TopRow = 160f;
         const float ArtY = 46f, ArtH = 200f; // the art area's width/height matches CatPreviewStage's cells
-        const string PrefsKey = "Friendslop.CatColor";
+        public const string PrefsKey = "Friendslop.CatColor"; // the color you picked last (the Store preview uses it too)
 
         private GameManager gameManager;
         private CatPreviewStage stage;
@@ -57,12 +57,12 @@ namespace Friendslop.UI
                 if (slot < players.Count)
                 {
                     var bot = GameManager.IsBotId(players[slot].clientId) ? ShovelController.ById(players[slot].clientId) : null;
-                    stage.SetSlot(slot, players[slot].clientId, players[slot].color, bot != null ? bot.BossIndex : -1);
+                    stage.SetSlot(slot, players[slot].clientId, players[slot].color, bot != null ? bot.BossIndex : -1, players[slot].Look);
                 }
                 else stage.SetSlot(slot, ulong.MaxValue, -1);
             }
 
-            // Ask once for the color you used last time, if nobody has it
+            // Ask once for the color you used last time, if nobody has it, and wear your saved outfit
             ulong me = NetworkManager.Singleton.LocalClientId;
             if (!askedForSavedColor && gameManager.TryGetPlayer(me, out var mine))
             {
@@ -70,7 +70,14 @@ namespace Friendslop.UI
                 int saved = PlayerPrefs.GetInt(PrefsKey, -1);
                 if (saved >= 0 && saved < PlayerColors.Palette.Length && saved != mine.color && !ColorInUse(saved, me))
                     gameManager.ChooseColorServerRpc(saved);
+                SendOutfit();
             }
+        }
+
+        private void SendOutfit()
+        {
+            var look = CosmeticWallet.EquippedLook;
+            gameManager.ChooseCosmeticsServerRpc(look.hat, look.finish, look.cape);
         }
 
         private bool ColorInUse(int color, ulong except)
@@ -115,6 +122,11 @@ namespace Friendslop.UI
 
             float rowW = CatPreviewStage.Columns * CardW + (CatPreviewStage.Columns - 1) * Gap;
             float left = (1920f - rowW) / 2f;
+            if (styleOpen)
+            {
+                // The outfit panel sits over the lobby; everything under it waits
+                GUI.enabled = false;
+            }
             for (int slot = 0; slot < CatPreviewStage.Slots; slot++)
             {
                 int col = slot % CatPreviewStage.Columns, row = slot / CatPreviewStage.Columns;
@@ -124,7 +136,7 @@ namespace Friendslop.UI
                 else DrawEmpty(R, s, x, y, slot, me == host);
             }
 
-            if (!gameManager.TryGetPlayer(me, out var mine)) return;
+            if (!gameManager.TryGetPlayer(me, out var mine)) { GUI.enabled = true; styleOpen = false; return; }
 
             // Under the cards: what's happening, then the host's Start in the bottom middle
             float barY = TopRow + 2f * CardH + Gap + 6f;
@@ -141,12 +153,12 @@ namespace Friendslop.UI
 
             if (isHost)
             {
-                GUI.enabled = mine.ready;
+                GUI.enabled = mine.ready && !styleOpen;
                 GUI.backgroundColor = new Color(1f, 0.8f, 0.3f);
                 if (PadNav.Button("lobby.start", R((1920f - 340f) / 2f, barY + 46f, 340, 64), "START GAME", buttonStyle))
                     gameManager.RequestStartGameServerRpc();
                 GUI.backgroundColor = Color.white;
-                GUI.enabled = true;
+                GUI.enabled = !styleOpen;
             }
 
             // Match length: everyone sees it, the host changes it ("< 10 ROUNDS >")
@@ -180,6 +192,59 @@ namespace Friendslop.UI
                         arena.SetFloorsServerRpc(arena.floorCount + 1);
                 }
             }
+
+            if (styleOpen)
+            {
+                GUI.enabled = true;
+                DrawStylePanel(R);
+            }
+        }
+
+        // ----- Your outfit: cycle through the cosmetics you own (bought in the main menu's Store) -----
+
+        private bool styleOpen;
+        private static readonly (CosmeticSlot slot, string label)[] StyleRows =
+        {
+            (CosmeticSlot.Hat, "HAT"), (CosmeticSlot.Finish, "FUR"), (CosmeticSlot.Cape, "CAPE"),
+        };
+
+        private void DrawStylePanel(Layout R)
+        {
+            const float W = 620f, H = 400f;
+            float px = (1920f - W) / 2f, py = 300f;
+            Fill(R(px, py, W, H), new Color(0.07f, 0.08f, 0.11f, 0.96f));
+            Frame(R(px, py, W, H), new Color(1f, 0.8f, 0.3f), 3f * styleScale);
+            GUI.Label(R(px, py + 14, W, 44), $"YOUR STYLE      {CosmeticWallet.Crowns} CROWNS", nameStyle);
+
+            float y = py + 76f;
+            for (int i = 0; i < StyleRows.Length; i++)
+            {
+                var (slot, label) = StyleRows[i];
+                var worn = CosmeticWallet.Equipped(slot);
+                bool owns = CosmeticWallet.OwnsAny(slot);
+                GUI.Label(R(px + 20, y, 120, 50), label, rowStyle);
+                var box = R(px + 150, y, W - 170, 50);
+                Fill(box, new Color(0f, 0f, 0f, 0.45f));
+                GUI.Label(box, worn != null ? worn.name : owns ? "None" : "None (buy in the Store)", rowStyle);
+                if (owns)
+                {
+                    int step = 0;
+                    if (PadNav.Button($"lobby.style{i}.prev", R(px + 150, y, 54, 50), "<", arrowStyle)) step = -1;
+                    if (PadNav.Button($"lobby.style{i}.next", R(px + W - 74, y, 54, 50), ">", arrowStyle)) step = 1;
+                    if (step != 0)
+                    {
+                        CosmeticWallet.Equip(slot, CosmeticWallet.Cycle(slot, worn, step));
+                        SendOutfit();
+                    }
+                }
+                y += 64f;
+            }
+
+            GUI.Label(R(px, y + 4, W, 30), "Win a match against a friend to earn a crown", rowStyle);
+            GUI.backgroundColor = new Color(0.35f, 0.95f, 0.45f);
+            if (PadNav.Button("lobby.style.done", R(px + (W - 240f) / 2f, py + H - 74f, 240, 56), "DONE", buttonStyle) || PadNav.Cancel())
+                styleOpen = false;
+            GUI.backgroundColor = Color.white;
         }
 
         private delegate Rect Layout(float x, float y, float w, float h);
@@ -204,6 +269,8 @@ namespace Friendslop.UI
                 GUI.DrawTextureWithTexCoords(R(x + 8, y + ArtY, CardW - 16, ArtH), stage.Texture, CatPreviewStage.CellUV(slot));
             if (p.clientId == host) Badge(R(x + 14, y + ArtY + 6, 64, 24), "HOST", new Color(1f, 0.8f, 0.2f), Color.black);
             if (mineCard) Badge(R(x + CardW - 66, y + ArtY + 6, 52, 24), "YOU", Color.white, Color.black);
+            // Your outfit (hat, fur, cape): opens the style panel
+            if (mineCard && PadNav.Button("lobby.style", R(x + CardW - 108, y + ArtY + ArtH - 40, 94, 32), "STYLE", arrowStyle)) styleOpen = true;
             bool botCard = GameManager.IsBotId(p.clientId);
             var botShovel = botCard ? ShovelController.ById(p.clientId) : null;
             bool bossCard = botShovel != null && botShovel.BossIndex >= 0;
@@ -218,10 +285,10 @@ namespace Friendslop.UI
             GUI.Label(rowRect, colorName, rowStyle);
             if (mineCard)
             {
-                GUI.enabled = !p.ready;
+                GUI.enabled = !p.ready && !styleOpen;
                 if (PadNav.Button("lobby.colorPrev", R(x + 8, rowY, 44, 36), "<", arrowStyle)) PickColor(CycleColor(p.color, -1, me));
                 if (PadNav.Button("lobby.colorNext", R(x + CardW - 52, rowY, 44, 36), ">", arrowStyle)) PickColor(CycleColor(p.color, 1, me));
-                GUI.enabled = true;
+                GUI.enabled = !styleOpen;
             }
 
             // Row 2: ready status. A bot is always ready, so its row says what it is instead
@@ -262,12 +329,12 @@ namespace Friendslop.UI
             if (!mineCard) return;
             rowY += 42f;
             string label = p.ready ? "UNREADY" : clash ? "COLOR TAKEN" : "READY!";
-            GUI.enabled = p.ready || !clash;
+            GUI.enabled = (p.ready || !clash) && !styleOpen;
             GUI.backgroundColor = p.ready ? new Color(0.75f, 0.75f, 0.78f) : new Color(0.35f, 0.95f, 0.45f);
             if (PadNav.Button("lobby.ready", R(x + 8, rowY, CardW - 16, 40), label, buttonStyle))
                 gameManager.SetReadyServerRpc(!p.ready);
             GUI.backgroundColor = Color.white;
-            GUI.enabled = true;
+            GUI.enabled = !styleOpen;
         }
 
         private void DrawEmpty(Layout R, float s, float x, float y, int slot, bool isHost)

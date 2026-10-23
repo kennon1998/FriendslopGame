@@ -39,13 +39,15 @@ namespace Friendslop.Player
         private bool glowApplied;
         private ModelLocomotion locomotion;
 
-        // The owner picked a new cat color in the lobby: rebuild the model in it
+        // The owner picked a new cat color or outfit in the lobby: rebuild the model in it
         private void UpdateCatColor()
         {
             if (modelGen == null || modelGen.ModelRoot == null || shovelType == null) return;
             var tint = Game.PlayerColors.TintFor(PlayerId);
-            if (tint == modelGen.customModelTint) return;
+            var look = Boss == null ? Game.Cosmetics.LookFor(PlayerId) : default; // bosses wear nothing
+            if (tint == modelGen.customModelTint && look.Equals(modelGen.look)) return;
             modelGen.customModelTint = tint;
+            modelGen.look = look;
             RebuildModel();
         }
 
