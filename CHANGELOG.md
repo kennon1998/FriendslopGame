@@ -214,3 +214,5 @@ Commit hashes in brackets link each entry to git history.
 - Cat mouth is now 3D and actually holds the shovel: two puffy white ":3" lip pads over the handle, a round chin under it, two fangs biting down and a dark slot of mouth around it, placed where the handle crosses the face and tilted along it [594a680]
 - 3D cat mouth reverted: back to the flat ":3" mouth from the face fix [d2e7b5d]
 - Leaving a game (pause menu LEAVE / END GAME, or the host dropping) goes back to the main menu with the Store, instead of the old join screen; the reason shows there [f9b0cf5]
+- Meteor Shower: three times the meteors (3 drop together each time, same warning rings) [d201951]
+- The Funnel is much steeper: each floor is only 3 blocks narrower than the one above (30, 27, 24, 21, 18 for 5 floors) instead of shrinking to a 6-block bottom, so the slopes are ~70 degrees and you slide straight down [d201951]

@@ -34,6 +34,8 @@ namespace Friendslop.Game
         [Tooltip("Share of meteors aimed near a random player instead of a random spot")]
         [Range(0f, 1f)] public float meteorAimedChance = 0.4f;
         public float meteorLaunch = 8f;
+        [Tooltip("Meteors launched together each time one is due")]
+        public int meteorsPerVolley = 3;
 
         [Header("Pinball")]
         public float bumperRadius = 0.6f;
@@ -132,7 +134,7 @@ namespace Friendslop.Game
             {
                 float ramp = Mathf.Clamp01((now - meteorRoundStart) / Mathf.Max(1f, meteorRampSeconds));
                 nextMeteorAt = now + Mathf.Lerp(meteorFirstSeconds, meteorLastSeconds, ramp);
-                LaunchMeteor(now);
+                for (int i = 0; i < Mathf.Max(1, meteorsPerVolley); i++) LaunchMeteor(now);
             }
 
             for (int i = meteors.Count - 1; i >= 0; i--)
