@@ -103,19 +103,12 @@ namespace Friendslop.Player
             if (pos.z < a.hipTop.z - 0.05f && pos.y > a.hipTop.y - 0.05f)
                 return Mathf.Repeat((pos - a.hipTop).magnitude * 9f, 1f) < 0.35f ? Part.Dark : Part.Fur;
 
-            // Head: a white muzzle (two puffy cheek pads either side of the mouth, and the chin under
-            // it), a small white star on the forehead. The rest of the face keeps the fur color.
+            // Head: white muzzle and chin below the eyes, a small white star on the forehead
             Vector3 fromHead = pos - a.headCenter;
             if (fromHead.magnitude < a.headRadius * 1.25f)
             {
                 bool front = fromHead.z > a.headRadius * 0.35f;
-                float r = a.headRadius, padY = a.NoseHeight - r * 0.2f;
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    float dx = (pos.x - (a.headCenter.x + side * r * 0.26f)) / (r * 0.4f), dy = (pos.y - padY) / (r * 0.32f);
-                    if (front && dx * dx + dy * dy < 1f) return Part.White;
-                }
-                if (front && pos.y < padY && Mathf.Abs(pos.x - a.headCenter.x) < r * 0.4f) return Part.White;
+                if (front && pos.y < a.headCenter.y - a.headRadius * 0.05f) return Part.White;
                 if (front && Mathf.Abs(pos.x - a.headCenter.x) < 0.03f && pos.y > a.headCenter.y + a.headRadius * 0.45f) return Part.White;
                 return Part.Fur;
             }
