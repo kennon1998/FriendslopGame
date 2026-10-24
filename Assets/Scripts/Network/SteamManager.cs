@@ -36,6 +36,8 @@ namespace Friendslop.Network
                 IsReady = true;
                 Debug.Log($"[Friendslop] Steam ready: {SteamClient.Name} ({SteamClient.SteamId})");
                 Game.CosmeticWallet.ProfileId = SteamClient.SteamId.ToString(); // crowns and cosmetics per Steam account
+                LoadWalletFromCloud();
+                Game.CosmeticWallet.Changed += SaveWalletToCloud; // every crown won or spent
                 SteamFriends.OnGameLobbyJoinRequested += OnJoinRequested;
                 launchLobby = LobbyFromCommandLine();
             }
@@ -57,6 +59,43 @@ namespace Friendslop.Network
         private void Update()
         {
             if (IsReady) SteamClient.RunCallbacks();
+        }
+
+        // ===== Crowns and cosmetics in Steam Cloud, so they follow the Steam account to any PC =====
+        // The cloud copy wins over this PC's (crowns, outfit); owned items are combined. No cloud
+        // copy yet (first launch with this): this PC's wallet is uploaded. Cloud off for the account
+        // or the app: the PC's own save keeps working as before.
+
+        private const string WalletFile = "wallet.txt";
+
+        private static bool CloudOn => IsReady && SteamRemoteStorage.IsCloudEnabled;
+
+        private static void LoadWalletFromCloud()
+        {
+            if (!CloudOn)
+            {
+                Debug.Log("[Friendslop] Steam Cloud is off; crowns are saved on this PC only");
+                return;
+            }
+            if (!SteamRemoteStorage.FileExists(WalletFile))
+            {
+                SaveWalletToCloud();
+                return;
+            }
+            var data = SteamRemoteStorage.FileRead(WalletFile);
+            string text = data != null ? System.Text.Encoding.UTF8.GetString(data) : "";
+            if (Game.CosmeticWallet.Import(text))
+                Debug.Log($"[Friendslop] Wallet loaded from Steam Cloud: {Game.CosmeticWallet.Crowns} crowns");
+            else
+                Debug.LogWarning("[Friendslop] Steam Cloud wallet unreadable; keeping this PC's");
+        }
+
+        private static void SaveWalletToCloud()
+        {
+            if (!CloudOn) return;
+            var data = System.Text.Encoding.UTF8.GetBytes(Game.CosmeticWallet.Export());
+            if (!SteamRemoteStorage.FileWrite(WalletFile, data))
+                Debug.LogWarning("[Friendslop] Couldn't save the wallet to Steam Cloud (kept on this PC)");
         }
 
         // ===== Joining a friend: an accepted invite, or "Join Game" in the Steam friends list =====
@@ -99,6 +138,7 @@ namespace Friendslop.Network
             if (!IsReady) return;
             IsReady = false;
             SteamFriends.OnGameLobbyJoinRequested -= OnJoinRequested;
+            Game.CosmeticWallet.Changed -= SaveWalletToCloud;
             SteamClient.Shutdown();
         }
 
