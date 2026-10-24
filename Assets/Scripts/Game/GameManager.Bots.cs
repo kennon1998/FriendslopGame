@@ -36,7 +36,7 @@ namespace Friendslop.Game
             ulong id = nextBotId++;
             OnPlayerJoined(id); // entry with a free color
             string name = bossType >= 0 ? FreeBossName(bossType) : FreeBotName();
-            UpdateEntry(id, e => { e.name = new FixedString64Bytes(name); e.ready = true; return e; });
+            UpdateEntry(id, e => { e.name = new FixedString128Bytes(name); e.ready = true; return e; });
             if (networkSetup.SpawnBot(id, 1, players.Count - 1, bossType) == null)
             {
                 OnPlayerLeft(id);
@@ -64,7 +64,7 @@ namespace Friendslop.Game
             if (old.NetworkObject != null && old.NetworkObject.IsSpawned) old.NetworkObject.Despawn(true);
 
             string name = bossType >= 0 ? FreeBossName(bossType) : FreeBotName();
-            UpdateEntry(botId, e => { e.name = new FixedString64Bytes(name); return e; });
+            UpdateEntry(botId, e => { e.name = new FixedString128Bytes(name); return e; });
             if (networkSetup.SpawnBot(botId, difficulty, index, bossType) == null)
             {
                 OnPlayerLeft(botId);

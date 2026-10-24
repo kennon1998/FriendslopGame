@@ -142,36 +142,9 @@ namespace Friendslop.UI
             GUI.color = Color.white;
         }
 
-        // ----- Text that always fits: the font shrinks until the text fits its box -----
-
-        private readonly System.Collections.Generic.Dictionary<(string, GUIStyle, int, int), int> fitCache = new();
-        private readonly System.Collections.Generic.Dictionary<GUIStyle, GUIStyle> fitStyles = new();
-
-        // A copy of the style at the largest font size (up to its own) where the text fits the rect
-        private GUIStyle Fitted(Rect r, string text, GUIStyle style, bool wrap)
-        {
-            if (!fitStyles.TryGetValue(style, out var fit)) fitStyles[style] = fit = new GUIStyle(style);
-            fit.wordWrap = wrap;
-            fit.clipping = TextClipping.Clip;
-            var cacheKey = (text, style, Mathf.RoundToInt(r.width), Mathf.RoundToInt(r.height) * 1000 + style.fontSize);
-            if (!fitCache.TryGetValue(cacheKey, out int size))
-            {
-                var content = new GUIContent(text);
-                for (size = style.fontSize; size > 7; size--)
-                {
-                    fit.fontSize = size;
-                    if (wrap ? fit.CalcHeight(content, r.width) <= r.height : fit.CalcSize(content).x <= r.width) break;
-                }
-                if (fitCache.Count > 512) fitCache.Clear();
-                fitCache[cacheKey] = size;
-            }
-            fit.fontSize = size;
-            return fit;
-        }
-
         private void FitLabel(Rect r, string text, GUIStyle style, Color color, bool wrap = false, bool outline = false)
         {
-            var fit = Fitted(r, text, style, wrap);
+            var fit = TextFit.Style(r, text, style, wrap);
             if (outline)
             {
                 float o = Mathf.Max(1f, 1.5f * s);
@@ -187,7 +160,7 @@ namespace Friendslop.UI
         // A button whose label shrinks to fit (leaving room for the button's own padding)
         private bool FitButton(string id, Rect r, string text, GUIStyle style)
         {
-            var fit = Fitted(new Rect(r.x, r.y, r.width - 14f * s, r.height), text, style, false);
+            var fit = TextFit.Style(new Rect(r.x, r.y, r.width - 14f * s, r.height), text, style);
             return PadNav.Button(id, r, text, fit);
         }
 
