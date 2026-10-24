@@ -83,6 +83,7 @@ namespace Friendslop.UI
             MapVoteUI.Ensure();
             LobbyRoster.Ensure(); // the player cards with live cats, colors and ready
             KillFeedUI.Ensure();  // who dug who out (GameManager.Credit)
+            PodiumScreen.Ensure(); // the top three after the last round
 
             // Coming back from a game (the scene was reloaded)
             if (!string.IsNullOrEmpty(Network.NetworkSetup.PendingMenuMessage))
@@ -712,7 +713,7 @@ namespace Friendslop.UI
                     break;
 
                 case Game.GameState.GameOver:
-                    ShowPanel(gameOverPanel);
+                    ShowPanel(null); // PodiumScreen takes the whole screen, then it is back to the lobby
                     break;
 
                 case Game.GameState.RoundOver:
