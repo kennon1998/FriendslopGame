@@ -15,13 +15,13 @@ namespace Friendslop.Game
 
         public static float EffectsVolume
         {
-            get => PlayerPrefs.GetFloat(Prefix + "EffectsVolume", 0.8f);
+            get => PlayerPrefs.GetFloat(Prefix + "EffectsVolume", 0.5f);
             set => PlayerPrefs.SetFloat(Prefix + "EffectsVolume", Mathf.Clamp01(value));
         }
 
         public static float MusicVolume
         {
-            get => PlayerPrefs.GetFloat(Prefix + "MusicVolume", 0.7f);
+            get => PlayerPrefs.GetFloat(Prefix + "MusicVolume", 0.4f);
             set => PlayerPrefs.SetFloat(Prefix + "MusicVolume", Mathf.Clamp01(value));
         }
 

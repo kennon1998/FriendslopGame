@@ -5,7 +5,7 @@ using Friendslop.Game;
 namespace Friendslop.UI
 {
     // Esc menu. Opening it pauses the game for everyone (GameManager freezes time on every peer);
-    // others see who paused. Pauses are time-limited with a cooldown (GameManager decides). Buttons: resume, settings
+    // others see who paused. Pauses last until every pauser resumes (no limit). Buttons: resume, settings
     // (the shared SettingsPanel), remake / leave, main menu, quit.
     public class PauseMenu : MonoBehaviour
     {
@@ -149,7 +149,7 @@ namespace Friendslop.UI
             if (othersPaused)
             {
                 GUI.Label(new Rect(0, Screen.height * 0.42f, Screen.width, 60f * s), "PAUSED", banner);
-                GUI.Label(new Rect(0, Screen.height * 0.42f + 64f * s, Screen.width, 34f * s), $"by {gameManager.PausedBy}  -  resumes in {Mathf.CeilToInt(gameManager.PauseSecondsLeft)}s", small);
+                GUI.Label(new Rect(0, Screen.height * 0.42f + 64f * s, Screen.width, 34f * s), $"by {gameManager.PausedBy}", small);
                 return;
             }
 
@@ -181,8 +181,8 @@ namespace Friendslop.UI
 
             GUI.Label(new Rect(panel.x, panel.y + 16f * s, w, 64f * s), "PAUSED", title);
             string status = !online ? "Not in a game"
-                : gameManager.IsPaused ? $"Paused for everyone  -  resumes in {Mathf.CeilToInt(gameManager.PauseSecondsLeft)}s"
-                : "The game is still running! (pause limit reached)";
+                : gameManager.IsPaused ? "Paused for everyone"
+                : "The game is still running!";
             GUI.Label(new Rect(panel.x + 20f * s, panel.y + 84f * s, w - 40f * s, 50f * s), status, small);
 
             float bx = panel.x + 40f * s, bw = w - 80f * s, y = panel.y + 150f * s;
