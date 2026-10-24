@@ -206,3 +206,4 @@ Commit hashes in brackets link each entry to git history.
 - The Funnel is much steeper: each floor is only 3 blocks narrower than the one above (30, 27, 24, 21, 18 for 5 floors) instead of shrinking to a 6-block bottom, so the slopes are ~70 degrees and you slide straight down [d201951]
 - Holding the meow button (T / gamepad Y) yowls again: the meow from the start of the hold was tripping the server cooldown and silently blocking every yowl [ffd9ec5]
 - The Gorilla chases harder: it no longer jukes away when someone digs at it, charges right in when its slam is ready instead of hovering at digging distance, and when its cat is on another floor it stalks right above / below them instead of wandering off (the Cheetah stalks too) [5795091]
+- Cat face back to the first custom one: big round eyes, pink nose at the snout tip and a little "w" mouth, white muzzle and chin, no whiskers or open mouth, and no dark cartoon outline. The longer shovel stays [9d95316]
