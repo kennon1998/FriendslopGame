@@ -177,6 +177,10 @@ namespace Friendslop.UI
             gen.look = gen.boss == null ? look : default;
             gen.customModelTint = PlayerColors.Palette[Mathf.Clamp(entry.color, 0, PlayerColors.Palette.Length - 1)].tint;
             gen.BuildModel();
+            // The winner's crown, twice the store size so it reads from the back of the room
+            if (crowned && gen.boss == null)
+                foreach (var t in gen.GetComponentsInChildren<Transform>(true))
+                    if (t.name == "Hat") t.localScale *= 2f;
             if (gen.boss != null) gen.ModelRoot.localScale = Vector3.one * 0.95f;
             foreach (var t in gen.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = CatPreviewStage.PreviewLayer;
         }
