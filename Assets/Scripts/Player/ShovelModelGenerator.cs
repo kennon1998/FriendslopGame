@@ -175,6 +175,7 @@ namespace Friendslop.Player
                 r.materials = mats;
             }
 
+            foreach (var r in renderers) if (r is SkinnedMeshRenderer) CartoonOutline.Add(r, 0.012f, Color.black); // a black cartoon rim
             AttachHeldShovel(model.transform);
             CatFace.Build(anatomy);
             CosmeticModels.Dress(anatomy, look);
