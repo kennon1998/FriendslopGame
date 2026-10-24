@@ -129,11 +129,6 @@ namespace Friendslop.Player
             return best;
         }
 
-        // Where our cartoon nose goes: up on the flat front of the face, part way from the snout
-        // tip (the bottom of the face; the head curves back under it) toward the eyes, so the
-        // mouth under it still sits on the face (CatFace, and CatFur's white muzzle)
-        public float NoseHeight => Mathf.Lerp(noseTip.y, headCenter.y - headRadius * 0.17f, 0.65f);
-
         // The front surface of the face at this height and sideways offset (for the eyes and mouth)
         public Vector3 FaceSurface(float x, float y)
         {
