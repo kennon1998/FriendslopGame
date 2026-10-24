@@ -11,7 +11,7 @@ namespace Friendslop.UI
     // countdown until everyone is back in the lobby (GameManager sends them). The winner wears a
     // crown and roars like a lion on the meow button; everyone else mews like a kitten. Everyone else is
     // listed underneath. Purely local and cosmetic: it reads the synced scoreboard.
-    public class PodiumScreen : MonoBehaviour
+    public partial class PodiumScreen : MonoBehaviour
     {
         const int Places = 3;
         static readonly Vector3 Origin = new Vector3(0f, 6000f, 0f); // away from the lobby stage (5000)
@@ -31,7 +31,7 @@ namespace Friendslop.UI
         private ShovelType shovelType;
         private string banner = "";
         private string crownLine = "";
-        private GUIStyle bannerStyle, nameStyle, placeStyle, smallStyle;
+        private GUIStyle bannerStyle, nameStyle, smallStyle;
         private float styleScale = -1f;
 
         private static PodiumScreen instance;
@@ -70,6 +70,7 @@ namespace Friendslop.UI
             if (show && cam == null) BuildStage();
             if (cam != null) cam.enabled = show;
             if (!show) return;
+            AnimateScenery(); // PodiumScreen.Stage
 
             // Most round wins first, then most cats dug out
             ranking.Clear();
@@ -129,7 +130,7 @@ namespace Friendslop.UI
             cam.fieldOfView = 40f;
             cam.cullingMask = 1 << layer;
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.1f, 0.12f, 0.22f);
+            cam.backgroundColor = new Color(0.04f, 0.03f, 0.08f);
             cam.nearClipPlane = 0.3f;
             cam.farClipPlane = 60f;
             cam.depth = 50f; // over the arena camera
@@ -139,31 +140,13 @@ namespace Friendslop.UI
             key.transform.SetParent(transform, false);
             key.transform.localRotation = Quaternion.Euler(40f, 20f, 0f);
             key.type = LightType.Directional;
-            key.intensity = 1.15f;
+            key.intensity = 0.75f; // the spotlights do the rest
             key.cullingMask = 1 << layer;
             key.shadows = LightShadows.None;
 
-            if (UnityEngine.Camera.main != null) UnityEngine.Camera.main.cullingMask &= ~(1 << layer);
+            if (Application.isPlaying && UnityEngine.Camera.main != null) UnityEngine.Camera.main.cullingMask &= ~(1 << layer);
 
-            // The three steps and a floor under them
-            for (int place = 0; place < Places; place++)
-            {
-                var step = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                Destroy(step.GetComponent<Collider>());
-                step.name = $"Step{place + 1}";
-                step.layer = layer;
-                step.transform.SetParent(transform, false);
-                step.transform.localPosition = new Vector3(StepX[place], StepHeight[place] / 2f, 0f);
-                step.transform.localScale = new Vector3(2f, StepHeight[place], 2f);
-                step.GetComponent<Renderer>().sharedMaterial = Common.ProceduralPrimitives.Mat(StepColor[place]);
-            }
-            var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Destroy(floor.GetComponent<Collider>());
-            floor.layer = layer;
-            floor.transform.SetParent(transform, false);
-            floor.transform.localPosition = new Vector3(0f, -0.05f, 0f);
-            floor.transform.localScale = new Vector3(14f, 0.1f, 8f);
-            floor.GetComponent<Renderer>().sharedMaterial = Common.ProceduralPrimitives.Mat(new Color(0.2f, 0.22f, 0.32f));
+            BuildScenery(layer); // steps, stage, curtain, lights, confetti (PodiumScreen.Stage)
 
             var types = Resources.LoadAll<ShovelType>("ShovelTypes");
             shovelType = types.Length > 0 ? types[0] : null;
@@ -212,14 +195,17 @@ namespace Friendslop.UI
             if (!string.IsNullOrEmpty(crownLine))
                 GUI.Label(new Rect(0, 150f * s, Screen.width, 44f * s), crownLine, smallStyle);
 
-            // Name and round wins above each cat, place on the front of its step
+            // Name and round wins above each cat (the place is in 3D on the front of its step)
             for (int place = 0; place < Places && place < ranking.Count; place++)
             {
                 var p = ranking[place];
                 bool crowned = place == 0 && HasWinner; // higher, to clear the hop and the crown
                 Vector3 head = cam.WorldToScreenPoint(transform.position + new Vector3(StepX[place], StepHeight[place] + (crowned ? 2.6f : 2.1f), 0f));
-                Vector3 front = cam.WorldToScreenPoint(transform.position + new Vector3(StepX[place], StepHeight[place] * 0.5f, -1f));
-                float hy = Screen.height - head.y, fy = Screen.height - front.y;
+                float hy = Screen.height - head.y;
+                // A dark plate behind the text so it reads over the curtain and confetti
+                GUI.color = new Color(0f, 0f, 0f, 0.45f);
+                GUI.DrawTexture(new Rect(head.x - 190f * s, hy - (crowned ? 108f : 74f) * s, 380f * s, (crowned ? 112f : 78f) * s), Texture2D.whiteTexture);
+                GUI.color = Color.white;
 
                 if (crowned)
                 {
@@ -231,7 +217,6 @@ namespace Friendslop.UI
                 GUI.color = Color.white;
                 GUI.Label(new Rect(head.x - 220f * s, hy - 30f * s, 440f * s, 32f * s),
                     $"{p.score} {(p.score == 1 ? "win" : "wins")}  -  {p.kills} dug out", smallStyle);
-                GUI.Label(new Rect(front.x - 120f * s, fy - 30f * s, 240f * s, 60f * s), PlaceName[place], placeStyle);
             }
 
             // Everyone off the podium, in order
@@ -256,12 +241,10 @@ namespace Friendslop.UI
             int F(float size) => Mathf.Max(8, Mathf.RoundToInt(size * s));
             bannerStyle = new GUIStyle(GUI.skin.label) { fontSize = F(84), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             nameStyle = new GUIStyle(GUI.skin.label) { fontSize = F(34), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip };
-            placeStyle = new GUIStyle(GUI.skin.label) { fontSize = F(44), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             smallStyle = new GUIStyle(GUI.skin.label) { fontSize = F(24), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             // White text so GUI.color picks each label's color
-            foreach (var st in new[] { bannerStyle, nameStyle, placeStyle, smallStyle })
+            foreach (var st in new[] { bannerStyle, nameStyle, smallStyle })
                 st.normal.textColor = Color.white;
-            placeStyle.normal.textColor = new Color(0.15f, 0.1f, 0.05f);
         }
     }
 }
