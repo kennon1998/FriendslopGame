@@ -53,6 +53,18 @@ namespace Friendslop.Game
         [Tooltip("Seconds on the bottom floor; floors in between scale evenly")]
         public float bottomFloorDecaySeconds = 4f / 2.25f; // lower floors much closer to the top floor
 
+        [Header("Floor Collapse (whole floors dissolve on a clock, top first)")]
+        [Tooltip("Seconds of play before the top floor dissolves")]
+        public float firstFloorCollapseSeconds = 25f;
+        [Tooltip("Seconds between each floor below it dissolving")]
+        public float floorCollapseStepSeconds = 10f;
+        [Tooltip("Seconds of play before the bottom floor dissolves")]
+        public float lastFloorCollapseSeconds = 90f;
+        [Tooltip("Seconds a floor cracks and rattles before it goes")]
+        public float collapseWarningSeconds = 3f;
+        [Tooltip("Seconds a floor takes to crumble away once it goes")]
+        public float dissolveSeconds = 1.5f;
+
         [Header("Power Ups (one orb per floor, each on its own timer)")]
         // (Renamed at each change, 6-18s -> 3-9s -> 2-6s, so old in-editor values don't stick)
         [Tooltip("Random delay before a floor's next orb appears (after round start, a grab, or a despawn)")]
@@ -172,6 +184,7 @@ namespace Friendslop.Game
             if (IsHellfire && gameManager.DiggingAllowed) UpdateHellfireServer(); // ArenaManager.Hellfire
             if (gameManager.DiggingAllowed) UpdateObstaclesServer(); // ArenaManager.Obstacles
             if (gameManager.DiggingAllowed) UpdatePotatoServer();
+            if (gameManager.DiggingAllowed) UpdateCollapseServer(); // ArenaManager.Collapse
 
             // Each floor runs independently: at most one orb per floor. An orb vanishes if nobody
             // grabs it in time; either way that floor's next one waits a fresh random delay.
@@ -386,7 +399,7 @@ namespace Friendslop.Game
         {
             brokenBlocks = 0;
             ClearDecay();
-            if (IsServer) { ResetHazards(); ResetObstacles(); ResetSpecialOrbs(); } // Hellfire and obstacle timers start over
+            if (IsServer) { ResetHazards(); ResetObstacles(); ResetSpecialOrbs(); ResetCollapse(); } // Hellfire and obstacle timers start over
             foreach (var block in allBlocks)
             {
                 if (block != null)
