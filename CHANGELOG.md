@@ -207,3 +207,4 @@ Commit hashes in brackets link each entry to git history.
 - Holding the meow button (T / gamepad Y) yowls again: the meow from the start of the hold was tripping the server cooldown and silently blocking every yowl [ffd9ec5]
 - The Gorilla chases harder: it no longer jukes away when someone digs at it, charges right in when its slam is ready instead of hovering at digging distance, and when its cat is on another floor it stalks right above / below them instead of wandering off (the Cheetah stalks too) [5795091]
 - Cat face back to the first custom one: big round eyes, pink nose at the snout tip and a little "w" mouth, white muzzle and chin, no whiskers or open mouth, and no dark cartoon outline. The longer shovel stays [9d95316]
+- The cat has a black cartoon outline again, around the body only; the current face (round eyes, pink nose, "w" mouth) is unchanged [a9d270b]
