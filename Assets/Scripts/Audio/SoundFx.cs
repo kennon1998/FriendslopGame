@@ -56,6 +56,8 @@ namespace Friendslop.Audio
         CheetahChirp,       // Cheetah boss's "meow": cheetahs chirp like birds
         CheetahSnarl,       // Cheetah boss's "yowl": a hiss into a growl
         Pounce,             // Cheetah's light, quick footfall
+        LionRoar,           // podium winner's meow: two growls, then a big movie-studio lion roar
+        KittenMew,          // podium runners-up: a tiny, weak kitten "mew"
         // Loops, played by MusicPlayer (not through Play2D / PlayAt)
         Ambient,            // low wind and hum during rounds
         BackgroundGameplay, // upbeat chiptune
@@ -417,6 +419,28 @@ namespace Friendslop.Audio
 
                 case Sound.Pounce: // light, quick padded footfall
                     return Mix(Thud(150f, 90f, 0.05f, 0.35f), Noise(0.03f, 0.06f, lowpass: 0.08f));
+
+                case Sound.LionRoar: // the movie-studio lion: two short chesty growls, then one huge, long, rattling roar
+                {
+                    var growl1 = Vocal(0.32f, new[] { 120f, 150f, 130f }, new[] { 420f, 560f, 450f }, new[] { 950f, 1100f, 950f },
+                        f3: 2400f, breath: 0.4f, rasp: 0.9f, vibrato: 0.02f, seed: 71, chest: 0.9f);
+                    var growl2 = Vocal(0.36f, new[] { 125f, 160f, 135f }, new[] { 430f, 600f, 460f }, new[] { 960f, 1150f, 960f },
+                        f3: 2400f, breath: 0.4f, rasp: 0.9f, vibrato: 0.02f, seed: 72, chest: 0.9f);
+                    var roar = Vocal(2.1f,
+                        pitch: new[] { 110f, 170f, 230f, 250f, 245f, 230f, 210f, 180f, 145f, 105f },
+                        f1: new[] { 450f, 750f, 950f, 1000f, 1000f, 950f, 880f, 760f, 600f, 420f },
+                        f2: new[] { 950f, 1250f, 1400f, 1400f, 1380f, 1300f, 1200f, 1050f, 900f, 750f },
+                        f3: 2600f, breath: 0.5f, rasp: 1f, vibrato: 0.04f, seed: 73, chest: 1f);
+                    return Mix(growl1, Delay(growl2, 0.5f),
+                        Delay(Mix(roar, Tone(60f, 42f, 2f, Wave.Sine, 0.35f)), 1.05f)); // plus a sub-rumble
+                }
+
+                case Sound.KittenMew: // a tiny, thin, high "mew": short, breathy and a bit pitiful
+                    return Vocal(0.3f,
+                        pitch: new[] { 950f, 1150f, 1200f, 1050f, 900f },
+                        f1: new[] { 600f, 1100f, 1200f, 900f, 650f },
+                        f2: new[] { 2200f, 2700f, 2600f, 2200f, 1800f },
+                        f3: 4200f, breath: 0.22f, rasp: 0f, vibrato: 0.02f, seed: 74, nasalStart: 0.1f);
             }
             return new float[Rate / 10];
         }
