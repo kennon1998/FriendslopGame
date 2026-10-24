@@ -390,7 +390,7 @@ namespace Friendslop.UI
                 GUI.color = Color.white;
 
                 string name = p.name.ToString() + (p.clientId == me ? "  (you)" : "");
-                GUI.Label(new Rect(nameX + sw + 14f * s, y, nameW - sw - 14f * s, rowH), name, style);
+                TextFit.Label(new Rect(nameX + sw + 14f * s, y, nameW - sw - 14f * s, rowH), name, style);
                 GUI.Label(new Rect(killsX, y, killsW, rowH), p.kills.ToString(), style);
                 GUI.Label(new Rect(pointsX, y, pointsW, rowH), p.score.ToString(), style);
                 GUI.Label(new Rect(statusX, y, statusW, rowH), p.alive ? "IN" : "OUT", style);

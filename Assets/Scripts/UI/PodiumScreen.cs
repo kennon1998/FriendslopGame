@@ -227,7 +227,7 @@ namespace Friendslop.UI
                     GUI.Label(new Rect(head.x - 220f * s, hy - 106f * s, 440f * s, 36f * s), "+1 CROWN", smallStyle);
                 }
                 GUI.color = PlayerColors.Palette[Mathf.Clamp(p.color, 0, PlayerColors.Palette.Length - 1)].tint;
-                GUI.Label(new Rect(head.x - 220f * s, hy - 70f * s, 440f * s, 44f * s), p.name.ToString(), nameStyle);
+                TextFit.Label(new Rect(head.x - 200f * s, hy - 70f * s, 400f * s, 44f * s), p.name.ToString(), nameStyle);
                 GUI.color = Color.white;
                 GUI.Label(new Rect(head.x - 220f * s, hy - 30f * s, 440f * s, 32f * s),
                     $"{p.score} {(p.score == 1 ? "win" : "wins")}  -  {p.kills} dug out", smallStyle);
@@ -239,7 +239,7 @@ namespace Friendslop.UI
             for (int i = Places; i < ranking.Count; i++)
             {
                 var p = ranking[i];
-                GUI.Label(new Rect(0, y, Screen.width, 30f * s), $"{i + 1}.  {p.name}  -  {p.score} {(p.score == 1 ? "win" : "wins")}", smallStyle);
+                TextFit.Label(new Rect(0, y, Screen.width, 30f * s), $"{i + 1}.  {p.name}  -  {p.score} {(p.score == 1 ? "win" : "wins")}", smallStyle);
                 y += 28f * s;
             }
 

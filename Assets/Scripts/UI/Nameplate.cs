@@ -73,6 +73,7 @@ namespace Friendslop.UI
             {
                 shownName = name;
                 text.text = name;
+                text.fontSize = 3.2f * Mathf.Clamp(14f / Mathf.Max(1, name.Length), 0.6f, 1f); // long Steam names a bit smaller
             }
             text.alpha = alive ? 1f : 0.4f;
         }

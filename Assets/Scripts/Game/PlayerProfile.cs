@@ -5,7 +5,10 @@ namespace Friendslop.Game
     // The local player's chosen name, remembered between launches
     public static class PlayerProfile
     {
-        public const int MaxNameLength = 10;
+        // Steam display names go up to 32 characters, so a full Steam name always shows
+        public const int MaxNameLength = 32;
+        // PlayerEntry.name is a FixedString128Bytes (125 bytes of UTF-8); stay under it
+        const int MaxNameBytes = 120;
         const string PrefsKey = "Friendslop.PlayerName";
 
         private static string localName;
@@ -39,7 +42,23 @@ namespace Friendslop.Game
                 sb.Append(c);
                 if (sb.Length >= MaxNameLength) break;
             }
-            return sb.ToString().Trim();
+            return FitBytes(sb.ToString(), MaxNameBytes).Trim();
+        }
+
+        // Cut to at most maxBytes of UTF-8 without splitting a character (for FixedStrings)
+        public static string FitBytes(string text, int maxBytes)
+        {
+            if (string.IsNullOrEmpty(text) || System.Text.Encoding.UTF8.GetByteCount(text) <= maxBytes) return text ?? "";
+            int bytes = 0, i = 0;
+            while (i < text.Length)
+            {
+                int len = char.IsSurrogatePair(text, i) ? 2 : 1;
+                int add = System.Text.Encoding.UTF8.GetByteCount(text.Substring(i, len));
+                if (bytes + add > maxBytes) break;
+                bytes += add;
+                i += len;
+            }
+            return text.Substring(0, i);
         }
     }
 }

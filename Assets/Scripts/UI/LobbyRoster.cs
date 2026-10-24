@@ -262,7 +262,7 @@ namespace Friendslop.UI
             Frame(R(x, y, CardW, CardH), border, (p.ready || clash ? 5f : 3f) * s);
 
             // Name on top, with tags in the corners
-            GUI.Label(R(x + 8, y + 6, CardW - 16, 38), p.name.ToString(), nameStyle);
+            TextFit.Label(R(x + 8, y + 6, CardW - 16, 38), p.name.ToString(), nameStyle); // a long Steam name shrinks to fit
 
             // The cat, live, with tags in the picture's top corners
             if (stage != null && stage.Texture != null)

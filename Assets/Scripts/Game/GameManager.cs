@@ -19,7 +19,7 @@ namespace Friendslop.Game
     public struct PlayerEntry : INetworkSerializable, System.IEquatable<PlayerEntry>
     {
         public ulong clientId;
-        public FixedString64Bytes name;
+        public FixedString128Bytes name; // room for a full Steam name (32 characters, any language)
         public int score;
         public bool alive;
         public int color;    // index into PlayerColors.Palette, picked in the lobby
@@ -79,7 +79,7 @@ namespace Friendslop.Game
         // Shared pause: true while anyone has the pause menu open; every peer freezes time.
         // No time limit or cooldown: it lasts until every pauser closes their menu (or leaves).
         private NetworkVariable<bool> paused = new(false);
-        private NetworkVariable<FixedString64Bytes> pausedBy = new(default);
+        private NetworkVariable<FixedString128Bytes> pausedBy = new(default);
         private readonly HashSet<ulong> pausers = new();
         private float pauseStartedAt;
 
@@ -232,7 +232,7 @@ namespace Friendslop.Game
                 clean = "";
             }
             if (string.IsNullOrEmpty(clean)) clean = $"Cat{clientId}";
-            UpdateEntry(clientId, e => { e.name = new FixedString64Bytes(clean); return e; });
+            UpdateEntry(clientId, e => { e.name = new FixedString128Bytes(clean); return e; });
             Debug.Log($"[Friendslop] Client {clientId} is \"{clean}\"");
         }
 
@@ -242,7 +242,7 @@ namespace Friendslop.Game
             players.Add(new PlayerEntry
             {
                 clientId = clientId,
-                name = new FixedString64Bytes($"Player {clientId}"),
+                name = new FixedString128Bytes($"Player {clientId}"),
                 score = 0,
                 // Joining mid-round means waiting for the next one
                 alive = gameState.Value == GameState.Lobby || gameState.Value == GameState.GameOver,
@@ -411,8 +411,8 @@ namespace Friendslop.Game
                 names.Append(NameOf(id));
             }
             string who = names.ToString();
-            if (who.Length > 60) who = who.Substring(0, 60);
-            pausedBy.Value = new FixedString64Bytes(who);
+            who = PlayerProfile.FitBytes(who, 120); // several long names: cut to what the string holds
+            pausedBy.Value = new FixedString128Bytes(who);
 
             if (now == paused.Value) return;
             paused.Value = now;
