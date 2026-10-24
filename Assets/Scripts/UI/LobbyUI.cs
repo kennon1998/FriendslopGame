@@ -413,6 +413,7 @@ namespace Friendslop.UI
                 try
                 {
                     await networkSetup.HostSteamAsync();
+                    if (!string.IsNullOrEmpty(networkSetup.SteamLobbyCode)) GUIUtility.systemCopyBuffer = networkSetup.SteamLobbyCode;
                     ShowPanel(lobbyPanel);
                     ShowSteamInvite();
                     SetStatus("");
@@ -480,7 +481,11 @@ namespace Friendslop.UI
                 SetStatus($"Joining {entry.ToUpperInvariant()}...");
                 try
                 {
-                    await networkSetup.JoinOnlineAsync(entry);
+                    // Steam lobby codes first (the host was on Steam), then Relay codes
+                    bool steamJoined = false;
+                    try { steamJoined = await networkSetup.TryJoinSteamByCodeAsync(entry); }
+                    catch (System.Exception e) { Debug.LogWarning($"[Friendslop] Steam code lookup failed, trying Relay: {e.Message}"); }
+                    if (!steamJoined) await networkSetup.JoinOnlineAsync(entry);
                     ShowClientLobby();
                     SetStatus("");
                 }
@@ -631,10 +636,15 @@ namespace Friendslop.UI
         private bool inviteButton;
         private float copyLabelResetAt;
 
-        // In a Steam lobby the box's button opens Steam's invite window instead of copying a code
+        // In a Steam lobby the box's button opens the invite list instead of copying a code
+        // (the host's code is already on the clipboard)
         private void ShowSteamInvite()
         {
-            SetJoinCode("Steam lobby (friends only)\n<size=60%>Invite friends, or they can Join Game from your Steam profile</size>", invite: true);
+            string code = networkSetup != null ? networkSetup.SteamLobbyCode : null;
+            string message = string.IsNullOrEmpty(code)
+                ? "Steam lobby\n<size=60%>Invite friends, or they can Join Game from your Steam profile</size>"
+                : $"Join code: <b>{code}</b>\n<size=60%>Invite friends, or send them the code</size>";
+            SetJoinCode(message, invite: true);
         }
 
         // copyCode is what the Copy button puts on the clipboard; invite makes it an INVITE

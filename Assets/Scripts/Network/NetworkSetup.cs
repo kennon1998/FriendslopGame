@@ -180,9 +180,13 @@ namespace Friendslop.Network
         // and joining checks for it. The version part keeps mismatched builds apart.
         const string LobbyGameKey = "game";
         const string LobbyGameValue = "friendslop-spleef-1";
+        // A short code friends can type on the Join page, found through Steam's lobby search
+        const string LobbyCodeKey = "code";
+        const string CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O or 1/I mixups
 
         public Steamworks.Data.Lobby? SteamLobby { get; private set; }
         public bool InSteamLobby => SteamLobby.HasValue;
+        public string SteamLobbyCode => SteamLobby.HasValue ? SteamLobby.Value.GetData(LobbyCodeKey) : null;
 
         // Netcode talks through UnityTransport (Relay, IP) or the Steam relay; pick before starting
         private void UseTransport(bool steam)
@@ -201,8 +205,9 @@ namespace Friendslop.Network
             }
         }
 
-        // Creates a friends-only Steam lobby and starts this machine as host on the Steam relay.
-        // Friends join from an invite or "Join Game" in their Steam friends list.
+        // Creates a Steam lobby and starts this machine as host on the Steam relay. Friends join from
+        // an invite, "Join Game" in their Steam friends list, or by typing its join code. The lobby
+        // is public so the code search can find it, but nothing in the game lists lobbies.
         public async Task HostSteamAsync()
         {
             if (!SteamManager.IsReady) throw new System.Exception("Steam isn't running");
@@ -210,9 +215,10 @@ namespace Friendslop.Network
             if (!created.HasValue) throw new System.Exception("Steam couldn't create a lobby");
 
             var lobby = created.Value;
-            lobby.SetFriendsOnly();
+            lobby.SetPublic();
             lobby.SetJoinable(true);
             lobby.SetData(LobbyGameKey, LobbyGameValue);
+            lobby.SetData(LobbyCodeKey, MakeLobbyCode());
             SteamLobby = lobby;
 
             UseTransport(steam: true);
@@ -247,6 +253,29 @@ namespace Friendslop.Network
                 throw new System.Exception("couldn't connect");
             }
             Debug.Log($"[Friendslop] Joined Steam lobby {lobby.Id}, connecting to {lobby.Owner.Name}");
+        }
+
+        // Looks for our Steam lobby with this join code and joins it. False if there's none
+        // (or no Steam), so the caller can try the code as a Relay code instead.
+        public async Task<bool> TryJoinSteamByCodeAsync(string joinCode)
+        {
+            if (!SteamManager.IsReady) return false;
+            var found = await Steamworks.SteamMatchmaking.LobbyList
+                .WithKeyValue(LobbyGameKey, LobbyGameValue)
+                .WithKeyValue(LobbyCodeKey, joinCode.Trim().ToUpperInvariant())
+                .FilterDistanceWorldwide()
+                .WithMaxResults(1)
+                .RequestAsync();
+            if (found == null || found.Length == 0) return false;
+            await JoinSteamAsync(found[0].Id.Value);
+            return true;
+        }
+
+        private static string MakeLobbyCode()
+        {
+            var chars = new char[6];
+            for (int i = 0; i < chars.Length; i++) chars[i] = CodeAlphabet[Random.Range(0, CodeAlphabet.Length)];
+            return new string(chars);
         }
 
         // Our friends list for this lobby (anyone in it can invite). Steam's overlay window often

@@ -21,7 +21,7 @@ namespace Friendslop.UI
 
         private Network.NetworkSetup setup;
         private readonly List<Row> rows = new();
-        private readonly HashSet<ulong> invited = new();
+        private readonly Dictionary<ulong, float> sentUntil = new(); // SENT shows briefly, then INVITE works again
         private float nextRefresh;
         private Vector2 scroll;
         private GUIStyle title, rowStyle, small, button;
@@ -95,14 +95,14 @@ namespace Friendslop.UI
                 string label = r.inGame ? $"{r.name}  <size={Mathf.RoundToInt(16 * s)}><color=#7CFF8A>in game</color></size>" : r.name;
                 GUI.Label(new Rect(14f * s, y, view.width - 220f * s, rowH - 4f * s), label, rowStyle);
 
-                bool sent = invited.Contains(r.id);
+                bool sent = sentUntil.TryGetValue(r.id, out float until) && Time.unscaledTime < until;
                 GUI.enabled = !sent;
                 GUI.backgroundColor = sent ? Color.white : new Color(0.35f, 0.95f, 0.45f);
                 if (PadNav.Button($"invite.{r.id.Value}", new Rect(view.width - 190f * s, y + 8f * s, 160f * s, rowH - 20f * s), sent ? "SENT" : "INVITE", button))
                 {
                     if (lobby.Value.InviteFriend(r.id))
                     {
-                        invited.Add(r.id);
+                        sentUntil[r.id] = Time.unscaledTime + 3f;
                         Debug.Log($"[Friendslop] Invited {r.name} to the Steam lobby");
                     }
                     else Debug.LogWarning($"[Friendslop] Steam didn't send the invite to {r.name}");
