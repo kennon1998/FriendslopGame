@@ -8,13 +8,14 @@ namespace Friendslop.UI
     public partial class ShopUI
     {
         // ===================== Trading cards =====================
-        // Each offer is a collectible card: yellow border, body in the upgrade's type color, name
-        // and price across the top (where a monster card has its HP), a framed picture of the item
-        // (CardArt), a type line, the ability text, then rarity and card number. Rare cards shimmer.
+        // Each offer is a collectible card: yellow border, body in the upgrade's type color, a dark name
+        // banner with the price in a coin chip (where a monster card has its HP), a framed picture of the item
+        // (CardArt), a type ribbon, the ability text on a cream panel, then rarity and card number.
+        // Rare cards shimmer. Every label shrinks until it fits its box (FitLabel).
 
         const float CardW = 236f, CardH = 330f; // layout units, trading-card proportions
 
-        private GUIStyle cardName, cardNameSmall, cardHp, cardType, cardAbility, cardBody, cardFoot, cardFootRight, cardButton, cardButtonSmall, cardEnergy;
+        private GUIStyle cardName, cardHp, cardType, cardAbility, cardBody, cardFoot, cardFootRight, cardButton, cardEnergy;
         private float cardStyleScale = -1f;
         private Texture2D fadeTex, spotTex;
 
@@ -57,7 +58,7 @@ namespace Friendslop.UI
                 if (room) ShopStage.Current.SetAvailable(slot, !maxed && wallet.coins >= price);
                 GUI.enabled = canBuy;
                 GUI.backgroundColor = canBuy ? new Color(0.35f, 0.85f, 0.4f) : new Color(0.6f, 0.6f, 0.6f);
-                if (PadNav.Button($"shop.buy{slot}", R(x + 16f * k, y + 290f * k, (CardW - 32f) * k, 30f * k), label, label.Length > 7 ? cardButtonSmall : cardButton))
+                if (FitButton($"shop.buy{slot}", R(x + 16f * k, y + 291f * k, (CardW - 32f) * k, 28f * k), label, cardButton))
                 {
                     buyBusyUntil = Time.unscaledTime + 0.6f; // until the server answers
                     upgrades.BuyServerRpc(slot);
@@ -74,39 +75,28 @@ namespace Friendslop.UI
         {
             Rect C(float lx, float ly, float lw, float lh) => R(x + lx * k, y + ly * k, lw * k, lh * k);
             Color type = UpgradeCategories.ColorOf(item.category);
+            Color deep = Color.Lerp(type, Color.black, 0.5f);
             var ink = new Color(0.13f, 0.09f, 0.06f);
+            bool canAfford = affordable && !maxed;
 
             // Shadow, yellow border, body: pale type color fading deeper toward the bottom
             Rounded(C(6, 9, CardW, CardH), new Color(0f, 0f, 0f, 0.35f));
             Rounded(C(0, 0, CardW, CardH), hot ? new Color(1f, 0.9f, 0.4f) : new Color(1f, 0.8f, 0.18f));
-            Rounded(C(9, 9, CardW - 18, CardH - 18), Color.Lerp(type, Color.white, 0.6f));
+            Rounded(C(8, 8, CardW - 16, CardH - 16), Color.Lerp(type, Color.white, 0.55f));
             GUI.color = type;
-            GUI.DrawTexture(C(11, 120, CardW - 22, CardH - 133), fadeTex);
+            GUI.DrawTexture(C(10, 120, CardW - 20, CardH - 132), fadeTex);
             GUI.color = Color.white;
 
-            // Header: name on the left in white with a dark outline, price on the right
-            var nameStyle = item.upgradeName.Length > 13 ? cardNameSmall : cardName;
-            GUI.color = new Color(0f, 0f, 0f, 0.8f);
-            foreach (var o in new[] { new Vector2(-1.5f, 0f), new Vector2(1.5f, 0f), new Vector2(0f, -1.5f), new Vector2(0f, 1.5f) })
-                GUI.Label(C(17 + o.x, 12 + o.y, CardW - 96, 28), item.upgradeName, nameStyle);
-            GUI.color = Color.white;
-            GUI.Label(C(17, 12, CardW - 96, 28), item.upgradeName, nameStyle);
-            // Price: white when you can afford it (dark outline so it reads on the pale card), red when not
+            // Header banner: the name in white (shrunk to fit), the price in a coin chip on the right
+            Rounded(C(13, 13, CardW - 26, 32), deep);
             string priceText = maxed ? "-" : price.ToString();
-            bool canAfford = affordable && !maxed;
-            if (canAfford)
-            {
-                GUI.color = new Color(0f, 0f, 0f, 0.75f);
-                foreach (var o in new[] { new Vector2(-1.5f, 0f), new Vector2(1.5f, 0f), new Vector2(0f, -1.5f), new Vector2(0f, 1.5f) })
-                    GUI.Label(C(CardW - 64 + o.x, 11 + o.y, 40, 28), priceText, cardHp);
-            }
-            GUI.color = canAfford ? Color.white : new Color(0.75f, 0.12f, 0.06f);
-            GUI.Label(C(CardW - 64, 11, 40, 28), priceText, cardHp);
-            GUI.color = Color.white;
-            GUI.DrawTexture(C(CardW - 82, 16, 20, 20), coinIcon);
+            Rounded(C(CardW - 80, 17, 62, 24), new Color(0f, 0f, 0f, 0.45f));
+            GUI.DrawTexture(C(CardW - 76, 20, 18, 18), coinIcon);
+            FitLabel(C(CardW - 56, 17, 34, 24), priceText, cardHp, canAfford ? new Color(1f, 0.92f, 0.55f) : new Color(1f, 0.42f, 0.35f));
+            FitLabel(C(21, 13, CardW - 108, 32), item.upgradeName, cardName, Color.white, outline: true);
 
             // Picture: a gold frame around a spotlit backdrop in the type's colors, the item on top
-            var art = C(17, 41, CardW - 34, 116);
+            var art = C(17, 51, CardW - 34, 106);
             float b = 3f * k * s;
             Fill(new Rect(art.x - b, art.y - b, art.width + 2f * b, art.height + 2f * b), new Color(0.86f, 0.74f, 0.4f));
             Fill(art, type * 0.55f + new Color(0f, 0f, 0f, 0.45f));
@@ -124,44 +114,81 @@ namespace Friendslop.UI
             int rarity = item.cost <= 7 ? 0 : item.cost <= 11 ? 1 : 2;
             if (rarity == 2) DrawFoilShine(art, itemIndex);
 
-            // Type line under the picture
-            Fill(C(17, 160, CardW - 34, 18), new Color(0f, 0f, 0f, 0.15f));
+            // Type ribbon over the bottom edge of the picture
             string kind = item.IsSabotage ? "Sabotage  ·  one at a time"
                 : item.IsWeapon ? "Weapon  ·  next round only"
-                : item.maxStacks > 1 ? $"{item.category} upgrade  ·  Lv {level}/{item.maxStacks}"
-                : $"{item.category} upgrade  ·  {(level > 0 ? "owned" : "one of a kind")}";
-            GUI.color = ink;
-            GUI.Label(C(17, 160, CardW - 34, 18), kind, cardType);
+                : item.maxStacks > 1 ? $"{item.category}  ·  Lv {level}/{item.maxStacks}"
+                : $"{item.category}  ·  {(level > 0 ? "owned" : "one of a kind")}";
+            Rounded(C(30, 148, CardW - 60, 22), deep);
+            FitLabel(C(38, 148, CardW - 76, 22), kind, cardType, Color.white);
 
-            // Ability: an energy symbol in the type color, a name, then what it does
-            GUI.color = Color.white;
-            Rounded(C(18, 184, 22, 22), type);
+            // Text box: an energy symbol, the ability name, then what it does (shrunk until it fits)
+            Rounded(C(15, 175, CardW - 30, 92), new Color(1f, 0.97f, 0.88f, 0.95f));
+            Rounded(C(21, 180, 22, 22), type);
             GUI.color = ink;
-            GUI.Label(C(18, 184, 22, 22), item.icon, cardEnergy);
-            // White with a dark outline when you can buy it (like the price), red when not
-            string ability = AbilityName(item.category);
-            if (canAfford)
-            {
-                GUI.color = new Color(0f, 0f, 0f, 0.75f);
-                foreach (var o in new[] { new Vector2(-1.5f, 0f), new Vector2(1.5f, 0f), new Vector2(0f, -1.5f), new Vector2(0f, 1.5f) })
-                    GUI.Label(C(46 + o.x, 183 + o.y, CardW - 64, 24), ability, cardAbility);
-            }
-            GUI.color = canAfford ? Color.white : new Color(0.75f, 0.12f, 0.06f);
-            GUI.Label(C(46, 183, CardW - 64, 24), ability, cardAbility);
-            GUI.color = ink;
-            GUI.Label(C(19, 209, CardW - 38, 60), item.description, cardBody);
+            GUI.Label(C(21, 180, 22, 22), item.icon, cardEnergy);
+            FitLabel(C(48, 179, CardW - 70, 24), AbilityName(item.category), cardAbility, deep);
+            FitLabel(C(22, 204, CardW - 44, 60), item.description, cardBody, ink, wrap: true);
 
             // Bottom row: key or what it replaces, then rarity and card number
-            Fill(C(17, 270, CardW - 34, 1.5f), new Color(0f, 0f, 0f, 0.25f));
             string key = Player.AbilityInput.PromptFor(item.type); // key or gamepad button
             string foot = item.IsSabotage && sabotage != null && sabotage != item ? $"Replaces {sabotage.upgradeName}"
                 : item.IsWeapon ? "Use: dig at a cat up close"
                 : key.Length > 0 ? $"Use: {key}"
                 : "Always on";
-            GUI.Label(C(18, 272, CardW - 100, 16), foot, cardFoot);
+            FitLabel(C(18, 270, CardW - 104, 18), foot, cardFoot, ink);
             string symbol = rarity == 0 ? "●" : rarity == 1 ? "◆" : "★";
-            GUI.Label(C(CardW - 100, 272, 82, 16), $"{symbol}  {itemIndex + 1:000}/{upgrades.shopItems.Count:000}", cardFootRight);
+            FitLabel(C(CardW - 84, 270, 66, 18), $"{symbol} {itemIndex + 1:000}/{upgrades.shopItems.Count:000}", cardFootRight, ink);
             GUI.color = Color.white;
+        }
+
+        // ----- Text that always fits: the font shrinks until the text fits its box -----
+
+        private readonly System.Collections.Generic.Dictionary<(string, GUIStyle, int, int), int> fitCache = new();
+        private readonly System.Collections.Generic.Dictionary<GUIStyle, GUIStyle> fitStyles = new();
+
+        // A copy of the style at the largest font size (up to its own) where the text fits the rect
+        private GUIStyle Fitted(Rect r, string text, GUIStyle style, bool wrap)
+        {
+            if (!fitStyles.TryGetValue(style, out var fit)) fitStyles[style] = fit = new GUIStyle(style);
+            fit.wordWrap = wrap;
+            fit.clipping = TextClipping.Clip;
+            var cacheKey = (text, style, Mathf.RoundToInt(r.width), Mathf.RoundToInt(r.height) * 1000 + style.fontSize);
+            if (!fitCache.TryGetValue(cacheKey, out int size))
+            {
+                var content = new GUIContent(text);
+                for (size = style.fontSize; size > 7; size--)
+                {
+                    fit.fontSize = size;
+                    if (wrap ? fit.CalcHeight(content, r.width) <= r.height : fit.CalcSize(content).x <= r.width) break;
+                }
+                if (fitCache.Count > 512) fitCache.Clear();
+                fitCache[cacheKey] = size;
+            }
+            fit.fontSize = size;
+            return fit;
+        }
+
+        private void FitLabel(Rect r, string text, GUIStyle style, Color color, bool wrap = false, bool outline = false)
+        {
+            var fit = Fitted(r, text, style, wrap);
+            if (outline)
+            {
+                float o = Mathf.Max(1f, 1.5f * s);
+                GUI.color = new Color(0f, 0f, 0f, 0.8f);
+                foreach (var d in new[] { new Vector2(-o, 0f), new Vector2(o, 0f), new Vector2(0f, -o), new Vector2(0f, o) })
+                    GUI.Label(new Rect(r.x + d.x, r.y + d.y, r.width, r.height), text, fit);
+            }
+            GUI.color = color;
+            GUI.Label(r, text, fit);
+            GUI.color = Color.white;
+        }
+
+        // A button whose label shrinks to fit (leaving room for the button's own padding)
+        private bool FitButton(string id, Rect r, string text, GUIStyle style)
+        {
+            var fit = Fitted(new Rect(r.x, r.y, r.width - 14f * s, r.height), text, style, false);
+            return PadNav.Button(id, r, text, fit);
         }
 
         private static string AbilityName(UpgradeCategory category) => category switch
@@ -217,19 +244,17 @@ namespace Friendslop.UI
             if (Mathf.Approximately(cardStyleScale, scale)) return;
             cardStyleScale = scale;
             int F(float size) => Mathf.Max(7, Mathf.RoundToInt(size * scale));
-            cardName = new GUIStyle(GUI.skin.label) { fontSize = F(19), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Clip };
-            cardNameSmall = new GUIStyle(cardName) { fontSize = F(15) };
+            cardName = new GUIStyle(GUI.skin.label) { fontSize = F(20), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Clip };
             cardHp = new GUIStyle(GUI.skin.label) { fontSize = F(22), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };
-            cardType = new GUIStyle(GUI.skin.label) { fontSize = F(12), fontStyle = FontStyle.Italic, alignment = TextAnchor.MiddleCenter };
+            cardType = new GUIStyle(GUI.skin.label) { fontSize = F(13), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             cardAbility = new GUIStyle(GUI.skin.label) { fontSize = F(16), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
-            cardBody = new GUIStyle(GUI.skin.label) { fontSize = F(14), alignment = TextAnchor.UpperLeft, wordWrap = true };
+            cardBody = new GUIStyle(GUI.skin.label) { fontSize = F(15), alignment = TextAnchor.UpperLeft, wordWrap = true };
             cardFoot = new GUIStyle(GUI.skin.label) { fontSize = F(12), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Clip };
             cardFootRight = new GUIStyle(cardFoot) { alignment = TextAnchor.MiddleRight };
             cardEnergy = new GUIStyle(GUI.skin.label) { fontSize = F(11), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             cardButton = new GUIStyle(GUI.skin.button) { fontSize = F(17), fontStyle = FontStyle.Bold };
-            cardButtonSmall = new GUIStyle(cardButton) { fontSize = F(13) };
             // White text, so GUI.color picks the ink color per label
-            foreach (var style in new[] { cardName, cardNameSmall, cardHp, cardType, cardAbility, cardBody, cardFoot, cardFootRight, cardEnergy })
+            foreach (var style in new[] { cardName, cardHp, cardType, cardAbility, cardBody, cardFoot, cardFootRight, cardEnergy })
                 style.normal.textColor = Color.white;
         }
     }

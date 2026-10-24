@@ -8,7 +8,8 @@ namespace Friendslop.UI
 {
     // After the last round: the top three cats on a gold / silver / bronze podium, filmed by their
     // own camera far above the arena, with the winner banner, names and round wins over it and a
-    // countdown until everyone is back in the lobby (GameManager sends them). Everyone else is
+    // countdown until everyone is back in the lobby (GameManager sends them). The winner wears a
+    // crown and roars like a lion on the meow button; everyone else mews like a kitten. Everyone else is
     // listed underneath. Purely local and cosmetic: it reads the synced scoreboard.
     public class PodiumScreen : MonoBehaviour
     {
@@ -23,6 +24,9 @@ namespace Friendslop.UI
         private UnityEngine.Camera cam;
         private readonly ShovelModelGenerator[] cats = new ShovelModelGenerator[Places];
         private readonly ulong[] placeClient = { ulong.MaxValue, ulong.MaxValue, ulong.MaxValue };
+        private readonly bool[] placeCrowned = new bool[Places];
+        private readonly float[] popUntil = new float[Places];
+        private readonly Dictionary<ulong, float> quietUntil = new(); // one roar or mew at a time each
         private readonly List<PlayerEntry> ranking = new();
         private ShovelType shovelType;
         private string banner = "";
@@ -74,11 +78,11 @@ namespace Friendslop.UI
 
             for (int place = 0; place < Places; place++)
             {
-                if (place < ranking.Count) SetCat(place, ranking[place]);
+                if (place < ranking.Count) SetCat(place, ranking[place], place == 0 && HasWinner);
                 else if (cats[place] != null) { cats[place].gameObject.SetActive(false); placeClient[place] = ulong.MaxValue; }
             }
 
-            // The winner hops, everyone sways
+            // The winner hops, everyone sways; a cat that roars or mews puffs up for a moment
             for (int place = 0; place < Places; place++)
             {
                 var cat = cats[place];
@@ -87,7 +91,30 @@ namespace Friendslop.UI
                 float hop = place == 0 ? Mathf.Abs(Mathf.Sin(t * 3.2f)) * 0.35f : 0f;
                 cat.transform.localPosition = new Vector3(StepX[place], StepHeight[place] + hop, 0f);
                 cat.transform.localRotation = Quaternion.Euler(0f, 180f + Mathf.Sin(t * 0.9f + place) * 18f, 0f);
+                float left = popUntil[place] - t;
+                cat.transform.localScale = Vector3.one * (left > 0f ? 1f + (place == 0 && HasWinner ? 0.18f : 0.08f) * Mathf.Clamp01(left * 4f) : 1f); // deflates over the last moment
             }
+        }
+
+        // Exactly one cat with the most round wins (a tie has no winner, as in GameManager.EndMatch)
+        private bool HasWinner => ranking.Count > 0 && ranking[0].score > 0 && (ranking.Count == 1 || ranking[1].score < ranking[0].score);
+        private bool IsLocalWinner => HasWinner && NetworkManager.Singleton != null && ranking[0].clientId == NetworkManager.Singleton.LocalClientId;
+
+        // A meow during the podium (every peer, from ShovelController.MeowClientRpc): the winner roars
+        // like a movie-studio lion, everyone else lets out a weak kitten mew. False when not showing.
+        public static bool HandleMeow(ulong clientId)
+        {
+            var me = instance;
+            if (me == null || !me.Showing || me.ranking.Count == 0) return false;
+            float now = Time.unscaledTime;
+            if (me.quietUntil.TryGetValue(clientId, out float until) && now < until) return true; // still going
+            bool winner = me.HasWinner && me.ranking[0].clientId == clientId;
+            if (winner) Audio.SoundFx.Play2D(Audio.Sound.LionRoar, 1f);
+            else Audio.SoundFx.Play2D(Audio.Sound.KittenMew, 0.55f, Random.Range(0.95f, 1.12f));
+            me.quietUntil[clientId] = now + (winner ? 3.2f : 0.35f);
+            for (int place = 0; place < Places; place++)
+                if (me.placeClient[place] == clientId) me.popUntil[place] = now + (winner ? 3.1f : 0.4f);
+            return true;
         }
 
         private void BuildStage()
@@ -142,8 +169,8 @@ namespace Friendslop.UI
             shovelType = types.Length > 0 ? types[0] : null;
         }
 
-        // Puts this player's cat (a boss bot as its boss) on the step; rebuilt only when it changes
-        private void SetCat(int place, PlayerEntry entry)
+        // Puts this player's cat (a boss bot as its boss) on the step, crowned if it won; rebuilt only when it changes
+        private void SetCat(int place, PlayerEntry entry, bool crowned)
         {
             var gen = cats[place];
             if (gen == null)
@@ -154,13 +181,17 @@ namespace Friendslop.UI
                 gen.addGooglyEyes = false;
             }
             gen.gameObject.SetActive(true);
-            if (placeClient[place] == entry.clientId) return;
+            if (placeClient[place] == entry.clientId && placeCrowned[place] == crowned) return;
             placeClient[place] = entry.clientId;
+            placeCrowned[place] = crowned;
 
             var bot = GameManager.IsBotId(entry.clientId) ? ShovelController.ById(entry.clientId) : null;
             gen.shovelType = shovelType;
             gen.boss = BossType.Get(bot != null ? bot.BossIndex : -1);
-            gen.look = gen.boss == null ? entry.Look : default;
+            // The winner wears the crown they just earned, whatever hat they came in
+            var look = entry.Look;
+            if (crowned) look = new Cosmetics.Look(Cosmetics.ToNet(Cosmetics.ById("crown")), look.finish, look.cape);
+            gen.look = gen.boss == null ? look : default;
             gen.customModelTint = PlayerColors.Palette[Mathf.Clamp(entry.color, 0, PlayerColors.Palette.Length - 1)].tint;
             gen.BuildModel();
             if (gen.boss != null) gen.ModelRoot.localScale = Vector3.one * 0.95f;
@@ -185,10 +216,16 @@ namespace Friendslop.UI
             for (int place = 0; place < Places && place < ranking.Count; place++)
             {
                 var p = ranking[place];
-                Vector3 head = cam.WorldToScreenPoint(transform.position + new Vector3(StepX[place], StepHeight[place] + 2.1f, 0f));
+                bool crowned = place == 0 && HasWinner; // higher, to clear the hop and the crown
+                Vector3 head = cam.WorldToScreenPoint(transform.position + new Vector3(StepX[place], StepHeight[place] + (crowned ? 2.6f : 2.1f), 0f));
                 Vector3 front = cam.WorldToScreenPoint(transform.position + new Vector3(StepX[place], StepHeight[place] * 0.5f, -1f));
                 float hy = Screen.height - head.y, fy = Screen.height - front.y;
 
+                if (crowned)
+                {
+                    GUI.color = new Color(1f, 0.85f, 0.3f);
+                    GUI.Label(new Rect(head.x - 220f * s, hy - 106f * s, 440f * s, 36f * s), "+1 CROWN", smallStyle);
+                }
                 GUI.color = PlayerColors.Palette[Mathf.Clamp(p.color, 0, PlayerColors.Palette.Length - 1)].tint;
                 GUI.Label(new Rect(head.x - 220f * s, hy - 70f * s, 440f * s, 44f * s), p.name.ToString(), nameStyle);
                 GUI.color = Color.white;
@@ -208,7 +245,7 @@ namespace Friendslop.UI
 
             GUI.color = new Color(1f, 1f, 1f, 0.75f);
             GUI.Label(new Rect(0, Screen.height - 60f * s, Screen.width, 40f * s),
-                $"Back to the lobby in {Mathf.CeilToInt(gameManager.PodiumSecondsLeft)}", smallStyle);
+                $"{Player.GameInput.PromptFor(Player.Prompt.Meow)} to {(IsLocalWinner ? "ROAR" : "meow")}   -   Back to the lobby in {Mathf.CeilToInt(gameManager.PodiumSecondsLeft)}", smallStyle);
             GUI.color = Color.white;
         }
 

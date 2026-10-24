@@ -56,6 +56,9 @@ namespace Friendslop.Player
         [ClientRpc]
         private void MeowClientRpc(bool yowl)
         {
+            // On the podium: the winner roars like a lion, everyone else mews like a kitten
+            if (Friendslop.UI.PodiumScreen.HandleMeow(PlayerId)) return;
+
             // Each cat color has its own voice: lighter colors a little higher
             float pitch = 0.85f + 0.035f * Game.PlayerColors.IndexFor(PlayerId) + Random.Range(-0.03f, 0.03f);
             var sound = yowl ? Audio.Sound.Yowl : Audio.Sound.Meow;
